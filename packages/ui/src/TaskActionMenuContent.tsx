@@ -43,6 +43,7 @@ export function TaskActionMenuContent({
   onCopyTaskLogPath,
   onCopySessionId,
   onViewModelTrajectory,
+  onShareConversation,
   onOpenProviderConfig,
 }: {
   intl: {
@@ -84,6 +85,8 @@ export function TaskActionMenuContent({
   onCopyTaskLogPath: () => void;
   onCopySessionId?: () => void;
   onViewModelTrajectory?: () => void;
+  /** 分享当前会话（文本）；缺省时不渲染入口。 */
+  onShareConversation?: () => void;
   onOpenProviderConfig: () => void;
 }) {
   const taskTargetActionsDisabled = disableTaskActions || disableTaskTargetActions;
@@ -242,6 +245,19 @@ export function TaskActionMenuContent({
             {intl.formatMessage({ id: "taskList.viewModelTrajectory" })}
           </Item>
         </>
+      ) : null}
+      {onShareConversation ? (
+        <Item
+          disabled={taskTargetActionsDisabled || !activeSessionId}
+          title={taskTargetActionsDisabled ? disabledReason : undefined}
+          onSelect={() => {
+            if (!taskTargetActionsDisabled && activeSessionId) {
+              onShareConversation();
+            }
+          }}
+        >
+          {intl.formatMessage({ id: "taskList.shareConversation" })}
+        </Item>
       ) : null}
       {onOpenTaskFeedback ? (
         <>

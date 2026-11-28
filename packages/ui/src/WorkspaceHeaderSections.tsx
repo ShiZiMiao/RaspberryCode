@@ -189,6 +189,32 @@ export function WorkspaceHeaderTitleSection({
     provider: menuTaskProvider,
     intl,
   });
+
+  const handleShareConversation = async () => {
+    if (!activeSessionId) {
+      return;
+    }
+    try {
+      const result = await services.raspberrycodeSessionService.shareConversation({
+        sessionId: activeSessionId,
+        workspacePath: workspaceAbsPath,
+        ...(workspaceIdentity ? { workspaceIdentity } : {}),
+        ...(remoteSessionId ? { remoteSessionId } : {}),
+        title: activeTaskMeta?.title ?? activeTaskTitle,
+      });
+      await handleCopyText(
+        intl.formatMessage({ id: "taskList.shareConversation" }),
+        result.shareUrl,
+      );
+      toast(intl.formatMessage({ id: "taskList.shareCopied" }));
+    } catch (error) {
+      toast(
+        `${intl.formatMessage({ id: "taskList.shareFailed" })}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  };
   const remoteWorkspaceHostLabel = remoteTarget
     ? formatRemoteWorkspaceHeaderHostLabel(remoteTarget)
     : null;
@@ -723,6 +749,13 @@ export function WorkspaceHeaderTitleSection({
                           workspaceKey: workspaceIdentity?.trim() || workspaceAbsPath,
                           title: activeTaskMeta?.title ?? null,
                         });
+                      }
+                    : undefined
+                }
+                onShareConversation={
+                  activeSessionId && !readOnlyReason
+                    ? () => {
+                        void handleShareConversation();
                       }
                     : undefined
                 }

@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- raspberrycodeSessionService 聚合 desktop-continuous session 操作、draft lifecycle 和 task index 同步边界，拆分需要单独设计。 */
+import { createHash, randomUUID } from "node:crypto";
 import type { IRaspberryCodeAgentService } from "#src/raspberrycode-agent/raspberrycodeAgent.js";
 import type { RaspberryCodeTaskIndexSyncer } from "#src/raspberrycode-agent/raspberrycodeTaskIndexSyncer.js";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
@@ -7,6 +8,10 @@ import {
   type RaspberryCodeSessionStateSnapshot,
   type RaspberryCodeWorkspaceTaskListChanged,
 } from "@raspberrycode/shared";
+import {
+  isWireConversationRow,
+  type WireConversationRow,
+} from "@raspberrycode/shared/raspberrycode-protocol-v4";
 import type {
   IRaspberryCodeSessionService,
   RaspberryCodeSessionCreateParams,
@@ -19,6 +24,8 @@ import type {
   RaspberryCodeSessionSetModeParams,
   RaspberryCodeSessionSetModelParams,
   RaspberryCodeSessionSetThoughtLevelParams,
+  RaspberryCodeSessionShareParams,
+  RaspberryCodeSessionShareResult,
   RaspberryCodeTaskTarget,
   RaspberryCodeSessionWorkspaceTarget,
 } from "#src/raspberrycode-session/raspberrycodeSession.js";
@@ -61,6 +68,71 @@ export function createRaspberryCodeSessionService({
       workspaceIdentity: target.workspaceIdentity,
       sessionId: target.sessionId,
     });
+  }
+
+  function resolveShareConfig(): { baseUrl: string; token: string } {
+    const baseUrl = (
+      process.env.RASPBERRYCODE_SHARE_API_BASE ?? "https://raspberrycode-share.shizimiao.cc.cd"
+    ).replace(/\/+$/u, "");
+    const token = process.env.RASPBERRYCODE_SHARE_TOKEN?.trim();
+    if (!token) {
+      throw new Error("RASPBERRYCODE_SHARE_TOKEN is not configured");
+    }
+    return { baseUrl, token };
+  }
+
+  function sha256Hex(value: string): string {
+    return createHash("sha256").update(value).digest("hex");
+  }
+
+  async function shareApiRequest<T>(
+    baseUrl: string,
+    token: string,
+    path: string,
+    init: RequestInit,
+  ): Promise<T> {
+    const headers = new Headers(init.headers);
+    headers.set("authorization", `Bearer ${token}`);
+    headers.set("content-type", "application/json");
+    const response = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers,
+    });
+    const text = await response.text();
+    let body: { code?: number; msg?: string; data?: T };
+    try {
+      body = JSON.parse(text) as { code?: number; msg?: string; data?: T };
+    } catch {
+      throw new Error(`share API returned non-JSON (HTTP ${response.status})`);
+    }
+    if (!response.ok || body.code !== 0 || body.data === undefined) {
+      throw new Error(body.msg || `share API failed with HTTP ${response.status}`);
+    }
+    return body.data;
+  }
+
+  async function collectShareRows(
+    params: RaspberryCodeSessionShareParams,
+  ): Promise<WireConversationRow[]> {
+    const collected: WireConversationRow[] = [];
+    let beforeRowId: number | undefined;
+    for (let page = 0; page < 25 && collected.length < 5000; page += 1) {
+      const result = await agentService.conversationRowsRangeV4({
+        workspacePath: params.workspacePath,
+        workspaceIdentity: params.workspaceIdentity,
+        remoteSessionId: params.remoteSessionId,
+        sessionId: params.sessionId,
+        limit: 200,
+        ...(beforeRowId === undefined ? {} : { beforeRowId }),
+      });
+      const wireRows = result.rows.filter(isWireConversationRow);
+      collected.unshift(...wireRows);
+      if (!result.hasMore || result.rows.length === 0) {
+        break;
+      }
+      beforeRowId = result.rows[0]!.rowId;
+    }
+    return collected;
   }
 
   function getSessionSnapshotDiagnostics(snapshot: RaspberryCodeSessionStateSnapshot) {
@@ -395,6 +467,65 @@ export function createRaspberryCodeSessionService({
 
     readSessionMessages(params: RaspberryCodeSessionMessagesParams) {
       return agentService.readSessionMessages(params);
+    },
+
+    async shareConversation(
+      params: RaspberryCodeSessionShareParams,
+    ): Promise<RaspberryCodeSessionShareResult> {
+      const { baseUrl, token } = resolveShareConfig();
+      const rows = await collectShareRows(params);
+      if (rows.length === 0) {
+        throw new Error("conversation has no shareable rows");
+      }
+      const title = params.title?.trim() || "Shared conversation";
+      const rowsJson = JSON.stringify(rows);
+      const payloadSha256 = sha256Hex(rowsJson);
+      const preparation = await shareApiRequest<{ preparation_id: string }>(
+        baseUrl,
+        token,
+        "/shares/preparations",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            client_request_id: randomUUID(),
+            title,
+            schema_version: 1,
+            access_mode: "public_readonly",
+            payload_sha256: payloadSha256,
+            artifact_count: 0,
+            ttl_ms: 7 * 24 * 60 * 60 * 1000,
+            source_session_id: params.sessionId,
+          }),
+        },
+      );
+      const turnIds = [...new Set(rows.map((row) => row.productTurnId ?? row.turnId))];
+      const confirmed = await shareApiRequest<{ share_code: string; share_url: string }>(
+        baseUrl,
+        token,
+        `/shares/preparations/${encodeURIComponent(preparation.preparation_id)}/confirm`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            selected_product_turn_ids: turnIds,
+            projection: { rows },
+            integrity: {
+              projection_sha256: payloadSha256,
+              artifact_set_sha256: sha256Hex("[]"),
+            },
+            disclosure_confirmation: {
+              version: 1,
+              accepted_at: Date.now(),
+              acknowledged_no_secret_detection: true,
+            },
+          }),
+        },
+      );
+      logger.info(undefined, "[raspberrycode-session-service] conversation shared", {
+        sessionId: params.sessionId,
+        shareCode: confirmed.share_code,
+        rowCount: rows.length,
+      });
+      return { shareCode: confirmed.share_code, shareUrl: confirmed.share_url };
     },
 
     readSessionEvents(params: RaspberryCodeSessionEventsParams) {

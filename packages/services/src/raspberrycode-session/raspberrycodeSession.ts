@@ -72,6 +72,17 @@ export interface RaspberryCodeSessionMessagesParams extends RaspberryCodeTaskTar
   limit?: number;
 }
 
+/** 分享当前会话的文本行；图片/文件 artifact 暂不支持。 */
+export interface RaspberryCodeSessionShareParams extends RaspberryCodeTaskTarget {
+  /** 会话标题；缺省时使用通用标题。 */
+  title?: string;
+}
+
+export interface RaspberryCodeSessionShareResult {
+  shareCode: string;
+  shareUrl: string;
+}
+
 export interface RaspberryCodeSessionEventsParams extends RaspberryCodeTaskTarget {
   afterSeq?: number;
   limit?: number;
@@ -152,6 +163,8 @@ export interface IRaspberryCodeSessionService {
   listSessions(params: RaspberryCodeSessionListParams): Promise<RaspberryCodeSessionInfo[]>;
   readSession(params: RaspberryCodeSessionReadParams): Promise<RaspberryCodeSessionStateSnapshot>;
   readSessionMessages(params: RaspberryCodeSessionMessagesParams): Promise<RaspberryCodeMessageWithParts[]>;
+  /** 将当前会话的文本行发布到外部分享服务，返回分享链接。 */
+  shareConversation(params: RaspberryCodeSessionShareParams): Promise<RaspberryCodeSessionShareResult>;
   readSessionEvents(params: RaspberryCodeSessionEventsParams): Promise<RaspberryCodeSessionEvent[]>;
   promoteDeferredDraftSession(params: RaspberryCodeTaskTarget): Promise<void>;
   closeSession(params: RaspberryCodeTaskTarget): Promise<void>;
