@@ -10,6 +10,7 @@ declare const __RASPBERRYCODE_ENV__: string;
 declare const __RASPBERRYCODE_PRODUCT_FLAVOR__: string;
 declare const __RASPBERRYCODE_ARMS_RUM_ENDPOINT__: string;
 declare const __RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT__: string;
+declare const __RASPBERRYCODE_SHARE_REGISTRATION_TOKEN__: string;
 
 export function normalizeRaspberryCodeEnv(value: string | undefined): RaspberryCodeEnv {
   return value?.trim().toLowerCase() === "production" ? "production" : "test";
@@ -61,6 +62,11 @@ export const RASPBERRYCODE_ARMS_RUM_ENDPOINT: string =
 export const RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT: string =
   typeof __RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT__ !== "undefined"
     ? __RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT__
+    : "";
+/** 分享服务设备注册的 bootstrap token；为空时回退到运行时环境变量。 */
+export const RASPBERRYCODE_SHARE_REGISTRATION_TOKEN: string =
+  typeof __RASPBERRYCODE_SHARE_REGISTRATION_TOKEN__ !== "undefined"
+    ? __RASPBERRYCODE_SHARE_REGISTRATION_TOKEN__
     : "";
 
 /** 将本地运行态与编译期 RASPBERRYCODE_ENV 映射为 ARMS 控制台识别的上报环境标签 */

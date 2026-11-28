@@ -20,6 +20,7 @@ test("没有私有默认配置也没有环境变量时两项能力都关闭", as
   assert.deepEqual(config, {
     armsRumEndpoint: "",
     telemetryReportEndpoint: "",
+    shareRegistrationToken: "",
   });
 });
 
@@ -31,6 +32,7 @@ test("私有默认配置启用两项能力", async () => {
   assert.deepEqual(await resolveBuildTimeConfig({}, { defaultsPath }), {
     armsRumEndpoint: "https://rum.example.com/x",
     telemetryReportEndpoint: "https://report.example.com/event",
+    shareRegistrationToken: "",
   });
 });
 
@@ -49,6 +51,7 @@ test("环境变量优先于私有默认配置，显式空字符串关闭单项�
   assert.deepEqual(config, {
     armsRumEndpoint: "",
     telemetryReportEndpoint: "https://other.example.com/event",
+    shareRegistrationToken: "",
   });
 });
 
@@ -62,10 +65,12 @@ test("define 以 JSON 字面量注入", () => {
     createBuildTimeConfigDefines({
       armsRumEndpoint: "https://rum.example.com/x",
       telemetryReportEndpoint: "",
+      shareRegistrationToken: "registration-token",
     }),
     {
       __RASPBERRYCODE_ARMS_RUM_ENDPOINT__: '"https://rum.example.com/x"',
       __RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT__: '""',
+      __RASPBERRYCODE_SHARE_REGISTRATION_TOKEN__: '"registration-token"',
     },
   );
 });

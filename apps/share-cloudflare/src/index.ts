@@ -7,6 +7,7 @@ interface Env {
   DB: D1Database;
   RELAY: DurableObjectNamespace;
   AUTH_TOKEN: string;
+  REGISTRATION_TOKEN: string;
   TOKEN_SECRET: string;
 }
 
@@ -19,6 +20,7 @@ const MAX_TTL_MS = 30 * DAY_MS;
 const MAX_ROWS = 5000;
 const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024;
 const MANAGE_PAGE_SIZE = 20;
+const DAILY_SHARE_LIMIT = 20;
 const ACCESS_MODES = ["private", "public_readonly", "public_importable"] as const;
 type AccessMode = (typeof ACCESS_MODES)[number];
 
@@ -72,8 +74,80 @@ function authorized(request: Request, env: Env): boolean {
   return request.headers.get("authorization") === `Bearer ${env.AUTH_TOKEN}`;
 }
 
-function requireAuth(request: Request, env: Env): Response | null {
-  return authorized(request, env) ? null : apiError(request, 401, 3201, "authentication required");
+function requireAdmin(request: Request, env: Env): Response | null {
+  return authorized(request, env)
+    ? null
+    : apiError(request, 401, 3201, "admin authentication required");
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function startOfUtcDay(now: number): number {
+  const date = new Date(now);
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+}
+
+interface DeviceRow {
+  device_id: string;
+  secret_hash: string;
+  name: string | null;
+  created_at: number;
+  revoked: number;
+  daily_share_count: number;
+  daily_reset_at: number;
+}
+
+function parseDeviceToken(request: Request): { deviceId: string; secret: string } | null {
+  const auth = request.headers.get("authorization") ?? "";
+  if (!auth.startsWith("Bearer ")) return null;
+  const token = auth.slice("Bearer ".length).trim();
+  const separator = token.indexOf(".");
+  if (separator <= 0 || separator === token.length - 1) return null;
+  return { deviceId: token.slice(0, separator), secret: token.slice(separator + 1) };
+}
+
+async function authenticateDevice(request: Request, env: Env): Promise<DeviceRow | null> {
+  const parsed = parseDeviceToken(request);
+  if (!parsed) return null;
+  const device = await env.DB.prepare("SELECT * FROM share_devices WHERE device_id = ?")
+    .bind(parsed.deviceId)
+    .first<DeviceRow>();
+  if (!device || device.revoked) return null;
+  const hash = await sha256Hex(parsed.secret);
+  return hash === device.secret_hash ? device : null;
+}
+
+type ShareAuth = { kind: "admin" } | { kind: "device"; device: DeviceRow };
+
+async function requireShareAuth(request: Request, env: Env): Promise<ShareAuth | Response> {
+  if (authorized(request, env)) return { kind: "admin" };
+  const device = await authenticateDevice(request, env);
+  if (device) return { kind: "device", device };
+  return apiError(request, 401, 3201, "authentication required");
+}
+
+async function consumeShareQuota(
+  request: Request,
+  env: Env,
+  auth: ShareAuth,
+): Promise<Response | null> {
+  if (auth.kind === "admin") return null;
+  const device = auth.device;
+  const now = Date.now();
+  const dayStart = startOfUtcDay(now);
+  const count = device.daily_reset_at < dayStart ? 0 : device.daily_share_count;
+  if (count >= DAILY_SHARE_LIMIT) {
+    return apiError(request, 429, 3002, "daily share limit reached");
+  }
+  await env.DB.prepare(
+    "UPDATE share_devices SET daily_share_count = ?, daily_reset_at = ? WHERE device_id = ?",
+  )
+    .bind(count + 1, dayStart, device.device_id)
+    .run();
+  return null;
 }
 
 function randomCode(length = 12): string {
@@ -128,6 +202,7 @@ interface ShareRecordRow {
   client_request_id: string | null;
   payload_sha256: string;
   artifact_count: number;
+  owner_device_id: string | null;
 }
 
 interface PreparationRow {
@@ -141,6 +216,7 @@ interface PreparationRow {
   artifact_count: number;
   created_at: number;
   confirmed_share_id: string | null;
+  owner_device_id: string | null;
 }
 
 function managedItem(request: Request, row: ShareRecordRow) {
@@ -192,8 +268,9 @@ function capabilities() {
 }
 
 async function createPreparation(request: Request, env: Env): Promise<Response> {
-  const authError = requireAuth(request, env);
-  if (authError) return authError;
+  const auth = await requireShareAuth(request, env);
+  if (auth instanceof Response) return auth;
+  const ownerDeviceId = auth.kind === "device" ? auth.device.device_id : null;
   const body = await readJson<Record<string, unknown>>(request);
   if (body.schema_version !== SHARE_SCHEMA_VERSION) {
     return apiError(request, 400, 3203, "unsupported schema version");
@@ -228,6 +305,9 @@ async function createPreparation(request: Request, env: Env): Promise<Response> 
     .bind(body.client_request_id.trim())
     .first<PreparationRow>();
   if (existing) {
+    if (auth.kind === "device" && existing.owner_device_id !== ownerDeviceId) {
+      return apiError(request, 409, 3204, "client_request_id belongs to another device");
+    }
     if (existing.confirmed_share_id) {
       const share = await findShareById(env, existing.confirmed_share_id);
       if (share) {
@@ -259,8 +339,8 @@ async function createPreparation(request: Request, env: Env): Promise<Response> 
   await env.DB.prepare(
     `INSERT INTO share_preparations
       (id, client_request_id, title, access_mode, expires_at, source_session_id,
-       payload_sha256, artifact_count, created_at, confirmed_share_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, NULL)`,
+       payload_sha256, artifact_count, created_at, confirmed_share_id, owner_device_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, NULL, ?)`,
   )
     .bind(
       id,
@@ -271,6 +351,7 @@ async function createPreparation(request: Request, env: Env): Promise<Response> 
       sourceSessionId,
       body.payload_sha256,
       createdAt,
+      ownerDeviceId,
     )
     .run();
   return success(request, {
@@ -286,10 +367,13 @@ async function confirmPreparation(
   env: Env,
   preparationId: string,
 ): Promise<Response> {
-  const authError = requireAuth(request, env);
-  if (authError) return authError;
+  const auth = await requireShareAuth(request, env);
+  if (auth instanceof Response) return auth;
   const preparation = await findPreparation(env, preparationId);
   if (!preparation) return apiError(request, 404, 3211, "preparation not found");
+  if (auth.kind === "device" && preparation.owner_device_id !== auth.device.device_id) {
+    return apiError(request, 404, 3211, "preparation not found");
+  }
   if (preparation.confirmed_share_id) {
     const existing = await findShareById(env, preparation.confirmed_share_id);
     if (existing) {
@@ -356,6 +440,9 @@ async function confirmPreparation(
     });
   }
 
+  const quotaError = await consumeShareQuota(request, env, auth);
+  if (quotaError) return quotaError;
+
   const id = crypto.randomUUID();
   let code = randomCode();
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -368,8 +455,9 @@ async function confirmPreparation(
     `INSERT INTO share_records
       (id, code, title, access_mode, status, created_at, expires_at, source_session_id,
        schema_version, rows_json, content_blocks_json, integrity_json,
-       selected_product_turn_ids_json, client_request_id, payload_sha256, artifact_count)
-     VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+       selected_product_turn_ids_json, client_request_id, payload_sha256, artifact_count,
+       owner_device_id)
+     VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
   )
     .bind(
       id,
@@ -386,6 +474,7 @@ async function confirmPreparation(
       JSON.stringify(selectedTurnIds),
       preparation.client_request_id,
       preparation.payload_sha256,
+      preparation.owner_device_id,
     )
     .run();
   await env.DB.prepare("UPDATE share_preparations SET confirmed_share_id = ? WHERE id = ?")
@@ -474,22 +563,26 @@ function decodeCursor(value: string | null): { createdAt: number; id: string } |
 }
 
 async function listMine(request: Request, env: Env): Promise<Response> {
-  const authError = requireAuth(request, env);
-  if (authError) return authError;
+  const auth = await requireShareAuth(request, env);
+  if (auth instanceof Response) return auth;
+  const ownerFilter = auth.kind === "device" ? "owner_device_id = ? AND " : "";
+  const ownerArgs = auth.kind === "device" ? [auth.device.device_id] : [];
   const url = new URL(request.url);
   const cursor = decodeCursor(url.searchParams.get("cursor"));
   const result = cursor
     ? await env.DB.prepare(
         `SELECT * FROM share_records
-         WHERE created_at < ? OR (created_at = ? AND id < ?)
+         WHERE ${ownerFilter}(created_at < ? OR (created_at = ? AND id < ?))
          ORDER BY created_at DESC, id DESC LIMIT ?`,
       )
-        .bind(cursor.createdAt, cursor.createdAt, cursor.id, MANAGE_PAGE_SIZE + 1)
+        .bind(...ownerArgs, cursor.createdAt, cursor.createdAt, cursor.id, MANAGE_PAGE_SIZE + 1)
         .all<ShareRecordRow>()
     : await env.DB.prepare(
-        "SELECT * FROM share_records ORDER BY created_at DESC, id DESC LIMIT ?",
+        `SELECT * FROM share_records
+         WHERE ${ownerFilter}1 = 1
+         ORDER BY created_at DESC, id DESC LIMIT ?`,
       )
-        .bind(MANAGE_PAGE_SIZE + 1)
+        .bind(...ownerArgs, MANAGE_PAGE_SIZE + 1)
         .all<ShareRecordRow>();
   const rows = result.results ?? [];
   const page = rows.slice(0, MANAGE_PAGE_SIZE);
@@ -500,10 +593,13 @@ async function listMine(request: Request, env: Env): Promise<Response> {
 }
 
 async function updateManaged(request: Request, env: Env, id: string): Promise<Response> {
-  const authError = requireAuth(request, env);
-  if (authError) return authError;
+  const auth = await requireShareAuth(request, env);
+  if (auth instanceof Response) return auth;
   const row = await findShareById(env, id);
   if (!row) return apiError(request, 404, 3211, "share not found");
+  if (auth.kind === "device" && row.owner_device_id !== auth.device.device_id) {
+    return apiError(request, 404, 3211, "share not found");
+  }
   const body = await readJson<Record<string, unknown>>(request);
   const hasAccessMode = body.access_mode !== undefined;
   const hasTtl = body.ttl_ms !== undefined;
@@ -534,18 +630,26 @@ async function setManagedStatus(
   id: string,
   status: "active" | "revoked",
 ): Promise<Response> {
-  const authError = requireAuth(request, env);
-  if (authError) return authError;
+  const auth = await requireShareAuth(request, env);
+  if (auth instanceof Response) return auth;
   const row = await findShareById(env, id);
   if (!row) return apiError(request, 404, 3211, "share not found");
+  if (auth.kind === "device" && row.owner_device_id !== auth.device.device_id) {
+    return apiError(request, 404, 3211, "share not found");
+  }
   await env.DB.prepare("UPDATE share_records SET status = ? WHERE id = ?").bind(status, id).run();
   const updated = await findShareById(env, id);
   return success(request, managedItem(request, updated as ShareRecordRow));
 }
 
 async function deleteManaged(request: Request, env: Env, id: string): Promise<Response> {
-  const authError = requireAuth(request, env);
-  if (authError) return authError;
+  const auth = await requireShareAuth(request, env);
+  if (auth instanceof Response) return auth;
+  const row = await findShareById(env, id);
+  if (!row) return apiError(request, 404, 3211, "share not found");
+  if (auth.kind === "device" && row.owner_device_id !== auth.device.device_id) {
+    return apiError(request, 404, 3211, "share not found");
+  }
   await env.DB.prepare("DELETE FROM share_records WHERE id = ?").bind(id).run();
   return success(request, {});
 }
@@ -580,8 +684,68 @@ async function sharePage(code: string, env: Env): Promise<Response> {
 </html>`);
 }
 
+async function registerShareDevice(request: Request, env: Env): Promise<Response> {
+  if (request.headers.get("authorization") !== `Bearer ${env.REGISTRATION_TOKEN}`) {
+    return apiError(request, 401, 3201, "registration token required");
+  }
+  const body = await readJson<{
+    device_id?: string;
+    device_secret_hash?: string;
+    name?: string;
+  }>(request);
+  const deviceId = body.device_id?.trim();
+  const secretHash = body.device_secret_hash?.trim();
+  if (!deviceId || !/^[A-Za-z0-9._:-]{1,128}$/u.test(deviceId)) {
+    return apiError(request, 400, 3204, "invalid device_id");
+  }
+  if (!isSha256(secretHash)) {
+    return apiError(request, 400, 3204, "invalid device_secret_hash");
+  }
+  const existing = await env.DB.prepare("SELECT * FROM share_devices WHERE device_id = ?")
+    .bind(deviceId)
+    .first<DeviceRow>();
+  if (existing) {
+    if (existing.secret_hash !== secretHash) {
+      return apiError(request, 409, 3204, "device already registered with a different secret");
+    }
+    return success(request, { device_id: deviceId, registered_at: existing.created_at });
+  }
+  const now = Date.now();
+  await env.DB.prepare(
+    `INSERT INTO share_devices
+      (device_id, secret_hash, name, created_at, revoked, daily_share_count, daily_reset_at)
+     VALUES (?, ?, ?, ?, 0, 0, ?)`,
+  )
+    .bind(deviceId, secretHash, body.name?.trim() || null, now, startOfUtcDay(now))
+    .run();
+  return success(request, { device_id: deviceId, registered_at: now });
+}
+
+async function listShareDevices(request: Request, env: Env): Promise<Response> {
+  const adminError = requireAdmin(request, env);
+  if (adminError) return adminError;
+  const result = await env.DB.prepare(
+    `SELECT device_id, name, created_at, revoked, daily_share_count
+     FROM share_devices ORDER BY created_at DESC`,
+  ).all();
+  return success(request, { items: result.results ?? [] });
+}
+
+async function revokeShareDevice(request: Request, env: Env): Promise<Response> {
+  const adminError = requireAdmin(request, env);
+  if (adminError) return adminError;
+  const body = await readJson<{ device_id?: string }>(request);
+  const deviceId = body.device_id?.trim();
+  if (!deviceId) return apiError(request, 400, 3204, "device_id is required");
+  await env.DB.prepare("UPDATE share_devices SET revoked = 1 WHERE device_id = ?")
+    .bind(deviceId)
+    .run();
+  return success(request, { device_id: deviceId, revoked: true });
+}
+
 async function registerDevice(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env)) return json(request, { code: 401, msg: "unauthorized", data: null });
+  const auth = await requireShareAuth(request, env);
+  if (auth instanceof Response) return auth;
   const body = await readJson<{ device_mid?: string }>(request);
   const deviceMid = body.device_mid?.trim();
   if (!deviceMid) return json(request, { code: 1, msg: "device_mid is required", data: null });
@@ -615,7 +779,8 @@ async function registerDevice(request: Request, env: Env): Promise<Response> {
 }
 
 async function listDevices(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env)) return json(request, { code: 401, msg: "unauthorized", data: null });
+  const auth = await requireShareAuth(request, env);
+  if (auth instanceof Response) return auth;
   const result = await env.DB.prepare(
     "SELECT device_sid, device_mid, created_at FROM devices ORDER BY created_at DESC",
   ).all();
@@ -623,7 +788,8 @@ async function listDevices(request: Request, env: Env): Promise<Response> {
 }
 
 async function issueToken(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env)) return json(request, { code: 401, msg: "unauthorized", data: null });
+  const auth = await requireShareAuth(request, env);
+  if (auth instanceof Response) return auth;
   const body = await readJson<{ role?: string; device_sid?: string }>(request);
   const role = body.role === "device" || body.role === "terminal" ? body.role : null;
   const deviceSid = body.device_sid?.trim();
@@ -726,8 +892,8 @@ export default {
       if (path.startsWith("/share/")) return sharePage(path.slice("/share/".length), env);
 
       if (path === "/shares/capabilities" && request.method === "GET") {
-        const authError = requireAuth(request, env);
-        return authError ?? success(request, capabilities());
+        const auth = await requireShareAuth(request, env);
+        return auth instanceof Response ? auth : success(request, capabilities());
       }
       if (path === "/shares/preparations" && request.method === "POST") {
         return createPreparation(request, env);
@@ -739,8 +905,10 @@ export default {
           return confirmPreparation(request, env, id);
         }
         if (id && action === "artifacts" && request.method === "POST") {
-          const authError = requireAuth(request, env);
-          return authError ?? apiError(request, 400, 3208, "artifacts are not supported");
+          const auth = await requireShareAuth(request, env);
+          return auth instanceof Response
+            ? auth
+            : apiError(request, 400, 3208, "artifacts are not supported");
         }
       }
       if (path === "/shares/mine" && request.method === "GET") {
@@ -767,6 +935,16 @@ export default {
         const [code, action] = rest.split("/");
         if (code && action === "preview") return previewShare(request, env, code);
         if (code && action === "continuation") return continuationShare(request, env, code);
+      }
+
+      if (path === "/api/v1/devices/register" && request.method === "POST") {
+        return registerShareDevice(request, env);
+      }
+      if (path === "/api/v1/devices" && request.method === "GET") {
+        return listShareDevices(request, env);
+      }
+      if (path === "/api/v1/devices/revoke" && request.method === "POST") {
+        return revokeShareDevice(request, env);
       }
 
       if (path === "/api/v1/remote/device" && request.method === "POST") {

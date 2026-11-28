@@ -39,6 +39,8 @@ export async function resolveBuildTimeConfig(
   return {
     armsRumEndpoint: pickValue(env, defaults, "RASPBERRYCODE_ARMS_RUM_ENDPOINT"),
     telemetryReportEndpoint: pickValue(env, defaults, "RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT"),
+    // 分享服务设备注册的 bootstrap token；只用于首次注册设备，不直接用于分享 API。
+    shareRegistrationToken: pickValue(env, defaults, "RASPBERRYCODE_SHARE_REGISTRATION_TOKEN"),
   };
 }
 
@@ -46,5 +48,6 @@ export function createBuildTimeConfigDefines(config) {
   return {
     __RASPBERRYCODE_ARMS_RUM_ENDPOINT__: JSON.stringify(config.armsRumEndpoint),
     __RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT__: JSON.stringify(config.telemetryReportEndpoint),
+    __RASPBERRYCODE_SHARE_REGISTRATION_TOKEN__: JSON.stringify(config.shareRegistrationToken),
   };
 }

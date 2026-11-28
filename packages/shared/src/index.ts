@@ -86,6 +86,7 @@ export {
   RUNTIME_RASPBERRYCODE_DEBUG,
   RASPBERRYCODE_ARMS_RUM_ENDPOINT,
   RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT,
+  RASPBERRYCODE_SHARE_REGISTRATION_TOKEN,
   mapRaspberryCodeEnvToArmsRumEnv,
   normalizeRaspberryCodeEnv,
   normalizeRaspberryCodeProductFlavor,

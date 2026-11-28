@@ -1,10 +1,13 @@
 /* eslint-disable max-lines -- raspberrycodeSessionService 聚合 desktop-continuous session 操作、draft lifecycle 和 task index 同步边界，拆分需要单独设计。 */
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import type { IRaspberryCodeAgentService } from "#src/raspberrycode-agent/raspberrycodeAgent.js";
 import type { RaspberryCodeTaskIndexSyncer } from "#src/raspberrycode-agent/raspberrycodeTaskIndexSyncer.js";
+import type { ICredentialService } from "#src/credential/credential.js";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 import {
   createSessionTraceId,
+  RASPBERRYCODE_SHARE_REGISTRATION_TOKEN,
   type RaspberryCodeSessionStateSnapshot,
   type RaspberryCodeWorkspaceTaskListChanged,
 } from "@raspberrycode/shared";
@@ -37,9 +40,13 @@ import { createRaspberryCodeDeferredDraftRegistry } from "#src/raspberrycode-ses
 import type { CuaProductMcpServerResolver } from "#src/cua-permission-broker/index.js";
 
 const logger = createServiceLogger("raspberrycode-session-service");
+const SHARE_DEVICE_ID_KEY = "share:device-id";
+const SHARE_DEVICE_SECRET_KEY = "share:device-secret";
 
 interface CreateRaspberryCodeSessionServiceOptions {
   agentService: IRaspberryCodeAgentService;
+  /** 分享设备密钥的加密存储；缺省时回退到环境变量里的管理员 token。 */
+  credentialService?: ICredentialService;
   /**
    * 后台 task index sqlite 同步器。注入后，每次 session 被创建/恢复/发送 prompt 或
    * 订阅事件时都会通知 syncer 维护 shadow 订阅，保证 desktop-continuous 路径下
@@ -53,6 +60,7 @@ interface CreateRaspberryCodeSessionServiceOptions {
 
 export function createRaspberryCodeSessionService({
   agentService,
+  credentialService,
   taskIndexSyncer,
   cuaProductMcpServerResolver,
 }: CreateRaspberryCodeSessionServiceOptions): IRaspberryCodeSessionService {
@@ -70,19 +78,65 @@ export function createRaspberryCodeSessionService({
     });
   }
 
-  function resolveShareConfig(): { baseUrl: string; token: string } {
+  function resolveShareConfig(): {
+    baseUrl: string;
+    adminToken: string | null;
+    registrationToken: string | null;
+  } {
     const baseUrl = (
       process.env.RASPBERRYCODE_SHARE_API_BASE ?? "https://raspberrycode-share.shizimiao.cc.cd"
     ).replace(/\/+$/u, "");
-    const token = process.env.RASPBERRYCODE_SHARE_TOKEN?.trim();
-    if (!token) {
-      throw new Error("RASPBERRYCODE_SHARE_TOKEN is not configured");
-    }
-    return { baseUrl, token };
+    const adminToken = process.env.RASPBERRYCODE_SHARE_TOKEN?.trim() || null;
+    const registrationToken =
+      RASPBERRYCODE_SHARE_REGISTRATION_TOKEN.trim() ||
+      process.env.RASPBERRYCODE_SHARE_REGISTRATION_TOKEN?.trim() ||
+      null;
+    return { baseUrl, adminToken, registrationToken };
   }
 
   function sha256Hex(value: string): string {
     return createHash("sha256").update(value).digest("hex");
+  }
+
+  async function ensureShareDevice(
+    baseUrl: string,
+    registrationToken: string,
+  ): Promise<{ deviceId: string; secret: string }> {
+    if (!credentialService) {
+      throw new Error("credential service is not available");
+    }
+    const existingId = (await credentialService.load(SHARE_DEVICE_ID_KEY))?.trim();
+    const existingSecret = (await credentialService.load(SHARE_DEVICE_SECRET_KEY))?.trim();
+    if (existingId && existingSecret) {
+      return { deviceId: existingId, secret: existingSecret };
+    }
+    const deviceId = randomUUID();
+    const secret = randomBytes(32).toString("base64url");
+    const response = await fetch(`${baseUrl}/api/v1/devices/register`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${registrationToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        device_id: deviceId,
+        device_secret_hash: sha256Hex(secret),
+        name: hostname(),
+      }),
+    });
+    const text = await response.text();
+    let body: { code?: number; msg?: string };
+    try {
+      body = JSON.parse(text) as { code?: number; msg?: string };
+    } catch {
+      throw new Error(`share registration returned non-JSON (HTTP ${response.status})`);
+    }
+    if (!response.ok || body.code !== 0) {
+      throw new Error(body.msg || `share registration failed with HTTP ${response.status}`);
+    }
+    await credentialService.save(SHARE_DEVICE_ID_KEY, deviceId);
+    await credentialService.save(SHARE_DEVICE_SECRET_KEY, secret);
+    return { deviceId, secret };
   }
 
   async function shareApiRequest<T>(
@@ -472,7 +526,16 @@ export function createRaspberryCodeSessionService({
     async shareConversation(
       params: RaspberryCodeSessionShareParams,
     ): Promise<RaspberryCodeSessionShareResult> {
-      const { baseUrl, token } = resolveShareConfig();
+      const { baseUrl, adminToken, registrationToken } = resolveShareConfig();
+      let authToken: string;
+      if (credentialService && registrationToken) {
+        const device = await ensureShareDevice(baseUrl, registrationToken);
+        authToken = `${device.deviceId}.${device.secret}`;
+      } else if (adminToken) {
+        authToken = adminToken;
+      } else {
+        throw new Error("share service is not configured");
+      }
       const rows = await collectShareRows(params);
       if (rows.length === 0) {
         throw new Error("conversation has no shareable rows");
@@ -482,7 +545,7 @@ export function createRaspberryCodeSessionService({
       const payloadSha256 = sha256Hex(rowsJson);
       const preparation = await shareApiRequest<{ preparation_id: string }>(
         baseUrl,
-        token,
+        authToken,
         "/shares/preparations",
         {
           method: "POST",
@@ -501,7 +564,7 @@ export function createRaspberryCodeSessionService({
       const turnIds = [...new Set(rows.map((row) => row.productTurnId ?? row.turnId))];
       const confirmed = await shareApiRequest<{ share_code: string; share_url: string }>(
         baseUrl,
-        token,
+        authToken,
         `/shares/preparations/${encodeURIComponent(preparation.preparation_id)}/confirm`,
         {
           method: "POST",

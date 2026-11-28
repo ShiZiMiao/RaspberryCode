@@ -2173,6 +2173,7 @@ export function createLocalServices(options: {
     options?.cuaProductMcpServerResolver ?? defaultCuaProductMcpServerResolver;
   const raspberrycodeSessionService = createRaspberryCodeSessionService({
     agentService: raspberrycodeAgentService,
+    credentialService,
     taskIndexSyncer: raspberrycodeTaskIndexSyncer,
     cuaProductMcpServerResolver,
   });

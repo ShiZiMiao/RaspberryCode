@@ -172,6 +172,8 @@
         "**/apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol-v4/conversation-topic-publisher.ts",
         "**/apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol-v4/cold-event-merge.ts",
         "**/apps/raspberrycode-cli/packages/telemetry/src/agent-trace-runtime.ts",
+        // Cloudflare 分享/远控 PoC 的 Worker 路由与契约集中在单文件，先按存量超限文件告警。
+        "**/apps/share-cloudflare/src/index.ts",
         "**/packages/ui/src/remote-connection-flow/index.ts"
       ],
       "rules": {
