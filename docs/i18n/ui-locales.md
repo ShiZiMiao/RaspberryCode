@@ -68,7 +68,6 @@ ErrorBoundary 都用它，不再各写 `startsWith("zh")`。
 - 开发期内部版本曾把 `ja-JP` 等直接写进旧字段：新版本照常识别；`shouldPersistSettingsMigrations`
   检测到旧字段含旧版本不认识的值（`hasLegacyIncompatiblePersistedLocale`）时立即按新格式迁移落盘。
 - 渲染进程 localStorage `zcode-locale-preference` 可能存 `ja-JP`；旧版本读取时会校验并忽略未知值，不影响设置。
-- E2E：`settings/general/settings-client-language-header.test.ts` 的 CLH-03/04/05 断言落盘格式与冷启动请求语言。
 
 ## 加新语言的步骤
 
@@ -78,7 +77,7 @@ ErrorBoundary 都用它，不再各写 `startsWith("zh")`。
    在 `i18n/localeMessages.ts` 以 `{ ...enUS, ...新表 }` 登记。
 4. 跑 `pnpm typecheck`：所有 `Record<Locale, …>` 穷举会报错，逐个决定补内容或改用 `toZhOrEnLocale`。
 5. 检查「本周」起点（`project-sidebar/timelineDates.ts`）等地区习惯。
-6. 跑 E2E `settings/general/settings-client-language-header.test.ts`。
+6. 跑 `pnpm typecheck` 与相关 UI 单测，确认语言切换、落盘格式和冷启动读取。
 
 ## 已知限制
 

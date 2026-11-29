@@ -1021,14 +1021,14 @@ Render the cover with `cover_render.py`, merge as page 1, then run `pdf_qa.py` o
 "$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf_qa.py" final.pdf --skip-cover --formulas
 
 # MANDATORY: Post-generation pipeline
-"$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" meta.brand final.pdf
+"$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" meta.stamp final.pdf
 "$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" pages.clean final.pdf -o final_clean.pdf
 "$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" font.check final.pdf
 "$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" toc.check final.pdf
 ```
 - `poster_validate.py` checks: font fallback, overflow:hidden, @media screen, background color consistency, etc.
 - `pdf_qa.py` checks: cover full-bleed, blank pages, CJK punctuation, overflow, margin symmetry, font embedding, metadata, formula overflow
-- `meta.brand` writes Title/Author/Creator metadata
+- `meta.stamp` writes Title/Author/Creator metadata
 - `pages.clean` removes accidental blank pages
 - `font.check` scans for missing glyphs (□ tofu)
 - `toc.check` verifies TOC entries, page numbers, and links

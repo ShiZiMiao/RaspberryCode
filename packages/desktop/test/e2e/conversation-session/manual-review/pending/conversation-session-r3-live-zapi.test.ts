@@ -68,7 +68,7 @@ async function seedLiveZapiProvider(): Promise<{ baseURL: string; keyLength: num
   try {
     const snapshot = await sourceRepository.read();
     const rule = snapshot.providers.getRule(USER_ZAPI_PROVIDER_ID);
-    // access 是 api-key / zhipu-account 联合类型，只有 api-key 形态才有 apiKey；
+    // access 是 api-key 联合类型，只有 api-key 形态才有 apiKey；
     // snapshot 字段可能为 null（显式清空），统一归一成 undefined 走下方缺失判定。
     const access = rule?.config.access;
     sourceApiKey = access?.type === "api-key" ? (access.apiKey ?? undefined) : undefined;

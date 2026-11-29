@@ -13,13 +13,8 @@ export function shouldShowModelVisionBadge(
   access?: ProviderConfigObject["access"],
 ): boolean {
   if (supportsImage !== true) return false;
-  // 计量/套餐接入的图片输入由服务端桥接（含历史套餐 access 读兼容值）；直连 API Key 不受此影响。
+  // 计量接入的图片输入由服务端桥接（含历史套餐 access 读兼容值）；直连 API Key 不受此影响。
   const meteredAccess =
-    access?.type === "metered-api-key" ||
-    access?.type === "zhipu-coding-plan-api-key" ||
-    (access?.type === "zhipu-account" &&
-      (access.mode === "individual-coding-plan" ||
-        access.mode === "team-coding-plan" ||
-        access.mode === "start-plan"));
+    access?.type === "metered-api-key" || access?.type === "zhipu-coding-plan-api-key";
   return !(meteredAccess && isMeteredBridgedVisionModel(modelId));
 }

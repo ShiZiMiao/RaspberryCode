@@ -18,28 +18,17 @@
 `pnpm provider:config:check-test` 只检查生成结果是否过期，不写文件；纳入单测。
 不更改 Release Schema、个人 Overlay、Registry 或账号／模型选择。
 
-## 测试配置的生成规则（Todo147）
+## 测试配置的生成规则
 
-对照 `staging_backup@790884b1ce`，仅转换 `zhipu-account` Provider 的以下模型地址：
-
-| 生产 Base URL                                  | 测试 Base URL                                          |
-| ---------------------------------------------- | ------------------------------------------------------ |
-| https://api.z.ai/api/anthropic                 | https://api.z.ai/api/anthropic                 |
-| https://open.bigmodel.cn/api/anthropic         | https://open.bigmodel.cn/api/anthropic                  |
-| https://your-server.example/api/v1/raspberrycode-plan/anthropic | https://your-server.example/api/v1/raspberrycode-plan/anthropic |
-| https://your-server.example/api/v1/off-peak/anthropic   | https://your-server.example/api/v1/off-peak/anthropic   |
-| https://your-server.example/api/v1/highspeed/anthropic  | https://your-server.example/api/v1/highspeed/anthropic  |
+账号登录能力已删除，测试配置不再包含 `zhipu-account` Provider，也不再需要账号端点映射。
 
 - 每次从完整生产配置重新生成，不增量修改旧测试配置，不维护第二份模型能力。
-- 手动模板、第三方地址、Key 管理链接等字段原样保留；新增未知账号地址时明确失败，要求补充映射，不偷偷请求生产。
-- 对命中上述生产地址的站点规则，保留原规则并在其后生成测试 URL 对应规则。
-  一条规则只描述一个站点，模型匹配、API 类型、能力、Map 和相对顺序全部继承。
-  保留生产规则是因为测试包里的手动 API 模板仍指向生产官方入口。
+- 手动模板、第三方地址、Key 管理链接等字段原样保留。
 - 完整 Release 校验后才写生成文件；无网络、无用户数据迁移、无在线发布。
 - 构建仍只读取选定文件，不在并行构建时隐式重写源文件；先同步再构建，沿用 Todo146 缓存输入。
 
 ```text
-编辑生产 JSON → 同步脚本（账号 URL 映射 + 派生站点规则）→ 测试 JSON
+编辑生产 JSON → 同步脚本（派生站点规则）→ 测试 JSON
                        ↓ 校验生成结果
                   原双环境打包流程
 ```

@@ -32,8 +32,6 @@ const capturedWindowsCaptionMenu = vi.hoisted(() => {
       label: string;
       onSelect: (() => void | Promise<void>) | undefined;
     }>,
-    openSubmit: vi.fn(),
-    openFeatureRequest: vi.fn(),
     openExternal: vi.fn(),
     exportLogs: vi.fn(async () => ({ success: true })),
     captureWindowScreenshot: vi.fn(async () => screenshot),
@@ -84,22 +82,8 @@ vi.mock("@/components/ui/toast.js", () => ({
   toast: vi.fn(() => 1),
 }));
 
-vi.mock("@/feedback/feedbackStore.js", () => ({
-  useFeedbackStore: (
-    selector: (state: {
-      openSubmit: (draft?: unknown) => void;
-      openFeatureRequest: () => void;
-    }) => unknown,
-  ) =>
-    selector({
-      openSubmit: capturedWindowsCaptionMenu.openSubmit,
-      openFeatureRequest: capturedWindowsCaptionMenu.openFeatureRequest,
-    }),
-}));
-
 vi.mock("@/hooks/usePlatform.js", () => ({
   usePlatform: () => ({
-    canOpenCommunity: vi.fn(async () => false),
     captureWindowScreenshot: capturedWindowsCaptionMenu.captureWindowScreenshot,
     executeDesktopCommand: capturedWindowsCaptionMenu.executeDesktopCommand,
     exportLogs: capturedWindowsCaptionMenu.exportLogs,
@@ -137,38 +121,22 @@ describe("WindowsCaptionMenuButton", () => {
   }
 
 
-  it("includes help actions migrated from the shared question-mark menu", async () => {
-    capturedWindowsCaptionMenu.openSubmit.mockClear();
-    capturedWindowsCaptionMenu.openFeatureRequest.mockClear();
+  it("keeps the export logs help action and drops feedback entries", async () => {
     capturedWindowsCaptionMenu.openExternal.mockClear();
     capturedWindowsCaptionMenu.exportLogs.mockClear();
     capturedWindowsCaptionMenu.captureWindowScreenshot.mockClear();
 
     const html = await renderButton("header");
 
-    expect(html).toContain("titleBar.menu.help.feedback");
-    expect(html).toContain("workspaceHeader.help.productRequest");
+    expect(html).not.toContain("titleBar.menu.help.feedback");
+    expect(html).not.toContain("workspaceHeader.help.productRequest");
     expect(html).toContain("titleBar.menu.help.exportLogs");
 
-    await capturedWindowsCaptionMenu.menuItems
-      .find((item) => item.label === "titleBar.menu.help.feedback")
-      ?.onSelect?.();
-    capturedWindowsCaptionMenu.menuItems
-      .find((item) => item.label === "workspaceHeader.help.productRequest")
-      ?.onSelect?.();
     capturedWindowsCaptionMenu.menuItems
       .find((item) => item.label === "titleBar.menu.help.exportLogs")
       ?.onSelect?.();
 
     expect(capturedWindowsCaptionMenu.captureWindowScreenshot).not.toHaveBeenCalled();
-    expect(capturedWindowsCaptionMenu.openSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: "bug",
-        includeLogs: true,
-        screenshots: [],
-      }),
-    );
-    expect(capturedWindowsCaptionMenu.openFeatureRequest).toHaveBeenCalledTimes(1);
     expect(capturedWindowsCaptionMenu.exportLogs).toHaveBeenCalledTimes(1);
   });
 

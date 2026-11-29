@@ -995,51 +995,6 @@ describe("RaspberryCode Protocol", () => {
     ).toThrow();
   });
 
-  it.each(["start-plan", "individual-coding-plan", "team-coding-plan", "off-peak"] as const)(
-    "runtime headers 直接接受 Registry zhipu access mode: %s",
-    (mode) => {
-      const parsed = raspberrycodeProviderRuntimeHeadersRequestParamsSchema.parse({
-        requestId: `request-${mode}`,
-        sessionId: "sess_1",
-        workspace,
-        modelSelection: model,
-        providerId: `account:${mode}`,
-        accountAccess: {
-          type: "zhipu-account",
-          accountType: "bigmodel",
-          mode,
-          entitled: true,
-        },
-        reason: "model-request",
-      });
-
-      expect(parsed.accountAccess).toEqual({
-        type: "zhipu-account",
-        accountType: "bigmodel",
-        mode,
-        entitled: true,
-      });
-    },
-  );
-
-  it("runtime headers 拒绝已经退出 Registry 的旧 planKind Access 形状", () => {
-    expect(() =>
-      raspberrycodeProviderRuntimeHeadersRequestParamsSchema.parse({
-        requestId: "request-legacy",
-        sessionId: "sess_1",
-        workspace,
-        modelSelection: model,
-        providerId: "account:legacy",
-        accountAccess: {
-          type: "zhipu-account",
-          accountType: "bigmodel",
-          planKind: "team-coding-plan",
-        },
-        reason: "model-request",
-      }),
-    ).toThrow();
-  });
-
   it("parses subagent mirrored tool updates with explicit protocol metadata", () => {
     const scheduled = raspberrycodeSessionEventSchema.parse({
       eventId: "evt_subagent_tool_scheduled",

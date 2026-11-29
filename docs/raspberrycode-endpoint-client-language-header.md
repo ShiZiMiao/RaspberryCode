@@ -52,16 +52,10 @@ UI locale ──立即──> Main.currentApplicationLocale（实时 owner）
 
 ## 测试覆盖
 
-E2E：`packages/desktop/test/e2e/settings/general/settings-client-language-header.test.ts`。用 `x-request-id`
-区分 Host（`NodeApiClient`）和 Main（Electron `net`）的 `client/configs` 请求。
+`client/configs` 请求的语言头由 Host 与 Main 两条链路分别构造；帮助配置 E2E 已随反馈功能下线，
+现有覆盖集中在 `desktopWindowLifecycle.test.ts` 与 `hostMessagePortGuard.test.ts`。
 
-| Case   | 场景                                                                 | 断言                                                           |
-| ------ | -------------------------------------------------------------------- | -------------------------------------------------------------- |
-| CLH-01 | 持久化 `en-US`（不同于启动默认 `zh-CN`）后重启 App                   | 启动预热与 Host 请求都带 `en-US`                               |
-| CLH-02 | 第二个窗口的 Host 写 `setting.json` 失败；在该窗口设置页切到 `zh-CN` | 两个窗口的 Host 与 Main 的新请求都带 `zh-CN`；磁盘仍是 `en-US` |
-| CLH-03 | 设置页依次切到 `ja-JP`、`ru-RU`、`ko-KR`                             | Host 与 Main 的新请求带对应值；社群链接打开英文渠道            |
-
-E2E 无法稳定守住的约束：
+无法稳定守住的约束：
 
 - InitLocal 初值：渲染进程挂载时会把语言同步给 Main，Main 再推给 Host，挂载后的请求看不出差别（反向修改已实测）。
   由 `desktopWindowLifecycle.test.ts` 覆盖下发；Host 消息校验由 `hostMessagePortGuard.test.ts` 覆盖。

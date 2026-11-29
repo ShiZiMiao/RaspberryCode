@@ -117,7 +117,6 @@ describe("MiMo API 与 Token Plan 官方模板", () => {
         const resolution = new ProviderConfigResolver().resolve({
           raspberrycodeBuiltinProviders: ProviderConfigMap.empty(),
           raspberrycodeBuiltinProviderTemplates: snapshot.providerTemplates,
-          accountProviders: ProviderConfigMap.empty(),
           personalProviders: personal,
           raspberrycodeBuiltinModelRules: snapshot.models,
           personalModels: new ModelConfigRules([

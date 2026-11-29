@@ -57,10 +57,6 @@ vi.mock("../src/main/exportLogs.js", () => ({
   exportLogs: vi.fn(),
 }));
 
-vi.mock("../src/main/desktopCommandHandlers.js", () => ({
-  resolveCommunityUrl: vi.fn(() => "https://example.com"),
-}));
-
 vi.mock("../src/main/openInEditor.js", () => ({
   openInEditor: vi.fn(),
 }));

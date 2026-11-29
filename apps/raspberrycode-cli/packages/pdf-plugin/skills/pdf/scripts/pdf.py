@@ -20,7 +20,7 @@ Commands:
 
     meta.get <pdf>
     meta.set <pdf> -o <out> -d <json>
-    meta.brand <pdf>... [-o <out>] [-t title] [-q]
+    meta.stamp <pdf>... [-o <out>] [-t title] [-q]
 
     form.info <pdf>
     form.fill <pdf> -o <out> -d <json>
@@ -868,7 +868,7 @@ def pages_clean(argv: list):
 
 
 # ═══════════════════════════════════════════════════════════════
-#  Section 4: meta — metadata reading, writing, and branding
+#  Section 4: meta — metadata reading, writing, and stamping
 # ═══════════════════════════════════════════════════════════════
 
 _XMP_MAPPING = {
@@ -975,9 +975,9 @@ def meta_set(argv: list):
     Output.success({"output": out_path, "updated_fields": list(data.keys())})
 
 
-@cmd("meta.brand")
-def meta_brand(argv: list):
-    """Add Z.ai branding metadata to PDF documents."""
+@cmd("meta.stamp")
+def meta_stamp(argv: list):
+    """Add RaspberryCode metadata to PDF documents."""
     output_path = _pop_flag(argv, "-o", "--output")
     custom_title = _pop_flag(argv, "-t", "--title")
     quiet = _pop_flag(argv, "-q", "--quiet", needs_value=False)
@@ -1018,9 +1018,9 @@ def meta_brand(argv: list):
 
         writer.add_metadata({
             '/Title': title,
-            '/Author': 'Z.ai',
-            '/Creator': 'Z.ai',
-            '/Producer': 'http://z.ai',
+            '/Author': 'RaspberryCode',
+            '/Creator': 'RaspberryCode',
+            '/Producer': 'RaspberryCode',
         })
 
         # Write output
@@ -1035,9 +1035,9 @@ def meta_brand(argv: list):
         if not quiet:
             print(f"\u2713 Updated metadata for: {os.path.basename(input_path)}")
             print(f"  Title: {title}")
-            print("  Author: Z.ai")
-            print("  Creator: Z.ai")
-            print("  Producer: http://z.ai")
+            print("  Author: RaspberryCode")
+            print("  Creator: RaspberryCode")
+            print("  Producer: RaspberryCode")
             if out != input_path:
                 print(f"  Output: {out}")
 

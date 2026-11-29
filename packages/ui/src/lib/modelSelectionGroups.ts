@@ -1,7 +1,5 @@
 import {
   isRaspberryCodeAgentProvider,
-  raspberrycodeProviderAccountAccessSchema,
-  type RaspberryCodeProviderAccountAccess,
   type RaspberryCodeProvider,
 } from "@raspberrycode/shared";
 import type { ModelSelectionView } from "@raspberrycode/services";
@@ -10,14 +8,7 @@ import { decodeCustomModelValue, encodeCustomModelValue } from "@/lib/raspberryc
 import { shouldShowModelVisionBadge } from "@/lib/modelVisionBadge.js";
 
 export interface ModelProviderGroupLabelOptions {
-  apiKeyLabel?: string;
   apiKeyBadgeLabel?: string;
-  codingPlanLabel?: string;
-  codingPlanBadgeLabel?: string;
-  startPlanLabel?: string;
-  startPlanBadgeLabel?: string;
-  teamPlanBadgeLabel?: string;
-  teamPlanFallbackLabel?: string;
 }
 
 function supportsRegistryApiFormat(
@@ -39,28 +30,21 @@ export function buildRegistryModelSelectGroups(
       return [];
     }
 
-    const accountAccess = raspberrycodeProviderAccountAccessSchema.safeParse(provider.config.access);
-    const accountPresentation = accountAccess.success
-      ? getRegistryAccountProviderGroupPresentation(provider.providerId, accountAccess.data, labels)
-      : null;
-
     // 合并菜单仍需区分同名供应商的接入方式；API 标识直接来自 access，不能从名称猜测。
     const labelBadge =
-      accountPresentation?.labelBadge ??
-      (provider.config.access?.type === "api-key" ||
+      provider.config.access?.type === "api-key" ||
       provider.config.access?.type === "metered-api-key" ||
       // 旧值读兼容（未归一的原始 JSON）。
       provider.config.access?.type === "zhipu-coding-plan-api-key"
         ? (labels.apiKeyBadgeLabel ?? "API")
-        : undefined);
+        : undefined;
 
     return [
       {
         key: `registry-provider:${provider.providerId}`,
-        label: accountPresentation?.label || provider.providerName?.trim() || provider.providerId,
+        label: provider.providerName?.trim() || provider.providerId,
         ...(provider.config.logo ? { logo: provider.config.logo } : {}),
         ...(labelBadge ? { labelBadge } : {}),
-        ...(accountPresentation ? { directItems: true } : {}),
         items: provider.models.map(({ modelId, config }) => ({
           key: `registry-provider:${provider.providerId}:${modelId}`,
           value: encodeCustomModelValue(provider.providerId, modelId),
@@ -76,21 +60,6 @@ export function buildRegistryModelSelectGroups(
       },
     ];
   });
-}
-
-function getRegistryAccountProviderGroupPresentation(
-  providerId: string,
-  access: RaspberryCodeProviderAccountAccess,
-  labels: ModelProviderGroupLabelOptions,
-): Pick<ModelSelectGroup, "label" | "labelBadge"> {
-  const label = providerId;
-  if (access.mode === "start-plan") {
-    return { label: "Start Plan", labelBadge: labels.startPlanBadgeLabel ?? "Free" };
-  }
-  if (access.mode === "team-coding-plan") {
-    return { label, labelBadge: labels.teamPlanBadgeLabel ?? "Team" };
-  }
-  return { label, labelBadge: labels.codingPlanBadgeLabel ?? "Individual" };
 }
 
 export function resolveModelDisplayName(

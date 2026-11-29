@@ -77,8 +77,6 @@ function fixture(
     preferDirectoryBrowser: false,
     refreshProviderState: vi.fn(),
     updateAppSettings: vi.fn(),
-    setOAuthError: vi.fn(),
-    setUser: vi.fn(),
     workbenchGroupClientMode: clientMode,
     openMobileProjectDraft,
   };

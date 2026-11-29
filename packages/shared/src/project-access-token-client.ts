@@ -9,7 +9,7 @@ import {
   ProjectAccessTokenTransientError,
 } from "./project-access-token.js";
 import { RASPBERRYCODE_VERSION } from "./version.js";
-import { isCredentialDecryptError } from "./oauth.js";
+import { isCredentialDecryptError } from "./credential-errors.js";
 
 const MAX_TOKEN_ISSUE_ATTEMPTS = 2;
 const MIN_RATE_LIMIT_RETRY_DELAY_MS = 250;

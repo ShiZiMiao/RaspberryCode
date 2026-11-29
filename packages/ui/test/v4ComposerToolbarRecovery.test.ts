@@ -4,7 +4,6 @@ import { act, createElement, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BUILTIN_MODEL_PROVIDER_IDS } from "@raspberrycode/shared";
 import type { ProviderSettingsView } from "@raspberrycode/services";
 import { TooltipProvider } from "@/components/ui/tooltip.js";
 import { V4ComposerModelControls } from "@/v4/composer/V4ComposerToolbar.js";
@@ -33,11 +32,6 @@ const mocks = vi.hoisted(() => ({
   auth: { user: { id: "account-a" } as { id: string } | null, authSessionSeq: 1 },
   connectionSwitchError: null as string | null,
   selectConnection: vi.fn(),
-  codingPlanEntitlements: {} as Record<string, unknown>,
-  codingPlanEntitlementsRefresh: vi.fn(async () => undefined),
-  // 修复原因：context hover 的 start plan onAccess 按 enabledStartPlanProviderIds 挂载；
-  // 默认空数组模拟 Start Plan 尚无独立 Account Access，需要入口的用例显式提供 provider id。
-  codingPlanEntitlementsEnabledStartPlanIds: [] as string[],
   configOptions: [] as Array<Record<string, unknown>>,
   configOptionsError: true,
   enterpriseProducts: { snapshot: { productList: [] }, loading: false, error: null } as Record<
@@ -92,8 +86,6 @@ const mocks = vi.hoisted(() => ({
     providerFamilyConnectionSelections: {},
     providerFamilyDomain: {},
   } as Record<string, unknown>,
-  usageEntitlement: { snapshot: null, loading: false, error: null } as Record<string, unknown>,
-  usageEntitlementRefresh: vi.fn(async () => undefined),
 }));
 
 function completeDisabledModelConfig() {
@@ -186,13 +178,6 @@ vi.mock("@/hooks/useSettingService.js", () => ({
   useSettings: () => ({
     settings: mocks.settings,
   }),
-}));
-
-vi.mock("@/hooks/useUsageEntitlement.js", () => ({
-  useUsageEntitlement: vi.fn((_options) => ({
-    ...mocks.usageEntitlement,
-    refresh: mocks.usageEntitlementRefresh,
-  })),
 }));
 
 vi.mock("@/hooks/useRaspberryCodeConfig.js", () => ({
@@ -290,77 +275,6 @@ async function flushMicrotasks(): Promise<void> {
   await Promise.resolve();
 }
 
-function addAccountProviderAccess(
-  providerId: string,
-  access:
-    | {
-        accountType: "zai" | "bigmodel";
-        mode: "individual-coding-plan";
-      }
-    | {
-        accountType: "zai" | "bigmodel";
-        mode: "team-coding-plan";
-      },
-  label = providerId,
-) {
-  mocks.providerSettingsView = {
-    revision: mocks.providerSettingsView.revision + 1,
-    addableProviders: mocks.providerSettingsView.addableProviders,
-    providerOrder: mocks.providerSettingsView.providerOrder,
-    providers: [
-      ...mocks.providerSettingsView.providers.filter(
-        (provider) => provider.providerId !== providerId,
-      ),
-      {
-        providerId,
-        enabled: true,
-        executable: true,
-        effectiveConfig: {
-          access: {
-            type: "zhipu-account",
-            entitled: true,
-            ...access,
-          },
-          api: {
-            type: "anthropic-messages",
-            baseUrl: "https://example.com",
-          },
-          label,
-          builtinModelIds: [],
-        },
-        issues: [],
-        models: [],
-      },
-    ],
-  };
-}
-
-function createActiveEntitlement(providerId: string, extra: Record<string, unknown> = {}) {
-  return {
-    generatedAt: 1,
-    authenticated: true,
-    provider: {
-      id: providerId,
-      name: providerId,
-    },
-    remaining: null,
-    subscription: null,
-    quota: {
-      level: "pro",
-      limits: [
-        {
-          type: "TOKENS_LIMIT",
-          unit: 3,
-          number: 5,
-          percentage: 35,
-          usageDetails: [],
-        },
-      ],
-    },
-    ...extra,
-  };
-}
-
 function renderToolbarMarkup(overrides: Partial<V4ComposerModelControlsProps> = {}): string {
   // 纯工具条测试显式提供已初始化的 Composer；生产初始化由 scope owner 负责。
   const seed = overrides.config ?? {
@@ -419,10 +333,6 @@ function renderToolbarMarkup(overrides: Partial<V4ComposerModelControlsProps> = 
   );
 }
 
-function latestUsageProps(): Record<string, unknown> {
-  return captured.usageProps[captured.usageProps.length - 1] ?? {};
-}
-
 afterEach(() => {
   mocks.auth = { user: { id: "account-a" }, authSessionSeq: 1 };
   mocks.connectionSwitchError = null;
@@ -430,10 +340,6 @@ afterEach(() => {
   captured.modelSelectProps = null;
   captured.thoughtControlProps = null;
   captured.usageProps = [];
-  mocks.codingPlanEntitlementsRefresh.mockClear();
-  mocks.usageEntitlementRefresh.mockClear();
-  mocks.codingPlanEntitlements = {};
-  mocks.codingPlanEntitlementsEnabledStartPlanIds = [];
   mocks.configOptions = [];
   mocks.configOptionsError = true;
   mocks.enterpriseProducts = { snapshot: { productList: [] }, loading: false, error: null };
@@ -465,7 +371,6 @@ afterEach(() => {
     providerFamilyConnectionSelections: {},
     providerFamilyDomain: {},
   };
-  mocks.usageEntitlement = { snapshot: null, loading: false, error: null };
   vi.clearAllMocks();
 });
 
@@ -500,77 +405,6 @@ describe("V4ComposerModelControls recovery", () => {
 
     expect(html).toContain("chat.toolbar.model.loadFailedRetry");
     expect(html).not.toContain('data-testid="mock-model-select"');
-  });
-
-  it("Start 权益目录更新不自动改输入框模型或显示旧领取引导", async () => {
-    const providerId = BUILTIN_MODEL_PROVIDER_IDS.bigmodelStartPlan;
-    mocks.settings = {
-      providerFamilyConnectionSelections: { bigmodel: { kind: "start-plan" } },
-      providerFamilyDomain: {},
-    };
-    mocks.modelSelectionView = {
-      revision: 2,
-      providers: [
-        {
-          providerId,
-          providerName: "BigModel Start Plan",
-          config: {
-            access: { type: "zhipu-account", accountType: "bigmodel", mode: "start-plan" },
-            api: {
-              type: "anthropic-messages",
-              baseUrl: "https://open.bigmodel.cn/api/anthropic",
-            },
-            models: ["GLM-5.3-Flash"],
-          },
-          models: [{ modelId: "GLM-5.3-Flash", config: completeDisabledModelConfig() }],
-        },
-      ],
-    };
-
-    const root: Root = createRoot(installMinimalDom());
-    const props = {
-      workspacePath: "/workspace",
-      modelSelectionView: mocks.modelSelectionView,
-      sessionId: null,
-      phase: null,
-      draftConfig: {
-        mode: "build",
-        modelSelection: {
-          providerId: "custom-openai",
-          modelId: "gpt-4o",
-          options: { reasoningLevel: "medium" },
-        },
-      },
-      config: {
-        provider: "custom-openai",
-        model: "gpt-4o",
-        thought: "medium",
-        thoughtLevels: ["medium"],
-        followupMode: "queue" as const,
-        mode: "build" as const,
-      },
-      usage: null,
-      disabled: false,
-      onSelectModel: mocks.selectModel,
-      onSelectThought: vi.fn(),
-      onSwitchMode: vi.fn(),
-    };
-
-    await act(async () => {
-      root.render(createElement(V4ComposerModelControls, props));
-      await flushMicrotasks();
-    });
-
-    expect(mocks.selectModel).not.toHaveBeenCalled();
-    expect(captured.modelSelectProps?.guideTooltipOpen).toBeUndefined();
-
-    await act(async () => {
-      root.render(createElement(V4ComposerModelControls, props));
-      await flushMicrotasks();
-    });
-    expect(mocks.selectModel).not.toHaveBeenCalled();
-
-    await act(async () => root.unmount());
   });
 
   it("合并入口只显示模型名，供应商保留在提示与菜单", () => {
@@ -664,58 +498,6 @@ describe("V4ComposerModelControls recovery", () => {
     });
 
     expect(mocks.selectModel).toHaveBeenCalledWith("alternate-provider", "deepseek-v4-pro", null);
-
-    await act(async () => {
-      root.unmount();
-    });
-  });
-
-  it("V4 任务边界不再刷新 entitlement", async () => {
-    const root: Root = createRoot(installMinimalDom());
-    const renderPhase = (phase: V4ComposerModelControlsProps["phase"]) =>
-      createElement(V4ComposerModelControls, {
-        workspacePath: "/workspace",
-        modelSelectionView: mocks.modelSelectionView,
-        sessionId: "session-usage-refresh",
-        phase,
-        config: {
-          provider: BUILTIN_MODEL_PROVIDER_IDS.bigmodelIndividualCodingPlan,
-          model: "glm-5",
-          thought: "medium",
-          thoughtLevels: ["medium"],
-          followupMode: "queue",
-          mode: "build",
-        },
-        usage: null,
-        disabled: false,
-        onSelectModel: mocks.selectModel,
-        onSelectThought: vi.fn(),
-        onSwitchMode: vi.fn(),
-      });
-
-    await act(async () => {
-      root.render(renderPhase("running"));
-      await flushMicrotasks();
-    });
-    expect(mocks.codingPlanEntitlementsRefresh).not.toHaveBeenCalled();
-
-    await act(async () => {
-      root.render(renderPhase("completedInterrupted"));
-      await flushMicrotasks();
-    });
-    expect(mocks.codingPlanEntitlementsRefresh).not.toHaveBeenCalled();
-
-    await act(async () => {
-      root.render(renderPhase("running"));
-      await flushMicrotasks();
-    });
-    expect(mocks.codingPlanEntitlementsRefresh).not.toHaveBeenCalled();
-
-    await act(async () => {
-      root.render(renderPhase("completedSuccess"));
-      await flushMicrotasks();
-    });
-    expect(mocks.codingPlanEntitlementsRefresh).not.toHaveBeenCalled();
 
     await act(async () => {
       root.unmount();
@@ -853,87 +635,11 @@ describe("V4ComposerModelControls recovery", () => {
     expect(captured.thoughtControlProps).toBeNull();
   });
 
-  it("does not pass derived capacity or plan props for a non-plan model with no usage", () => {
-    renderToolbarMarkup({
-      usage: null,
-    });
-
-    const props = latestUsageProps();
-    expect(props).not.toHaveProperty("contextCapacityTokens");
-    expect(props.codingPlanUsageRemaining).toBeUndefined();
-    expect(props.startPlanBalance).toBeUndefined();
-  });
-
   it("Registry 尚未发布时不从旧 Provider Snapshot 构造模型菜单", () => {
     mocks.modelSelectionView = null;
     renderToolbarMarkup();
 
     expect(captured.modelSelectProps).toBeNull();
-  });
-
-  it("does not derive Coding Plan usage from a legacy provider without Account Access", () => {
-    mocks.codingPlanEntitlements = {
-      [BUILTIN_MODEL_PROVIDER_IDS.zaiIndividualCodingPlan]: {
-        snapshot: createActiveEntitlement(BUILTIN_MODEL_PROVIDER_IDS.zaiIndividualCodingPlan),
-        loading: false,
-        error: null,
-      },
-    };
-    mocks.settings = {
-      providerFamilyConnectionSelections: {
-        zai: { kind: "individual-coding-plan" },
-      },
-      providerFamilyDomain: {},
-    };
-
-    renderToolbarMarkup({
-      config: {
-        provider: BUILTIN_MODEL_PROVIDER_IDS.zaiIndividualCodingPlan,
-        model: "glm-5",
-        thought: "medium",
-        thoughtLevels: ["medium"],
-        followupMode: "queue",
-        mode: "build",
-      },
-      usage: null,
-    });
-
-    expect(latestUsageProps().codingPlanUsageRemaining).toBeUndefined();
-  });
-
-  it("does not pass Start Plan balance when the entitlement hook hides fallback balance", () => {
-    mocks.codingPlanEntitlements = {
-      [BUILTIN_MODEL_PROVIDER_IDS.zaiIndividualCodingPlan]: {
-        snapshot: createActiveEntitlement(BUILTIN_MODEL_PROVIDER_IDS.zaiIndividualCodingPlan),
-        loading: false,
-        error: null,
-      },
-      [BUILTIN_MODEL_PROVIDER_IDS.zaiStartPlan]: {
-        snapshot: null,
-        loading: false,
-        error: null,
-      },
-    };
-    mocks.settings = {
-      providerFamilyConnectionSelections: {
-        zai: { kind: "start-plan" },
-      },
-      providerFamilyDomain: {},
-    };
-
-    renderToolbarMarkup({
-      config: {
-        provider: BUILTIN_MODEL_PROVIDER_IDS.zaiStartPlan,
-        model: "glm-5",
-        thought: "medium",
-        thoughtLevels: ["medium"],
-        followupMode: "queue",
-        mode: "build",
-      },
-      usage: null,
-    });
-
-    expect(latestUsageProps().startPlanBalance).toBeUndefined();
   });
 
   it("routes custom model selection to the recovery callback when configOptions failed", async () => {
@@ -1022,63 +728,6 @@ describe("V4ComposerModelControls recovery", () => {
     expect(captured.modelSelectProps).toBeNull();
     expect(mocks.recoverCustomModelSelection).not.toHaveBeenCalled();
     expect(mocks.selectModel).not.toHaveBeenCalled();
-
-    await act(async () => {
-      root.unmount();
-    });
-  });
-
-  it("does not route builtin model selection through custom recovery when configOptions failed", async () => {
-    const providerId = BUILTIN_MODEL_PROVIDER_IDS.bigmodelIndividualCodingPlan;
-    mocks.modelSelectionView = {
-      revision: 2,
-      providers: [
-        {
-          providerId,
-          providerName: "BigModel Coding",
-          config: {
-            access: {
-              type: "zhipu-account",
-            },
-            api: {
-              type: "anthropic-messages",
-              baseUrl: "https://open.bigmodel.cn/api/anthropic",
-            },
-            models: ["glm-5"],
-          },
-          models: [{ modelId: "glm-5", config: completeDisabledModelConfig() }],
-        },
-      ],
-    };
-    const value = `custom:${encodeURIComponent(providerId)}:glm-5`;
-    const root: Root = createRoot(installMinimalDom());
-    await act(async () => {
-      root.render(
-        createElement(V4ComposerModelControls, {
-          workspacePath: "/workspace",
-          modelSelectionView: mocks.modelSelectionView,
-          sessionId: null,
-          phase: null,
-          config: null,
-          draftMode: true,
-          usage: null,
-          disabled: false,
-          onSelectModel: mocks.selectModel,
-          onSelectThought: vi.fn(),
-          onSwitchMode: vi.fn(),
-          onRecoverCustomModelSelection: mocks.recoverCustomModelSelection,
-        }),
-      );
-      await flushMicrotasks();
-    });
-
-    await act(async () => {
-      captured.modelSelectProps?.onValueChange(value);
-      await flushMicrotasks();
-    });
-
-    expect(mocks.recoverCustomModelSelection).not.toHaveBeenCalled();
-    expect(mocks.selectModel).toHaveBeenCalledWith(providerId, "glm-5", null);
 
     await act(async () => {
       root.unmount();

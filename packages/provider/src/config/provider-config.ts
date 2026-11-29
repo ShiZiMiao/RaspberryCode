@@ -3,16 +3,13 @@ import { ConfigOverlay, type ConfigValidationIssue } from "../config-overlay.js"
 import type { z } from "zod";
 import {
   completeApiKeyAccessDataSchema,
-  completeZhipuAccountAccessDataSchema,
   completeProviderApiDataSchema,
   completeProviderConfigDataSchema,
   type providerApiTypeDataSchema,
   type providerGroupDataSchema,
-  type zhipuAccountModeDataSchema,
   type providerVisibilityDataSchema,
   type providerLogoDataSchema,
   type apiKeyAccessDataSchema,
-  type zhipuAccountAccessDataSchema,
   type providerAccessDataSchema,
   type providerApiDataSchema,
   type providerConfigDataSchema,
@@ -25,7 +22,6 @@ import type { ProviderConfigRuleData } from "./rule-data-schema.js";
 
 export type ProviderApiType = z.infer<typeof providerApiTypeDataSchema>;
 export type ProviderGroup = z.infer<typeof providerGroupDataSchema>;
-export type ZhipuAccountMode = z.infer<typeof zhipuAccountModeDataSchema>;
 
 export type ApiKeyAccessConfigInput = Omit<ApiKeyAccessConfigObject, "type"> & {
   readonly type?: ApiKeyAccessConfigObject["type"];
@@ -71,49 +67,7 @@ export class ApiKeyAccessConfig extends ConfigOverlay<ApiKeyAccessConfig> {
   }
 }
 
-export type ZhipuAccountAccessConfigInput = Omit<ZhipuAccountAccessConfigObject, "type">;
-
-export type ZhipuAccountAccessConfigObject = Readonly<z.infer<typeof zhipuAccountAccessDataSchema>>;
-
-export class ZhipuAccountAccessConfig extends ConfigOverlay<ZhipuAccountAccessConfig> {
-  readonly type = "zhipu-account" as const;
-  readonly accountType?: ZhipuAccountAccessConfigInput["accountType"];
-  readonly mode?: ZhipuAccountAccessConfigInput["mode"];
-  readonly entitled?: ZhipuAccountAccessConfigInput["entitled"];
-
-  constructor(input: ZhipuAccountAccessConfigInput = {}) {
-    super();
-    this.accountType = input.accountType;
-    this.mode = input.mode;
-    this.entitled = input.entitled;
-    Object.freeze(this);
-  }
-
-  overlay(next: ZhipuAccountAccessConfig): ZhipuAccountAccessConfig {
-    return new ZhipuAccountAccessConfig({
-      accountType: this.overlayValue(this.accountType, next.accountType),
-      mode: this.overlayValue(this.mode, next.mode),
-      entitled: this.overlayValue(this.entitled, next.entitled),
-    });
-  }
-
-  validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
-    return validateConfigSchema(completeZhipuAccountAccessDataSchema, this.toJSON(), path);
-  }
-
-  toJSON(): ZhipuAccountAccessConfigObject {
-    return {
-      type: this.type,
-      ...objectWithoutUndefined({
-        accountType: this.accountType,
-        mode: this.mode,
-        entitled: this.entitled,
-      }),
-    };
-  }
-}
-
-export type ProviderAccessConfig = ApiKeyAccessConfig | ZhipuAccountAccessConfig;
+export type ProviderAccessConfig = ApiKeyAccessConfig;
 
 export type ProviderAccessConfigObject = Readonly<z.infer<typeof providerAccessDataSchema>>;
 
@@ -506,29 +460,7 @@ function overlayProviderAccess(
   if (next === undefined) return current;
   if (next === null || current === undefined || current === null) return next;
   if (current.type !== next.type) return next;
-  switch (current.type) {
-    case "api-key":
-    case "metered-api-key":
-    case "zhipu-coding-plan-api-key":
-      return current.overlay(next as ApiKeyAccessConfig);
-    case "zhipu-account":
-      return current.overlay(next as ZhipuAccountAccessConfig);
-  }
-}
-
-/**
- * 账号型 access（zhipu-account）已随登录/账号体系退役：存量数据只读兼容（schema 仍可解析），
- * 但公共写入边界一律拒绝，防止隐藏 UI 或旧调用方把退役类型写回磁盘。
- */
-export function assertWritableProviderAccess(
-  access: { readonly type: string } | null | undefined,
-  context: string,
-): void {
-  if (access?.type === "zhipu-account") {
-    throw new Error(
-      `zhipu-account access 已退役，不允许写入（仅存量数据读兼容）: ${context}`,
-    );
-  }
+  return current.overlay(next as ApiKeyAccessConfig);
 }
 
 function objectWithoutUndefined<T extends object>(input: T): T {

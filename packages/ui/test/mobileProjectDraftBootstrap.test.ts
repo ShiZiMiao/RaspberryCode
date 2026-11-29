@@ -49,7 +49,6 @@ function mount(options: Partial<Parameters<typeof useRootPlatformEffects>[0]> = 
       tabs: [],
       totalUnreadTaskCount: 0,
       intl: { formatMessage: ({ id }: { id: string }) => id } as never,
-      isRestoringOAuthSession: false,
       ...options,
     }),
   );

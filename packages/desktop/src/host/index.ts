@@ -84,6 +84,7 @@ import {
   type HostApiNetworkTransport,
 } from "@raspberrycode/services/node";
 import { createHostResourceUsageResponder } from "./hostResourceUsage.js";
+import { startRemoteControlRelay, type RemoteControlRelayHandle } from "./remote-control/index.js";
 import {
   HostMessageTypes,
   HostResponseTypes,
@@ -244,19 +245,11 @@ process.title = formatRaspberryCodeHostProcessName(process.env["RASPBERRYCODE_PR
 
 type HostLogLevel = "info" | "warn" | "error";
 
-interface PendingFeedbackLogArchiveRequest {
-  resolve: (archive: { path: string; size: number }) => void;
-  reject: (error: Error) => void;
-  onProgress?: (event: { processedBytes: number; totalBytes: number }) => void;
-}
-
 interface PendingLocalMediaPreviewPathAuthorization {
   resolve: (path: string) => void;
   reject: (error: Error) => void;
 }
 
-const pendingFeedbackLogArchiveRequests = new Map<string, PendingFeedbackLogArchiveRequest>();
-let nextFeedbackLogArchiveRequestSeq = 0;
 const pendingLocalMediaPreviewPathAuthorizations = new Map<
   string,
   PendingLocalMediaPreviewPathAuthorization
@@ -383,37 +376,6 @@ function writeHostLog(level: HostLogLevel, ...args: unknown[]): void {
   reportHostLog(level, [prefix, ...args]);
 }
 
-function createFullFeedbackLogArchiveViaMain(
-  sourceDir: string,
-  options?: {
-    onProgress?: (event: { processedBytes: number; totalBytes: number }) => void;
-  },
-): Promise<{ path: string; size: number }> {
-  const requestId = `feedback-log-archive-${Date.now()}-${nextFeedbackLogArchiveRequestSeq++}`;
-  options?.onProgress?.({ processedBytes: 0, totalBytes: 0 });
-
-  return new Promise((resolve, reject) => {
-    pendingFeedbackLogArchiveRequests.set(requestId, {
-      resolve,
-      reject,
-      onProgress: options?.onProgress,
-    });
-    // 问题反馈以前在 host service 内走 compactLogArchive 的 full fallback，
-    // 收集范围和“导出日志”不一致，缺少 raspberrycode-cli 日志、rollout/debug 以及导出链路脱敏。
-    // 这里把完整日志打包委托给 main process 的导出日志同源逻辑，host 只拿 zip 路径继续上传。
-    try {
-      parentPort.postMessage({
-        type: HostResponseTypes.FeedbackLogArchiveRequest,
-        requestId,
-        sourceDir,
-      });
-    } catch (error) {
-      pendingFeedbackLogArchiveRequests.delete(requestId);
-      reject(error instanceof Error ? error : new Error(String(error)));
-    }
-  });
-}
-
 const logger = {
   info: (...args: unknown[]) => writeHostLog("info", ...args),
   warn: (...args: unknown[]) => writeHostLog("warn", ...args),
@@ -422,6 +384,7 @@ const logger = {
 
 const cronAutomationRepo = new AutomationRepo();
 const cronRunSubscriptions = new Map<string, { dispose(): void }>();
+let remoteControlRelay: RemoteControlRelayHandle | null = null;
 
 interface CronRunDispatchRequest {
   automationId: string;
@@ -1183,7 +1146,9 @@ function createReportingRemoteRaspberryCodeTaskService<T extends object>(
       }
 
       return async (...args: unknown[]) => {
-        let trackedTask: { taskId: string; meta: RaspberryCodeTaskMeta; started: boolean } | undefined;
+        let trackedTask:
+          | { taskId: string; meta: RaspberryCodeTaskMeta; started: boolean }
+          | undefined;
         let tracksOnlyRpcLifetime = false;
         try {
           const params = args[0];
@@ -1285,7 +1250,10 @@ function warmUpRaspberryCodeAgent(
       );
     })
     .catch((error) => {
-      logger.warn(`RaspberryCode agent warmup failed (${reason}) workspace=${workspacePath}:`, error);
+      logger.warn(
+        `RaspberryCode agent warmup failed (${reason}) workspace=${workspacePath}:`,
+        error,
+      );
     });
 }
 
@@ -2026,7 +1994,8 @@ const windowHostControllerRuntime = createWindowHostControllerRuntime({
             workspaceIdentity: scope.workspaceIdentity,
           },
           taskService:
-            connection?.services.raspberrycodeTaskService ?? registered!.services.get(IRaspberryCodeTaskService),
+            connection?.services.raspberrycodeTaskService ??
+            registered!.services.get(IRaspberryCodeTaskService),
           agentService:
             connection?.services.raspberrycodeAgentService ??
             registered!.services.getOptional(IRaspberryCodeAgentService),
@@ -2396,6 +2365,8 @@ async function disposeHostResources(reason: string): Promise<HostShutdownResult>
     hostNetworkCapture.setCaptureId(null);
     hostSelfResourceTelemetry.stop();
     disposeLocalResourceTelemetry();
+    remoteControlRelay?.dispose();
+    remoteControlRelay = null;
     disposeAttachedServicePorts();
     windowHostControllerRuntime.dispose();
     for (const key of Array.from(cronRunSubscriptions.keys())) {
@@ -2475,6 +2446,8 @@ function disposeHostResourcesBestEffort(reason: string): void {
   stopHostNetworkTelemetry();
   hostNetworkCapture.setCaptureId(null);
   disposeLocalResourceTelemetry();
+  remoteControlRelay?.dispose();
+  remoteControlRelay = null;
   disposeAttachedServicePorts();
   windowHostControllerRuntime.dispose();
   for (const key of Array.from(cronRunSubscriptions.keys())) {
@@ -2686,21 +2659,6 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
     return;
   }
 
-  if (msg.type === HostMessageTypes.FeedbackLogArchiveResult) {
-    const pending = pendingFeedbackLogArchiveRequests.get(msg.requestId);
-    if (!pending) {
-      return;
-    }
-    pendingFeedbackLogArchiveRequests.delete(msg.requestId);
-    if (msg.ok && msg.path && typeof msg.size === "number") {
-      pending.onProgress?.({ processedBytes: msg.size, totalBytes: msg.size });
-      pending.resolve({ path: msg.path, size: msg.size });
-      return;
-    }
-    pending.reject(new Error(msg.error ?? "反馈日志归档创建失败"));
-    return;
-  }
-
   if (msg.type === HostMessageTypes.LocalMediaPreviewPathAuthorizeResult) {
     const pending = pendingLocalMediaPreviewPathAuthorizations.get(msg.requestId);
     if (!pending) return;
@@ -2754,7 +2712,6 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
     })();
     return;
   }
-
 
   if (msg.type === HostMessageTypes.BrowserExecuteResult) {
     // main 的 WebContentsView+CDP 执行完 browser 命令，按 requestId 关联回 bridge 的 pending。
@@ -2819,7 +2776,9 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
   if (msg.type === HostMessageTypes.SessionMessageDeliveryResult) {
     const raspberrycodeTaskService = activeServices?.getOptional(IRaspberryCodeTaskService);
     if (!raspberrycodeTaskService) {
-      logger.warn("session message delivery result received before RaspberryCode task service initialized");
+      logger.warn(
+        "session message delivery result received before RaspberryCode task service initialized",
+      );
       return;
     }
     void raspberrycodeTaskService.sendSessionMessageDeliveryResult(msg.result).catch((error) => {
@@ -3532,14 +3491,10 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
               },
               serviceAuthorityMode: "desktop-local",
               raspberrycodeAgentSpawnFallbackCwd: msg.agentSpawnFallbackCwd,
-              raspberrycodeBuiltinProviderConfigFilePath: msg.raspberrycodeBuiltinProviderConfigFilePath,
+              raspberrycodeBuiltinProviderConfigFilePath:
+                msg.raspberrycodeBuiltinProviderConfigFilePath,
               processLifecycleReporter: runtimeProcessLifecycleReporter,
               taskRuntimeReporter: runtimeTaskReporter,
-              feedback: {
-                getDeviceMid: () => msg.deviceMid,
-                apiBaseUrl: msg.feedbackApiBase,
-                createFullLogArchive: createFullFeedbackLogArchiveViaMain,
-              },
               forwardSessionMessageSendRequested: (request) => {
                 parentPort?.postMessage({
                   type: HostResponseTypes.SessionMessageSendRequested,
@@ -3562,6 +3517,12 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
             });
             activeServices = initializedServices;
             activeHostApiNetworkTransport = hostApiNetworkTransport;
+            // Web 远控被控端：服务就绪后自动连接 relay；未配置分享服务时返回 null。
+            remoteControlRelay?.dispose();
+            remoteControlRelay = startRemoteControlRelay({
+              services: initializedServices,
+              logger,
+            });
             return initializedServices;
           },
         });

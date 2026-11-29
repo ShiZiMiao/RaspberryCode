@@ -7,7 +7,9 @@ import preinstalledToolCatalog from "@desktop/preinstalled-tools/catalog.json" w
 
 declare const __RASPBERRYCODE_PREINSTALL_TEST_BUILD__: boolean;
 
-const PREINSTALLED_TOOLS_CDN_BASE_URL = "https://cdn-raspberrycode.z.ai/raspberrycode/preinstalled-tools";
+// 预装资源仍由上游 CDN 托管：旧品牌域名 cdn-raspberrycode.z.ai 已不可用，
+// 恢复上游实际可访问的 cdn-zcode.z.ai 路径；覆盖变量仍支持有序候选。
+const PREINSTALLED_TOOLS_CDN_BASE_URL = "https://cdn-zcode.z.ai/zcode/preinstalled-tools";
 const PREINSTALLED_TOOLS_CDN_BASE_URL_ENV = "RASPBERRYCODE_PREINSTALLED_TOOLS_CDN_BASE_URL";
 
 /** 设置了覆盖变量就按书写顺序使用候选；默认仅使用已经部署资源的官方 CDN。 */

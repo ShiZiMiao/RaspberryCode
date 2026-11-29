@@ -13,6 +13,7 @@
   },
   "scripts": {
     "dev:docs": "pnpm --filter @raspberrycode/dev-docs dev",
+    "dev:share": "pnpm --dir apps/share-cloudflare dev",
     "dev:desktop": "pnpm run dev:desktop:prod",
     "dev:desktop:test": "node scripts/dev-desktop-env.mjs test",
     "dev:desktop:prod": "node scripts/dev-desktop-env.mjs production",

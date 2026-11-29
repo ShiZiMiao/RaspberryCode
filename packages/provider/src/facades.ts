@@ -151,7 +151,6 @@ export interface ProviderSettingsProviderView extends Pick<
   "providerName" | "templateId"
 > {
   readonly enabled: boolean;
-  readonly accountState?: import("./account-provider-state.js").AccountProviderState;
   readonly providerId: ProviderId;
   /** 当前 Effective Config 是否已经进入 Registry，可用于模型选择和创建。 */
   readonly executable: boolean;
@@ -223,7 +222,6 @@ export class ProviderSettingsFacade {
       personalProviders: snapshot.config.personalProviders,
       personalModels: snapshot.config.personalModels,
       resolution: snapshot.resolution,
-      accountStates: snapshot.account.states,
     });
   }
 
@@ -554,7 +552,6 @@ export class ModelSelectionFacade {
         ? resolveEffectiveModelSelection({
             selection: input.selection,
             registry,
-            accountStates: snapshot?.account.states,
             classifyProvider: this.#classifyProvider,
             resolveLegacyReasoningLevel,
           })
@@ -609,7 +606,6 @@ function createProviderSettingsView(input: {
   personalProviders: ProviderRegistryServiceSnapshot["config"]["personalProviders"];
   personalModels: ProviderRegistryServiceSnapshot["config"]["personalModels"];
   resolution: ProviderConfigResolution;
-  accountStates?: import("./account-provider-state.js").AccountProviderStates;
 }): ProviderSettingsView {
   const executableProviderIds = new Set(
     input.resolution.registryProviders.map((provider) => provider.providerId),
@@ -621,9 +617,6 @@ function createProviderSettingsView(input: {
       providerName: provider.providerName,
       templateId: provider.templateId,
       enabled: provider.enabled,
-      ...(input.accountStates?.[provider.providerId]
-        ? { accountState: input.accountStates[provider.providerId] }
-        : {}),
       executable: executableProviderIds.has(provider.providerId),
       ...(provider.templateConfig ? { templateConfig: provider.templateConfig.toJSON() } : {}),
       ...(provider.effectiveBuiltinConfig
@@ -668,8 +661,10 @@ function createProviderSettingsView(input: {
   return Object.freeze({
     revision: input.revision,
     providerTemplates: Object.freeze(
-      (input.raspberrycodeBuiltinProviderTemplates ?? ProviderTemplateMap.empty())
-        .entries()
+      // 排序中立（specs/provider-neutrality.md 规则 3）：模板按 templateId 字母序展示，
+      // 不按品牌置顶；远端下发的顺序也不能把某个品牌排到前面。
+      [...(input.raspberrycodeBuiltinProviderTemplates ?? ProviderTemplateMap.empty()).entries()]
+        .sort(([leftId], [rightId]) => leftId.localeCompare(rightId))
         .map(([templateId, template]) =>
           Object.freeze({
             templateId,

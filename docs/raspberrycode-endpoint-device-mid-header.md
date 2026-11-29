@@ -18,7 +18,7 @@ App 层访问 RaspberryCode endpoint（默认 `https://your-server.example`，�
 
 ## 覆盖范围
 
-该收口覆盖 app services 里走 `NodeApiClient` 的 RaspberryCode endpoint 请求，包括 OAuth token、client configs、release latest、Start Plan billing、feedback 等，以及 RaspberryCode CLI 独立发起的 provider endpoint routing 配置 GET。其他直接绕过 `NodeApiClient` 的请求仍需在各自出口单独处理。
+该收口覆盖 app services 里走 `NodeApiClient` 的 RaspberryCode endpoint 请求，包括 OAuth token、client configs、release latest、Start Plan billing 等，以及 RaspberryCode CLI 独立发起的 provider endpoint routing 配置 GET。其他直接绕过 `NodeApiClient` 的请求仍需在各自出口单独处理。
 
 ## 远端 server 的设备身份
 

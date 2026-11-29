@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RASPBERRYCODE_DYNAMIC_WORKFLOW_MODE_ENV, type ApiClient } from "@raspberrycode/shared";
-import { BigModelCodingPlanSubscriptionProvider } from "../src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.js";
-import { createCodingPlanSubscriptionService } from "../src/coding-plan-subscription/codingPlanSubscriptionService.js";
+import { PlatformClientConfigProvider } from "../src/platform-client-config/platformClientConfigProvider.js";
+import { createPlatformClientConfigService } from "../src/platform-client-config/platformClientConfigService.js";
 
 // 动态工作流灰度快照的 Host 侧读取（docs/dynamic-workflow/launch.md「Gray release」）：
 // 复用 client/configs 通道，本地覆盖短路远端，失败 fail-closed 且不抛给调用方。
@@ -18,13 +18,18 @@ function createConfigsResponse(dynamicWorkflow: unknown): Response {
 }
 
 function createProvider(apiClient: ApiClient) {
-  return new BigModelCodingPlanSubscriptionProvider({
+  return new PlatformClientConfigProvider({
     apiClient,
     credentialService: { load: vi.fn() },
   });
 }
 
 describe("getDynamicWorkflowClientConfig", () => {
+  beforeEach(() => {
+    // 默认端点必须是真实地址，否则占位端点会按规则 8 静默跳过，测试无法覆盖请求链路。
+    vi.stubEnv("RASPBERRYCODE_BASE_URL", "https://raspberrycode.test");
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
@@ -155,7 +160,7 @@ describe("getDynamicWorkflowClientConfig", () => {
         .mockResolvedValueOnce(createConfigsResponse({ mode: "disabled" }))
         .mockResolvedValueOnce(createConfigsResponse({ mode: "alwaysOn" })),
     };
-    const service = createCodingPlanSubscriptionService({
+    const service = createPlatformClientConfigService({
       apiClient,
       credentialService: { load: vi.fn() },
     });

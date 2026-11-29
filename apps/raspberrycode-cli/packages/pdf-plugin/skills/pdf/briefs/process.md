@@ -100,12 +100,12 @@ Exit codes: 0 = success, 1 = bad args, 2 = file not found, 3 = parse error, 4 = 
 ```bash
 "$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" meta.get doc.pdf
 "$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" meta.set doc.pdf -o out.pdf -d '{"Title": "Report", "Author": "Jane"}'
-"$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" meta.brand doc.pdf -o branded.pdf
+"$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" meta.stamp doc.pdf -o branded.pdf
 ```
 
 Recognised keys: `Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`.
 
-`meta.brand` adds standard branding metadata (producer, creator) in one step.
+`meta.stamp` adds standard branding metadata (producer, creator) in one step.
 
 ---
 

@@ -75,7 +75,6 @@ describe("ModelConfigSelect menu hierarchy", () => {
               value: "custom:account:bigmodel-individual-coding-plan:GLM-5.2",
               providerId: "account:bigmodel-individual-coding-plan",
               familyId: "bigmodel",
-              mode: "oauth",
             },
           ],
         },

@@ -5,7 +5,6 @@ import {
   ProviderConfig,
   ProviderConfigMap,
   parsePersonalProviderConfigMap,
-  ZhipuAccountAccessConfig,
   parseProviderConfig,
   parseProviderConfigMap,
 } from "../src/index.js";
@@ -79,41 +78,6 @@ describe("ProviderConfig access / api boundaries", () => {
     ).toThrow();
   });
 
-  it("智谱账号 Access 使用独立 Schema 且不能携带 API Key", () => {
-    const providers = parseProviderConfigMap([
-      {
-        providerId: "plan",
-        providerName: "Coding Plan",
-        config: {
-          access: {
-            type: "zhipu-account",
-          },
-          api: {
-            type: "anthropic-messages",
-            baseUrl: "https://plan.example.com/anthropic",
-            headers: { "X-Static": "raspberrycodeBuiltin" },
-          },
-          builtinModelIds: ["glm-5"],
-        },
-      },
-    ]);
-
-    expect(providers.get("plan")?.access).toBeInstanceOf(ZhipuAccountAccessConfig);
-    expect(() =>
-      parseProviderConfigMap([
-        {
-          providerId: "plan",
-          config: {
-            access: {
-              type: "zhipu-account",
-              apiKey: "must-not-be-here",
-            },
-          },
-        },
-      ]),
-    ).toThrow();
-  });
-
   it("Provider Config 不接受关闭 Usage 的执行开关", () => {
     expect(() =>
       parseProviderConfig({
@@ -123,46 +87,19 @@ describe("ProviderConfig access / api boundaries", () => {
     ).toThrow();
   });
 
-  it("把隐藏性与智谱闲时模式解析为正式 Provider 配置", () => {
-    const config = parseProviderConfig({
-      group: "zai-family",
-      visibility: "hidden",
-      access: { type: "zhipu-account", accountType: "zai", mode: "off-peak", entitled: true },
-      api: {
-        type: "anthropic-messages",
-        baseUrl: "https://raspberrycode.example.com/api/v1/off-peak/anthropic",
-      },
-      builtinModelIds: ["GLM-5.2"],
-    });
-
-    expect(config.visibility).toBe("hidden");
-    expect(config.access).toBeInstanceOf(ZhipuAccountAccessConfig);
-    expect(config.validateComplete()).toEqual([]);
-    expect(JSON.parse(JSON.stringify(config))).toEqual({
-      group: "zai-family",
-      visibility: "hidden",
-      access: { type: "zhipu-account", accountType: "zai", mode: "off-peak", entitled: true },
-      api: {
-        type: "anthropic-messages",
-        baseUrl: "https://raspberrycode.example.com/api/v1/off-peak/anthropic",
-      },
-      builtinModelIds: ["GLM-5.2"],
-    });
-  });
-
   it("hidden 不放宽 Provider 完整性，旧 executionOnly 中间格式不再接受", () => {
     const hidden = new ProviderConfig({
       group: "zai-family",
       visibility: "hidden",
-      access: new ZhipuAccountAccessConfig({ accountType: "zai", mode: "off-peak" }),
+      access: new ApiKeyAccessConfig(),
       api: new ProviderApiConfig({ type: "anthropic-messages" }),
       builtinModelIds: ["GLM-5.2"],
     });
 
-    expect(hidden.validateComplete(["providers", "account:zai-offpeak-idle-plan"])).toContainEqual({
+    expect(hidden.validateComplete(["providers", "hidden-provider"])).toContainEqual({
       code: "required-field-missing",
-      path: ["providers", "account:zai-offpeak-idle-plan", "api", "baseUrl"],
-      message: "缺少必填配置 providers.account:zai-offpeak-idle-plan.api.baseUrl",
+      path: ["providers", "hidden-provider", "api", "baseUrl"],
+      message: "缺少必填配置 providers.hidden-provider.api.baseUrl",
     });
     expect(() =>
       parseProviderConfig({
@@ -181,33 +118,6 @@ describe("ProviderConfig access / api boundaries", () => {
     expect(builtIn.overlay(new ProviderConfig({ visibility: "visible" })).visibility).toBe(
       "visible",
     );
-  });
-
-  it("Account 层可以在最后补入账号约束和模型成员", () => {
-    const raspberrycodeBuiltin = new ProviderConfig({
-      group: "zai-family",
-      access: new ZhipuAccountAccessConfig({
-        accountType: "zai",
-        mode: "individual-coding-plan",
-      }),
-      api: new ProviderApiConfig({
-        type: "anthropic-messages",
-        baseUrl: "https://plan.example.com/anthropic",
-      }),
-    });
-    const account = new ProviderConfig({
-      access: new ZhipuAccountAccessConfig({
-        entitled: true,
-      }),
-      builtinModelIds: ["glm-5"],
-    });
-
-    expect(raspberrycodeBuiltin.validateComplete(["providers", "plan"])).toContainEqual({
-      code: "required-field-missing",
-      path: ["providers", "plan", "access", "entitled"],
-      message: "缺少必填配置 providers.plan.access.entitled",
-    });
-    expect(raspberrycodeBuiltin.overlay(account).validateComplete()).toEqual([]);
   });
 
   it("API Key Access 必须在最终 Overlay 后取得 API Key", () => {
@@ -261,36 +171,17 @@ describe("ProviderConfig access / api boundaries", () => {
         }),
       ],
     ]);
-    const account = new ProviderConfigMap([
+    const personal = new ProviderConfigMap([
       [
         "provider",
         new ProviderConfig({
-          access: new ZhipuAccountAccessConfig({
-            accountType: "zai",
-            mode: "individual-coding-plan",
-          }),
+          access: new ApiKeyAccessConfig({ type: "metered-api-key" }),
         }),
       ],
     ]);
 
-    expect(raspberrycodeBuiltin.overlay(account).get("provider")?.access).toMatchObject({
-      type: "zhipu-account",
-    });
-  });
-
-  it("Team Account Access 只保存静态 family 与 mode", () => {
-    const access = new ZhipuAccountAccessConfig({
-      accountType: "bigmodel",
-      mode: "team-coding-plan",
-      entitled: true,
-    });
-
-    expect(access.validateComplete(["access"])).toEqual([]);
-    expect(access.toJSON()).toEqual({
-      type: "zhipu-account",
-      accountType: "bigmodel",
-      mode: "team-coding-plan",
-      entitled: true,
+    expect(raspberrycodeBuiltin.overlay(personal).get("provider")?.access).toMatchObject({
+      type: "metered-api-key",
     });
   });
 
@@ -300,9 +191,8 @@ describe("ProviderConfig access / api boundaries", () => {
       expect(() =>
         parseProviderConfig({
           access: {
-            type: "zhipu-account",
-            accountType: "zai",
-            mode: "start-plan",
+            type: "api-key",
+            apiKey: "secret",
             [field]: "legacy",
           },
         }),

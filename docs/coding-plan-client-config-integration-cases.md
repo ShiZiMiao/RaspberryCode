@@ -9,7 +9,7 @@
 | Change                | “升级 Coding Plan”统一消费 `client/configs` 的个人、团队和 Start Plan 静态数据         |
 | User-visible surfaces | 升级页套餐选择、个人周期选择、团队套餐选择、Start Plan 卡片                            |
 | Existing docs         | `docs/bigmodel-coding-plan-subscription.md`、`docs/archive/coding-plan-purchase-panel-flow.md` |
-| Existing code owners  | host `codingPlanSubscriptionService`、UI purchase hooks/panel                          |
+| Existing code owners  | host `platformClientConfigService`、UI purchase hooks/panel                          |
 | Out of scope          | 支付协议、订单创建、entitlement、provider registry 与 realtime pricing 协议变更        |
 
 ## Clarification log

@@ -47,12 +47,10 @@ Desktop 对 SSH/WSL/Docker 按需启动显式传入 `--prepare-credentials`，�
 - 远端正式 `provider_config.json`、`model-selection.json`、`setting.json` 和 Credential Store
   仍是远端 Environment 的事实源。
 - Provisioning 只写目标 Environment 的正式 Store，完成后由目标 Environment 自己重建
-  Provider Config、Account Source 和 Registry。
+  Provider Config 和 Registry。
 - 不向 Remote Worker 注入完整 Registry、Runtime Model、API Key 快照或动态 Header。
-- 不使用跨 Environment 的 `provider/updateAccountConfig`；该协议仍只属于远端 Host → 远端
-  Worker 的进程内同步。
 - Provisioning 不经过 relay，不在 Desktop Main、Renderer 或远端任务状态中持久化 Secret。
-- 本地 allowlist 凭据删除会在下一次同步中删除远端同名凭据；非 allowlist 凭据不受影响。
+- 登录体系已移除，Provisioning 不再同步任何凭据；显式手工 Provider 的 Key 仍随 Personal Config 同步。
 - Desktop `continuous`、Mobile `replayable` 任务流和现有 workspace identity 路由保持不变。
 
 ## 触发与范围
@@ -213,7 +211,7 @@ Source 原子会话快照 → v3 信封 → 旧 Target：解析拒绝、零写�
                                                                └会话已更新：保留新会话，报告失败
 ```
 
-OAuth → Project Token 迁移后，`account-provider:*:api-key` 不属于同步 allowlist。Source 不解密或发送旧账号 Key；Target 不读取、覆盖或删除已有旧/手工 Key。目标 Host 用同步的登录态和自己的 Key ID 缓存换 Token；短期 Token 和 ID 缓存不跨 Environment 传输。显式手工 Provider 的 Key 仍随 Personal Config 同步。磁盘幂等状态版本、同步 lane 和 desktop continuous/mobile replayable 边界不变。
+登录体系已移除，Source 不再导出任何凭据，Target 也不读取、覆盖或删除目标 Environment 已有的手工 Key。显式手工 Provider 的 Key 仍随 Personal Config 同步。磁盘幂等状态版本、同步 lane 和 desktop continuous/mobile replayable 边界不变。
 
 不导出 SSH 密码/私钥、Bot 凭据、MCP OAuth token、插件 Secret 或其它通用 Credential key。
 

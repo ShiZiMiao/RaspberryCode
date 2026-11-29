@@ -66,7 +66,6 @@ export class ProjectAccessTokenError extends Error {
 
 /**
  * I/O adapter 确认的请求失败类别；只保留类别与 HTTP 状态码，不携带原始响应、URL、Token 或 cause。
- * 失败码映射见 docs/model-provider-project-access-token.md「换证失败错误码」。
  */
 export type ProjectAccessTokenRequestFailure =
   | { readonly kind: "network" }
@@ -112,7 +111,7 @@ export const PROJECT_TOKEN_TIMEOUT_CODE = "project_token_timeout";
 
 /**
  * 仅这两个固定码代表“请求没有拿到 HTTP 响应”的临时传输故障，可交给模型重试预算；
- * 429/5xx 等其他临时故障维持 PAT 签发层的既有规则。见 docs/model-provider-project-access-token.md。
+ * 429/5xx 等其他临时故障维持 PAT 签发层的既有规则。
  */
 export function isProjectTokenTransportFailureCode(code: string): boolean {
   return code === PROJECT_TOKEN_NETWORK_ERROR_CODE || code === PROJECT_TOKEN_TIMEOUT_CODE;

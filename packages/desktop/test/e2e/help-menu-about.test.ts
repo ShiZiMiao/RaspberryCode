@@ -145,7 +145,7 @@ describe(`问号菜单应用入口（${expectedFlavor}）`, () => {
     await enterWorkspace();
     originalSettings = await readSettings();
     // 动态漏洞入口由配置决定；固定本地配置，避免远端配置或加载占位影响菜单顺序断言。
-    helpConfig = await startHelpConfigFixture({});
+    helpConfig = await startHelpConfigFixture();
     await seedSettings({
       locale: "en-US",
       localePreference: "en-US",
@@ -174,9 +174,6 @@ describe(`问号菜单应用入口（${expectedFlavor}）`, () => {
     const labels = await menuLabels();
     expect(labels).toEqual([
       "Product docs",
-      "User community",
-      "Report an issue",
-      "Request a feature",
       "Export logs",
       "Copy device MID",
       "Resource manager",
@@ -204,9 +201,6 @@ describe(`问号菜单应用入口（${expectedFlavor}）`, () => {
     const labels = await menuLabels();
     expect(labels).toEqual([
       "产品文档",
-      "用户社群",
-      "问题上报",
-      "给产品提需求",
       "导出日志",
       "复制设备 MID",
       "资源管理器",

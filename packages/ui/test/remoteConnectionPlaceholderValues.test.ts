@@ -42,10 +42,7 @@ vi.mock("@/settings/RemoteSyncActions.js", () => ({
 
 vi.mock("@/hooks/usePlatform.js", () => ({
   usePlatform: () => ({}),
-}));
-
-vi.mock("@/feedback/feedbackStore.js", () => ({
-  useFeedbackStore: (selector: (state: unknown) => unknown) => selector({ openSubmit: vi.fn() }),
+  useOptionalPlatform: () => null,
 }));
 
 import { RemoteConnectionDirectoryStep } from "@/RemoteConnectionDialogContent.js";

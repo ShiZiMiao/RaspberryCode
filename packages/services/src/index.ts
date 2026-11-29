@@ -121,6 +121,7 @@ export {
 export {
   createRaspberryCodeAgentConnectionScope,
   readTrustedRaspberryCodeAgentV4Connection,
+  withTrustedRaspberryCodeAgentV4Connection,
 } from "./raspberrycode-agent/raspberrycodeAgentConnectionScope.js";
 export type {
   RaspberryCodeAgentConnectionScope,
@@ -155,6 +156,7 @@ export type {
 // RaspberryCode session service — app-facing session facade without RaspberryCode Agent naming.
 export { IRaspberryCodeSessionService } from "./raspberrycode-session/raspberrycodeSession.js";
 export type {
+  RaspberryCodeRemoteControlLink,
   RaspberryCodeSessionCreateParams,
   RaspberryCodeSessionEventsParams,
   RaspberryCodeSessionInitializeResult,
@@ -167,6 +169,7 @@ export type {
   RaspberryCodeSessionSetModelParams,
   RaspberryCodeSessionSetThoughtLevelParams,
   RaspberryCodeSessionSubscribeParams,
+  RaspberryCodeShareItem,
   RaspberryCodeTaskTarget,
   RaspberryCodeSessionWorkspaceTarget,
 } from "./raspberrycode-session/raspberrycodeSession.js";
@@ -201,9 +204,6 @@ export type { SessionRealtimePort } from "./session/sessionRealtimePort.js";
 // FileWatcher service — IFileWatcherService is both a type (interface) and value (descriptor)
 export { IFileWatcherService } from "./fileWatcher/fileWatcher.js";
 
-// OAuth service — IOAuthService is both a type (interface) and value (descriptor)
-export { IOAuthService } from "./oauth/oauth.js";
-
 // UsageStats service — IUsageStatsService is both a type (interface) and value (descriptor)
 export { IUsageStatsService } from "./usage-stats/usageStats.js";
 
@@ -211,8 +211,8 @@ export { IUsageStatsService } from "./usage-stats/usageStats.js";
 // StorageRootSpec 随契约再导出：desktop 的 Worker 协议按 contract.ts 的口径只从 services 入口取类型。
 export type { IStorageService, StorageRootSpec } from "./storage/contract.js";
 
-// CodingPlanSubscription service — ICodingPlanSubscriptionService is both a type (interface) and value (descriptor)
-export { ICodingPlanSubscriptionService } from "./coding-plan-subscription/codingPlanSubscription.js";
+// Platform client config service — IPlatformClientConfigService is both a type (interface) and value (descriptor)
+export { IPlatformClientConfigService } from "./platform-client-config/platformClientConfig.js";
 export {
   IClientScenesService,
   type ClientSceneConfig,
@@ -259,8 +259,6 @@ export { ICommandsService } from "./commands/commands.js";
 
 export { ISettingsSyncService } from "./settings-sync/settingsSync.js";
 
-export { IFeedbackService } from "./feedback/feedback.js";
-export type { FeedbackUploadProgress } from "./feedback/feedback.js";
 export { IPromptAttachmentTransferService } from "./prompt-attachment-transfer/promptAttachmentTransfer.js";
 export type {
   PromptAttachmentStageParams,
@@ -268,23 +266,6 @@ export type {
   PromptAttachmentTransferPhase,
   PromptAttachmentTransferProgress,
 } from "./prompt-attachment-transfer/promptAttachmentTransfer.js";
-export type {
-  CreateFeedbackTicketInput,
-  FeedbackAttachment,
-  FeedbackAttachmentKind,
-  FeedbackComment,
-  FeedbackDeviceInfo,
-  FeedbackListQuery,
-  FeedbackListResult,
-  FeedbackReporter,
-  FeedbackTicketDetail,
-  FeedbackTicketFramework,
-  FeedbackTicketModule,
-  FeedbackTicketSeverity,
-  FeedbackTicketStatus,
-  FeedbackTicketSummary,
-  FeedbackTicketType,
-} from "@raspberrycode/shared";
 
 export { IProjectService, LEGACY_SINGLE_ROOT_PROJECT_PREFIX } from "#src/project/contract.js";
 export type {

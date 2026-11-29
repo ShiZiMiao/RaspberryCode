@@ -667,7 +667,7 @@ Before you output the JSON block, verify:
     "$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf_qa.py" output.pdf --no-tables
 
     # Add metadata
-    "$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" meta.brand output.pdf
+    "$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" meta.stamp output.pdf
     ```
 
 Execute the design.

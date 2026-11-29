@@ -1,15 +1,7 @@
 import type { ProjectRepositoryContract } from "../../../../services/src/project-storage/contract.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import {
-  MutableAccountProviderConfigSource,
-  ProviderConfig,
-  ProviderConfigMap,
-  ZhipuAccountAccessConfig,
-  createAccountProviderConfigSnapshot,
-  createFailClosedAccountProviderConfigSnapshot,
-  type ModelSelectionViewInput,
-} from "@raspberrycode/provider";
+import type { ModelSelectionViewInput } from "@raspberrycode/provider";
 import { NodeProviderRegistryRuntime, createNodeModelSelectionFacade } from "@raspberrycode/provider-node";
 import {
   createRaspberryCodeAgentService,
@@ -17,12 +9,11 @@ import {
   getDataBaseDir,
   setDataBaseDir,
 } from "@raspberrycode/services/node";
-import { BUILTIN_MODEL_PROVIDER_IDS } from "@raspberrycode/shared";
 import { TaskIndexRepo } from "../../../../services/src/session/taskIndexRepo.js";
 import { createRaspberryCodeTaskIndexSyncer } from "../../../../services/src/raspberrycode-agent/raspberrycodeTaskIndexSyncer.js";
 import { getE2EAppDataPaths } from "./desktop-app.js";
 
-/** 独立测试 Host + 真实 stdio Worker；仅账号上游和模型 HTTP 使用隔离 fixture。 */
+/** 独立测试 Host + 真实 stdio Worker；模型 HTTP 使用隔离 fixture。 */
 export async function createWorkerSelectionIntegration(
   directory = "worker-selection-host",
   options: { workspacePath?: string; cliNodeArgs?: string[] } = {},
@@ -33,9 +24,6 @@ export async function createWorkerSelectionIntegration(
   await mkdir(workspacePath, { recursive: true });
   const previousDataDir = getDataBaseDir();
   setDataBaseDir(home);
-  const source = new MutableAccountProviderConfigSource();
-  const deliverySource = new MutableAccountProviderConfigSource();
-  let deliveryPaused = false;
   const runtimePaths = {
     raspberrycodeBuiltinFilePath: resolve("../../config/provider/raspberrycode-builtin.json"),
     personalFilePath: join(home, ".raspberrycode/v2/provider_config.json"),
@@ -54,47 +42,10 @@ export async function createWorkerSelectionIntegration(
   );
   const runtime = new NodeProviderRegistryRuntime({
     ...runtimePaths,
-    accountSource: source,
     watch: false,
     personalPollingIntervalMs: false,
   });
   await runtime.start();
-  const config = await runtime.configService.read();
-  const individual = BUILTIN_MODEL_PROVIDER_IDS.bigmodelIndividualCodingPlan;
-  const team = BUILTIN_MODEL_PROVIDER_IDS.bigmodelTeamCodingPlan;
-  const modelId = "GLM-5.3-Flash";
-  async function selectAccount(providerId: string) {
-    const base = createFailClosedAccountProviderConfigSnapshot(config);
-    const providers = new Map(base.providers.entries());
-    for (const id of [individual, team]) {
-      providers.set(
-        id,
-        new ProviderConfig({
-          access: new ZhipuAccountAccessConfig({ entitled: true }),
-          builtinModelIds: [modelId],
-        }),
-      );
-    }
-    source.replace(
-      createAccountProviderConfigSnapshot(
-        config.raspberrycodeBuiltinRevision,
-        new ProviderConfigMap([...providers]),
-        Object.fromEntries(
-          [individual, team].map((id) => [
-            id,
-            {
-              availability: "available" as const,
-              entitled: true,
-              current: id === providerId,
-            },
-          ]),
-        ),
-      ),
-    );
-    await runtime.registryService.refresh("test-account-change");
-    if (!deliveryPaused) deliverySource.replace(await source.read());
-  }
-  await selectAccount(individual);
   const facade = createNodeModelSelectionFacade(runtime.registryService);
   const modelSelectionService = {
     getView: async (input?: ModelSelectionViewInput) => facade.getView(undefined, undefined, input),
@@ -132,7 +83,6 @@ export async function createWorkerSelectionIntegration(
       },
     }),
     modelSelectionReadinessSource: modelSelectionService,
-    accountProviderConfigSource: deliverySource,
   });
   const syncer = createRaspberryCodeTaskIndexSyncer({ agentService: agent, taskIndexRepo: repo });
   const task = createRaspberryCodeTaskServiceAdapter({
@@ -148,11 +98,6 @@ export async function createWorkerSelectionIntegration(
     agent,
     task,
     modelSelectionService,
-    selectAccount,
-    async setDeliveryPaused(paused: boolean) {
-      deliveryPaused = paused;
-      if (!paused) deliverySource.replace(await source.read());
-    },
     async dispose() {
       syncer.disposeAll();
       await agent.disposeWorkspace({ workspacePath });

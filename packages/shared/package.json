@@ -15,7 +15,6 @@
     "./process-diagnostic": "./src/process-diagnostic.ts",
     "./model-selection": "./src/model-selection.ts",
     "./client-update": "./src/client-update/index.ts",
-    "./account-provider-state": "./src/account-provider-state.ts",
     "./model-config": "./src/model-config.ts",
     "./extension-host": "./src/extension-host/index.ts",
     "./agent-crash-diagnostic": "./src/agent-crash-diagnostic/index.ts",

@@ -5,8 +5,7 @@ import {
   IFileService,
   IMediaPreviewService,
   ICredentialService,
-  IOAuthService,
-  ICodingPlanSubscriptionService,
+  IPlatformClientConfigService,
   ISettingService,
   IOnboardingRecordService,
   ISystemService,
@@ -128,9 +127,8 @@ describe("server remote workspace host service wiring", () => {
     const services = createSourceSettingsServiceCollection(remoteServices);
 
     expect(services.get(ICredentialService)).toBe(remoteServices.credentialService);
-    expect(services.get(IOAuthService)).toBe(remoteServices.oauthService);
-    expect(services.get(ICodingPlanSubscriptionService)).toBe(
-      remoteServices.codingPlanSubscriptionService,
+    expect(services.get(IPlatformClientConfigService)).toBe(
+      remoteServices.platformClientConfigService,
     );
     expect(services.get(ISettingService)).toBe(remoteServices.settingService);
     expect(services.get(ISystemService)).toBe(remoteServices.systemService);

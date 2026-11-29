@@ -51,11 +51,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { Emitter } from "@raspberrycode/rpc";
 import type { IDisposable } from "@raspberrycode/rpc";
-import type {
-  AccountProviderConfigSnapshot,
-  ModelSelectionView,
-  ProviderSource,
-} from "@raspberrycode/provider";
+import type { ModelSelectionView } from "@raspberrycode/provider";
 import {
   subagentRuntimeConfigSchema,
   raspberrycodeSubagentsReadRuntimeConfigParamsSchema,
@@ -154,7 +150,6 @@ import {
   raspberrycodeWorkspaceMcpTrustResultSchema,
   raspberrycodeWorkspaceUpdateInteractionPreferencesResultSchema,
   raspberrycodeWorkspaceUpdateModelIoPreferencesResultSchema,
-  raspberrycodeProviderUpdateAccountConfigResultSchema,
   type RaspberryCodeSessionStateSnapshot,
   type RaspberryCodeAutomation,
   type RaspberryCodeAutomationRun,
@@ -1000,7 +995,6 @@ interface CreateRaspberryCodeAgentServiceOptions extends Omit<
 > {
   /** 仅供 MCP 状态探测进程使用，不能把空闲回收传给 chat。 */
   mcpStatusIdleTimeoutMs?: number;
-  accountProviderConfigSource?: ProviderSource<AccountProviderConfigSnapshot>;
   /** Desktop Host 请求 Main 登记 Agent 已授权的精确本地视频路径。 */
   authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
   modelSelectionReadinessSource?: ModelSelectionReadinessSource;
@@ -1415,11 +1409,7 @@ export function createRaspberryCodeAgentService(
     }
     waitingWorkspaceStartups.clear();
   }
-  const accountConfigSyncByClient = new WeakMap<RaspberryCodeProtocolClient, Promise<void>>();
-  // 此缓存只去重已交付的账号快照，不表示 Worker 的 Registry 已应用该版本。
-  const accountConfigReceivedRevisionByClient = new WeakMap<RaspberryCodeProtocolClient, string>();
   const sessionTraceIdBySessionKey = new Map<string, TraceId>();
-  const accountProviderConfigSource = options?.accountProviderConfigSource;
   const modelSelectionReadinessSource = options?.modelSelectionReadinessSource;
   const sessionRuntimePreferencesAuthority = options?.sessionRuntimePreferencesAuthority ?? "local";
   const resolveSessionRuntimePreferences = options?.resolveSessionRuntimePreferences;
@@ -1531,97 +1521,18 @@ export function createRaspberryCodeAgentService(
       });
     });
   });
-  let accountProviderConfigUnsubscribe = accountProviderConfigSource?.onDidChange((reason) => {
-    void handleAccountProviderConfigChanged(reason).catch((error) => {
-      logger.warn(undefined, "account provider config 热同步失败", {
-        message: error instanceof Error ? error.message : String(error),
-        reason,
-      });
-    });
-  });
-
-  async function syncAccountProviderConfigToClient(params: {
-    client: RaspberryCodeProtocolClient;
-    reason: string;
-    refreshRegistry?: boolean;
-  }): Promise<void> {
-    if (!accountProviderConfigSource) return;
-    const previous = accountConfigSyncByClient.get(params.client) ?? Promise.resolve();
-    const current = previous
-      .catch(() => {
-        // 前一次失败不能阻断后续较新的 Account Config；当前调用会重新尝试。
-      })
-      .then(async () => {
-        // 排队前异步读取可能晚返回，把旧结果排在新结果之后。读取与交付
-        // 共用现有 Client 串行队列；不新增发送屏障，也不按内容 revision 猜测时间先后。
-        const snapshot = await accountProviderConfigSource.read();
-        if (accountConfigReceivedRevisionByClient.get(params.client) !== snapshot.revision) {
-          const result = await params.client.request(
-            raspberrycodeProtocolMethods.providerUpdateAccountConfig,
-            {
-              revision: snapshot.revision,
-              basedOnRaspberryCodeBuiltinRevision: snapshot.basedOnRaspberryCodeBuiltinRevision,
-              // Account 是运行时事实信封，不是磁盘 Provider 规则集合；保持原有协议字典。
-              providers: Object.fromEntries(
-                [...snapshot.providers.entries()].map(([providerId, config]) => [
-                  providerId,
-                  config.toJSON(),
-                ]),
-              ),
-              states: snapshot.states ?? {},
-            },
-            raspberrycodeProviderUpdateAccountConfigResultSchema,
-          );
-          if (result.receivedRevision !== snapshot.revision) {
-            throw new Error("Account Config 接收回执版本与交付版本不一致");
-          }
-          accountConfigReceivedRevisionByClient.set(params.client, result.receivedRevision);
-          logger.info(undefined, "account provider config 已交付到 RaspberryCode agent", {
-            providerCount: result.providerCount,
-            reason: params.reason,
-            receivedRevision: result.receivedRevision,
-            status: result.status,
-          });
-        }
-        if (params.refreshRegistry) {
-          await params.client.request(
-            raspberrycodeProtocolMethods.providerRefreshRegistry,
-            { reason: params.reason },
-            raspberrycodeProviderRefreshRegistryResultSchema,
-          );
-        }
-      });
-    accountConfigSyncByClient.set(params.client, current);
-    try {
-      await current;
-    } finally {
-      if (accountConfigSyncByClient.get(params.client) === current) {
-        accountConfigSyncByClient.delete(params.client);
-      }
-    }
-  }
-
-  async function ensureAccountProviderConfigSynced(params: {
-    client: RaspberryCodeProtocolClient;
-    reason: string;
-    workspace: RaspberryCodeAgentWorkspaceTarget;
-    refreshRegistry?: boolean;
-  }): Promise<void> {
-    await syncAccountProviderConfigToClient({
-      client: params.client,
-      reason: params.reason,
-      refreshRegistry: params.refreshRegistry,
-    });
-  }
-
-  async function handleAccountProviderConfigChanged(reason: string): Promise<void> {
-    await Promise.all(
-      Array.from(activeClientsByWorkspaceKey.values()).map(async (active) => {
-        await syncAccountProviderConfigToClient({
-          client: active.client,
-          reason,
-        });
-      }),
+  /**
+   * 配置变更后封住存量 Worker 仍持有旧 Registry 的窗口。
+   * 只触发 Worker 重读自己的 Config Store，不接收 Host 侧快照。
+   */
+  async function refreshProviderRegistryOnClient(
+    client: RaspberryCodeProtocolClient,
+    reason: string,
+  ): Promise<void> {
+    await client.request(
+      raspberrycodeProtocolMethods.providerRefreshRegistry,
+      { reason },
+      raspberrycodeProviderRefreshRegistryResultSchema,
     );
   }
 
@@ -1709,12 +1620,7 @@ export function createRaspberryCodeAgentService(
           }
           const { workspace } = waiting;
           const client = await getClient(workspace);
-          await ensureAccountProviderConfigSynced({
-            client,
-            reason: `startup_ready:${event.reason}`,
-            workspace,
-            refreshRegistry: true,
-          });
+          await refreshProviderRegistryOnClient(client, `startup_ready:${event.reason}`);
           logger.info(undefined, "provider/model 就绪后已启动等待中的 RaspberryCode agent", {
             providerCount: event.snapshot.providerCount,
             reason: event.reason,
@@ -3592,8 +3498,6 @@ export function createRaspberryCodeAgentService(
   }
 
   function disposeLocalState(): void {
-    accountProviderConfigUnsubscribe?.();
-    accountProviderConfigUnsubscribe = undefined;
     modelSelectionSubscription?.dispose();
     modelSelectionSubscription = undefined;
     memoryDiagnostics.dispose();
@@ -3932,12 +3836,7 @@ export function createRaspberryCodeAgentService(
       }
       const startedAt = Date.now();
       const client = await getClient(params);
-      await ensureAccountProviderConfigSynced({
-        client,
-        reason: "session_create",
-        workspace: params,
-        refreshRegistry: true,
-      });
+      await refreshProviderRegistryOnClient(client, "session_create");
       const sessionTraceId = params.sessionTraceId;
       logger.info(sessionTraceId, "开始请求 RaspberryCode Protocol session/create", {
         hasInitialModel: params.model !== undefined,
@@ -4051,12 +3950,7 @@ export function createRaspberryCodeAgentService(
           params.additionalDirectories ?? (await readSessionDirectories(client, params)),
       };
       const startedAt = Date.now();
-      await ensureAccountProviderConfigSynced({
-        client,
-        reason: "session_resume",
-        workspace: params,
-        refreshRegistry: true,
-      });
+      await refreshProviderRegistryOnClient(client, "session_resume");
       const cachedTraceId = getSessionTraceId(params);
       // 冷恢复同样按 Host 的灰度判定下发，否则恢复出来的会话会丢掉工作流工具簇。
       const dynamicWorkflowFlags = await resolveDynamicWorkflowSessionFlags();
@@ -4209,16 +4103,6 @@ export function createRaspberryCodeAgentService(
 
     async readSession(params: RaspberryCodeAgentReadSessionParams) {
       const client = await getReadOnlyClient(params, params.runtimePolicy);
-      // task-index 为补正文索引调用 readSession 时，默认策略会在 runtime
-      // 已被回收后重新拉起 Agent；这条观察路径不应改变 session 生命周期。只有显式
-      // 的普通读取才同步 provider registry，existing-only 读取必须保持纯观察语义。
-      if (params.runtimePolicy !== "existing-only") {
-        await ensureAccountProviderConfigSynced({
-          client,
-          reason: "session_read",
-          workspace: params,
-        });
-      }
       const snapshot = await client.request(
         raspberrycodeProtocolMethods.sessionRead,
         {
@@ -4282,11 +4166,6 @@ export function createRaspberryCodeAgentService(
         for (let attempt = 0; attempt < 2; attempt += 1) {
           const client = await getReadOnlyClient(params);
           try {
-            await ensureAccountProviderConfigSynced({
-              client,
-              reason: "workspace_read_presentation",
-              workspace: params,
-            });
             presentation = await client.request(
               raspberrycodeProtocolMethods.workspaceReadPresentation,
               { workspace: buildWorkspaceRef(params) },
@@ -5257,14 +5136,7 @@ export function createRaspberryCodeAgentService(
 
     async generateWorkspaceText(params: RaspberryCodeAgentGenerateWorkspaceTextParams) {
       const client = await getClient(params);
-      // Worker 自己读取 RaspberryCode Built-in / Personal Config；Host 只在执行前确保账号状态形成的
-      // Account Config Overlay 已同步，避免新进程先按旧套餐状态创建 Model。
-      await ensureAccountProviderConfigSynced({
-        client,
-        reason: "workspace_generate_text",
-        workspace: params,
-        refreshRegistry: true,
-      });
+      await refreshProviderRegistryOnClient(client, "workspace_generate_text");
       const operationId = params.signal ? randomUUID() : undefined;
       const cancel = () => {
         if (!operationId) return;
@@ -5315,12 +5187,7 @@ export function createRaspberryCodeAgentService(
 
     async testModelConnectivity(params: RaspberryCodeAgentTestModelConnectivityParams) {
       const client = await getClient(params);
-      await ensureAccountProviderConfigSynced({
-        client,
-        reason: "provider_test_model_connectivity",
-        workspace: params,
-        refreshRegistry: true,
-      });
+      await refreshProviderRegistryOnClient(client, "provider_test_model_connectivity");
       return client.request(
         raspberrycodeProtocolMethods.providerTestModelConnectivity,
         {
@@ -5335,12 +5202,7 @@ export function createRaspberryCodeAgentService(
     async sendPrompt(params: RaspberryCodeAgentSendPromptParams) {
       const startedAt = Date.now();
       const client = await getClient(params);
-      await ensureAccountProviderConfigSynced({
-        client,
-        reason: "session_send",
-        workspace: params,
-        refreshRegistry: true,
-      });
+      await refreshProviderRegistryOnClient(client, "session_send");
       const sessionTraceId = params.sessionTraceId?.trim() || getSessionTraceId(params);
       const logTraceId = sessionTraceId ?? params.inputId;
       const browserAmbientContext =
@@ -5995,15 +5857,9 @@ export function createRaspberryCodeAgentService(
           ? Math.max(0, Math.round(performance.now() - cliBootstrapStartedAt))
           : undefined;
       // conversation 冷订阅会在 CLI 内部直接恢复历史 Session 并立即发布首帧。
-      // 若 Account Config 尚未到达，首帧会先按缺少 Account Overlay 的 Registry 解析；这里只建立
-      // Account Config 顺序屏障，不提升模型执行权限。RaspberryCode Built-in / Personal 仍由 Worker 维护。
+      // 先让 Worker 重读自己的 Config Store，避免首帧按旧 Registry 解析；不提升模型执行权限。
       const providerRegistryStartedAt = performance.now();
-      await ensureAccountProviderConfigSynced({
-        client,
-        reason: "conversation_subscribe",
-        workspace: params,
-        refreshRegistry: true,
-      });
+      await refreshProviderRegistryOnClient(client, "conversation_subscribe");
       const providerRegistrySyncMs = Math.max(
         0,
         Math.round(performance.now() - providerRegistryStartedAt),
@@ -6159,12 +6015,7 @@ export function createRaspberryCodeAgentService(
       };
       if (requiresProviderRegistryRefresh(envelope.type)) {
         await measure("host.provider_sync", () =>
-          ensureAccountProviderConfigSynced({
-            client,
-            reason: "v4_command",
-            workspace: params,
-            refreshRegistry: true,
-          }),
+          refreshProviderRegistryOnClient(client, "v4_command"),
         );
       }
       // TTFT 首版只允许可信桌面本地 continuous，手机/远端透传不能开启本地观测。

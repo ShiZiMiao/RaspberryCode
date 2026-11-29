@@ -41,15 +41,14 @@ export function decideDraftModelMigration(input: {
   // 失效选择保持既有“留空等用户重选”行为，不替用户换成其他模型。
   const effective = view.effectiveSelection;
   if (!effective || view.selectionIssue) return { kind: "skip", reason: "selection-unavailable" };
-  // 账号套餐会按当前连接重映射，必须按有效 Provider 判定官方来源和目标模型。
+  // 官方来源按模板判定；账号套餐访问类型已随账号登录能力删除。
   const provider = view.providers.find(
     (candidate) => candidate.providerId === effective.providerId,
   );
   if (!provider) return { kind: "skip", reason: "provider-unavailable" };
   const official =
-    provider.config.access?.type === "zhipu-account" ||
-    (typeof provider.templateId === "string" &&
-      OFFICIAL_PROVIDER_TEMPLATE_IDS.includes(provider.templateId));
+    typeof provider.templateId === "string" &&
+    OFFICIAL_PROVIDER_TEMPLATE_IDS.includes(provider.templateId);
   if (!official) return { kind: "settle", reason: "unofficial-provider" };
   if (effective.modelId === rule.targetModelId) return { kind: "settle", reason: "already-target" };
   if (rule.sourceModelIds && !rule.sourceModelIds.includes(effective.modelId))

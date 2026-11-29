@@ -56,8 +56,8 @@ export function OccupationOnboarding({
   const shortcutBindings = useEffectiveShortcutBindings();
   const requested = useRaspberryCodeStore((state) => state.newUserOnboardingOpen);
   const setRequested = useRaspberryCodeStore((state) => state.setNewUserOnboardingOpen);
-  // 按 userId 重新判定是否触发引导；无登录启动后 userId 恒为 null（specs/no-login-startup.md）。
-  const userId = useRaspberryCodeStore((state) => state.user?.id) ?? null;
+  // 登录体系已移除：不再有账号 userId，引导记录按未登录用户处理。
+  const userId = null;
   const { intl } = useRaspberryCodeIntl();
   const t = (key: string) => intl.formatMessage({ id: `occupationOnboarding.${key}` });
   const savedInterfaceMode = useRaspberryCodeStore((state) => state.interfaceMode);

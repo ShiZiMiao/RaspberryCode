@@ -47,8 +47,9 @@ RaspberryCode 是独立发行的 CodingAgent 工具，模型供应商生态必�
    （如官方 Server MCP 的 `X-Bigmodel-*` 身份头、`com.raspberrycode/official-mcp-auth` meta 键）
    是互操作协议事实，改名即协议破坏，按数据事实保留并注明协议边界；它们的消费分支
    必须按协议/格式门控，不得渗入产品能力逻辑。
-7. **保留兼容面**：历史数据读兼容（`zhipu-account`、`zhipu-coding-plan-api-key` 旧值、
-   session migration 映射、MCP `http_headers` 旧字段）与按格式的 provider 适配保留不动。
+7. **保留兼容面**：历史数据读兼容（`zhipu-coding-plan-api-key` 旧值、session migration 映射、
+   MCP `http_headers` 旧字段）与按格式的 provider 适配保留不动。账号登录能力已删除，
+   `zhipu-account` 访问类型不再保留读兼容。
 8. **占位端点无服务端语义**：默认端点 `https://your-server.example`（RFC 2606 保留域）
    表示「未配置服务端」。面向服务端的后台交互（如内置模板目录 CDN 刷新）在占位端点下
    必须静默跳过——不发请求、不报错、不以刷新失败告警打扰用户；真实端点下按原契约执行
@@ -84,7 +85,7 @@ RaspberryCode 是独立发行的 CodingAgent 工具，模型供应商生态必�
 | agent provider 标识  | `glm`（历史 modelSelection/session 迁移值）            | `agent`                           | 读侧归一化映射（`model-selection.ts` 等），旧值只读                                                   |
 | 主题内部代号         | `zai-light`、`zai-dark`（localStorage 旧值）           | `light`、`dark`、`system`         | `useTheme.ts` 的 `LEGACY_THEME_MAP` 读侧归一，写入只写新值；renderer 初始化（main.tsx）复用同一归一函数 |
 | agent 二进制环境变量 | `GLM_BINARY_PATH`（用户残留 `.env` 的读兼容兜底）        | `RASPBERRYCODE_AGENT_BINARY_PATH` | 桌面端读兼容旧名（`desktopRuntimeEnv.ts`，且不下发给 host）；文档与写入只用新名                            |
-| 历史数据旧值         | `zhipu-account`、`zhipu-coding-plan-api-key` 等旧配置值 | 现行 api-key / metered-api-key 体系 | 规则 7 的读兼容面（session migration 映射、MCP `http_headers` 旧字段同此）                            |
+| 历史数据旧值         | `zhipu-coding-plan-api-key` 等旧配置值                  | 现行 api-key / metered-api-key 体系 | 规则 7 的读兼容面（session migration 映射、MCP `http_headers` 旧字段同此）；`zhipu-account` 已随账号登录删除 |
 
 ### 全新发行终态（历史布局兼容已移除）
 

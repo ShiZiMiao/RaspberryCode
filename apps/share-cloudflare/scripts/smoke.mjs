@@ -88,9 +88,59 @@ async function main() {
   assert(capabilities.body.data.max_artifact_count === 0, "artifact count should be 0");
 
   console.log("3. prepare share");
+  const now = Date.now();
   const rows = [
-    { kind: "user", text: "hello from cloudflare" },
-    { kind: "assistant", text: "share contract smoke" },
+    {
+      rowId: 1,
+      turnId: "turn-1",
+      kind: "turnHeader",
+      origin: "userInput",
+      state: "completedSuccess",
+      startedAt: now - 5000,
+      endedAt: now,
+      activeMs: 4200,
+    },
+    {
+      rowId: 2,
+      turnId: "turn-1",
+      kind: "userInput",
+      origin: "realUser",
+      text: "hello from cloudflare",
+      createdAt: now - 5000,
+      createdAtSeq: 0,
+    },
+    {
+      rowId: 3,
+      turnId: "turn-1",
+      kind: "reasoning",
+      text: "先确认分享契约。",
+      state: "complete",
+      durationMs: 800,
+      createdAt: now - 4000,
+      createdAtSeq: 1,
+    },
+    {
+      rowId: 4,
+      turnId: "turn-1",
+      kind: "toolCall",
+      toolCallId: "tool-1",
+      toolName: "Bash",
+      status: "success",
+      inputText: JSON.stringify({ command: "pnpm test" }),
+      input: { command: "pnpm test" },
+      output: { text: "all tests passed" },
+      createdAt: now - 3000,
+      createdAtSeq: 2,
+    },
+    {
+      rowId: 5,
+      turnId: "turn-1",
+      kind: "assistantText",
+      text: "share contract smoke **ok**",
+      state: "complete",
+      createdAt: now - 2000,
+      createdAtSeq: 3,
+    },
   ];
   const prepared = await api(
     "/shares/preparations",
@@ -140,13 +190,26 @@ async function main() {
   console.log("5. preview share");
   const preview = await api(`/shares/${code}/preview`);
   assert(preview.status === 200, `preview failed: ${JSON.stringify(preview)}`);
-  assert(preview.body.data.rows.length === 2, "preview rows mismatch");
+  assert(preview.body.data.rows.length === rows.length, "preview rows mismatch");
   assert(preview.body.data.artifacts.length === 0, "preview artifacts should be empty");
 
   console.log("6. render share page");
   const page = await fetch(`${BASE}/share/${code}`);
   const pageHtml = await page.text();
+  assert(page.status === 200, `share page should be 200, got ${page.status}`);
   assert(pageHtml.includes("Cloudflare Share Contract"), "share page missing title");
+  assert(pageHtml.includes("hello from cloudflare"), "share page missing user text");
+  assert(pageHtml.includes("share contract smoke"), "share page missing assistant text");
+  assert(pageHtml.includes("<strong>ok</strong>"), "share page missing markdown bold");
+  assert(pageHtml.includes("先确认分享契约。"), "share page missing reasoning");
+  assert(pageHtml.includes("Bash"), "share page missing tool name");
+  assert(pageHtml.includes("all tests passed"), "share page missing tool output");
+  assert(pageHtml.includes("第 1 轮"), "share page missing turn divider");
+  assert(!pageHtml.includes('"kind": "userInput"'), "share page should not dump raw JSON");
+  const cnPage = await fetch(`${BASE}/cn/share/${code}`);
+  const cnHtml = await cnPage.text();
+  assert(cnPage.status === 200, `cn share page should be 200, got ${cnPage.status}`);
+  assert(cnHtml.includes("hello from cloudflare"), "cn share page missing user text");
 
   console.log("7. list mine (device A)");
   const mine = await api("/shares/mine", {}, deviceA.token);
@@ -180,6 +243,8 @@ async function main() {
   assert(revoked.body.data.status === "revoked", "revoke failed");
   const blocked = await api(`/shares/${code}/preview`);
   assert(blocked.status === 403, `revoked preview should be 403, got ${blocked.status}`);
+  const revokedPage = await fetch(`${BASE}/share/${code}`);
+  assert(revokedPage.status === 404, `revoked share page should be 404, got ${revokedPage.status}`);
   const restored = await api(
     `/shares/mine/${item.share_id}/restore`,
     { method: "POST" },
@@ -203,11 +268,7 @@ async function main() {
   assert(blockedDevice.status === 401, `revoked device should be 401, got ${blockedDevice.status}`);
 
   console.log("13. delete share");
-  const deleted = await api(
-    `/shares/mine/${item.share_id}`,
-    { method: "DELETE" },
-    deviceA.token,
-  );
+  const deleted = await api(`/shares/mine/${item.share_id}`, { method: "DELETE" }, deviceA.token);
   assert(deleted.status === 200, `delete failed: ${JSON.stringify(deleted)}`);
   const gone = await api(`/shares/${code}/preview`);
   assert(gone.status === 404, `deleted preview should be 404, got ${gone.status}`);
@@ -218,7 +279,10 @@ async function main() {
     { method: "POST", body: JSON.stringify({ device_mid: "smoke-device" }) },
     deviceA.token,
   );
-  assert(relayDevice.body.code === 0, `register relay device failed: ${JSON.stringify(relayDevice.body)}`);
+  assert(
+    relayDevice.body.code === 0,
+    `register relay device failed: ${JSON.stringify(relayDevice.body)}`,
+  );
   const deviceSid = relayDevice.body.data.device_sid;
 
   console.log("15. issue relay tokens");
@@ -266,6 +330,421 @@ async function main() {
 
   deviceSocket.socket.close();
   terminalSocket.socket.close();
+
+  console.log("18. daily quota");
+  if (process.env.SMOKE_SKIP_QUOTA === "1") {
+    console.log("   skipped (SMOKE_SKIP_QUOTA=1)");
+  } else {
+    const quotaDevice = await registerDevice("smoke-quota");
+    let limited = false;
+    for (let attempt = 1; attempt <= 25; attempt += 1) {
+      const prepared = await api(
+        "/shares/preparations",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            client_request_id: `smoke-quota-${attempt}-${Date.now()}`,
+            title: `Quota ${attempt}`,
+            schema_version: 1,
+            access_mode: "public_readonly",
+            payload_sha256: sha256(JSON.stringify(rows)),
+            artifact_count: 0,
+            ttl_ms: 60 * 60 * 1000,
+          }),
+        },
+        quotaDevice.token,
+      );
+      assert(prepared.status === 200, `quota prepare failed: ${JSON.stringify(prepared)}`);
+      const confirmed = await api(
+        `/shares/preparations/${prepared.body.data.preparation_id}/confirm`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            selected_product_turn_ids: ["turn-1"],
+            projection: { rows },
+            integrity: {
+              projection_sha256: sha256(JSON.stringify(rows)),
+              artifact_set_sha256: sha256("[]"),
+            },
+            disclosure_confirmation: {
+              version: 1,
+              accepted_at: Date.now(),
+              acknowledged_no_secret_detection: true,
+            },
+          }),
+        },
+        quotaDevice.token,
+      );
+      if (confirmed.status === 429) {
+        limited = true;
+        break;
+      }
+      assert(confirmed.status === 200, `quota confirm failed: ${JSON.stringify(confirmed)}`);
+    }
+    assert(limited, "daily quota was not enforced within 25 shares");
+    console.log("   quota enforced");
+  }
+
+  console.log("19. private share access");
+  const privatePrepared = await api(
+    "/shares/preparations",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        client_request_id: `smoke-private-${Date.now()}`,
+        title: "Private Share",
+        schema_version: 1,
+        access_mode: "private",
+        payload_sha256: sha256(JSON.stringify(rows)),
+        artifact_count: 0,
+        ttl_ms: 60 * 60 * 1000,
+      }),
+    },
+    deviceA.token,
+  );
+  assert(
+    privatePrepared.status === 200,
+    `private prepare failed: ${JSON.stringify(privatePrepared)}`,
+  );
+  const privateConfirmed = await api(
+    `/shares/preparations/${privatePrepared.body.data.preparation_id}/confirm`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        selected_product_turn_ids: ["turn-1"],
+        projection: { rows },
+        integrity: {
+          projection_sha256: sha256(JSON.stringify(rows)),
+          artifact_set_sha256: sha256("[]"),
+        },
+        disclosure_confirmation: {
+          version: 1,
+          accepted_at: Date.now(),
+          acknowledged_no_secret_detection: true,
+        },
+      }),
+    },
+    deviceA.token,
+  );
+  assert(
+    privateConfirmed.status === 200,
+    `private confirm failed: ${JSON.stringify(privateConfirmed)}`,
+  );
+  const privateCode = privateConfirmed.body.data.share_code;
+  const anonymousPreview = await fetch(`${BASE}/shares/${privateCode}/preview`);
+  assert(
+    anonymousPreview.status === 401,
+    `anonymous private preview should be 401, got ${anonymousPreview.status}`,
+  );
+  const ownerPreview = await api(`/shares/${privateCode}/preview`, {}, deviceA.token);
+  assert(
+    ownerPreview.status === 200,
+    `owner private preview should be 200, got ${ownerPreview.status}`,
+  );
+  const deviceC = await registerDevice("smoke-private-other");
+  const otherPreview = await api(`/shares/${privateCode}/preview`, {}, deviceC.token);
+  assert(
+    otherPreview.status === 404,
+    `other device private preview should be 404, got ${otherPreview.status}`,
+  );
+  const privatePage = await fetch(`${BASE}/share/${privateCode}`);
+  assert(privatePage.status === 404, `private share page should be 404, got ${privatePage.status}`);
+
+  console.log("20. remote control protocol");
+  const rcDevice = await registerDevice("smoke-remote-control");
+  const rcRelay = await api(
+    "/api/v1/remote/device",
+    { method: "POST", body: JSON.stringify({ device_mid: rcDevice.deviceId }) },
+    rcDevice.token,
+  );
+  assert(rcRelay.body.code === 0, `rc relay device failed: ${JSON.stringify(rcRelay.body)}`);
+  const rcSid = rcRelay.body.data.device_sid;
+  const rcDeviceToken = await api(
+    "/api/v1/remote/token",
+    { method: "POST", body: JSON.stringify({ role: "device", device_sid: rcSid }) },
+    rcDevice.token,
+  );
+  const rcTerminalToken = await api(
+    "/api/v1/remote/token",
+    { method: "POST", body: JSON.stringify({ role: "terminal", device_sid: rcSid }) },
+    rcDevice.token,
+  );
+  assert(rcDeviceToken.body.code === 0, "rc device token failed");
+  assert(rcTerminalToken.body.code === 0, "rc terminal token failed");
+
+  const rcDeviceSocket = await openSocket(
+    `${wsBase}/api/v1/remote/ws2?token=${encodeURIComponent(
+      rcDeviceToken.body.data.token,
+    )}&mid=smoke-rc-device`,
+  );
+  rcDeviceSocket.socket.send(
+    JSON.stringify({ type: "auth_init", device_sid: rcSid, meta: { platform: "node" } }),
+  );
+  await waitFor(rcDeviceSocket.messages, (message) => message.type === "auth_ack");
+
+  rcDeviceSocket.socket.addEventListener("message", (event) => {
+    const message = JSON.parse(event.data);
+    if (message.type !== "data") return;
+    const payload = message.payload;
+    let response = null;
+    if (payload.type === "hello") {
+      response = {
+        type: "hello_ack",
+        protocol: 1,
+        device: { name: "smoke-device", platform: "node" },
+        requestId: payload.requestId,
+      };
+    } else if (payload.type === "sessions.list") {
+      response = {
+        type: "sessions.list.result",
+        requestId: payload.requestId,
+        sessions: [
+          {
+            taskId: "task-1",
+            title: "Smoke",
+            workspacePath: "/tmp/smoke",
+            updatedAt: Date.now(),
+          },
+        ],
+      };
+    } else if (payload.type === "session.read") {
+      response = {
+        type: "session.read.result",
+        requestId: payload.requestId,
+        taskId: payload.taskId,
+        title: "Smoke",
+        workspacePath: "/tmp/smoke",
+        running: false,
+        messages: [
+          {
+            role: "user",
+            text: "hi",
+            createdAt: Date.now(),
+            attachments: [
+              {
+                ref: "attachment:smoke",
+                fileName: "smoke.png",
+                mime: "image/png",
+                bytes: 3,
+                index: 0,
+                rowId: 1,
+                entityId: "entity-1",
+              },
+            ],
+          },
+        ],
+        pendingPermissions: [
+          {
+            requestId: "perm-1",
+            toolName: "Bash",
+            reason: "run smoke command",
+            riskLevel: "medium",
+            options: [
+              { optionId: "allow_once", kind: "allow_once", name: "Allow once" },
+              { optionId: "deny", kind: "deny", name: "Deny" },
+            ],
+          },
+        ],
+      };
+    } else if (payload.type === "session.prompt") {
+      response = { type: "session.prompt.result", requestId: payload.requestId, ok: true };
+    } else if (payload.type === "attachment.read") {
+      rcDeviceSocket.socket.send(
+        JSON.stringify({
+          type: "data",
+          payload: {
+            type: "attachment.read.chunk",
+            requestId: payload.requestId,
+            seq: 0,
+            dataBase64: "AA",
+            mediaType: "image/png",
+            totalBytes: 3,
+            done: false,
+          },
+        }),
+      );
+      response = {
+        type: "attachment.read.chunk",
+        requestId: payload.requestId,
+        seq: 1,
+        dataBase64: "AQ==",
+        mediaType: "image/png",
+        totalBytes: 3,
+        done: true,
+      };
+    } else if (payload.type === "attachment.upload.begin") {
+      response = { type: "attachment.upload.begin.result", requestId: payload.requestId, ok: true };
+    } else if (payload.type === "attachment.upload.chunk") {
+      response = {
+        type: "attachment.upload.chunk.result",
+        requestId: payload.requestId,
+        nextChunkIndex: payload.chunkIndex + 1,
+      };
+    } else if (payload.type === "attachment.upload.commit") {
+      response = { type: "attachment.upload.commit.result", requestId: payload.requestId, ok: true };
+    } else if (payload.type === "permission.respond") {
+      response = { type: "permission.respond.result", requestId: payload.requestId, ok: true };
+    }
+    if (response) {
+      rcDeviceSocket.socket.send(JSON.stringify({ type: "data", payload: response }));
+    }
+  });
+
+  const rcTerminalSocket = await openSocket(
+    `${wsBase}/api/v1/remote/ws2?token=${encodeURIComponent(
+      rcTerminalToken.body.data.token,
+    )}&mid=smoke-rc-terminal`,
+  );
+  rcTerminalSocket.socket.send(
+    JSON.stringify({ type: "auth_init", device_sid: rcSid, meta: { platform: "web" } }),
+  );
+  await waitFor(
+    rcTerminalSocket.messages,
+    (message) => message.type === "auth_ack" && message.pair_status === "matched",
+  );
+
+  const rcRequest = (type, payload = {}) => {
+    const requestId = `rc-${type}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    rcTerminalSocket.socket.send(
+      JSON.stringify({ type: "data", payload: { type, requestId, ...payload } }),
+    );
+    return waitFor(
+      rcTerminalSocket.messages,
+      (message) => message.type === "data" && message.payload?.requestId === requestId,
+    );
+  };
+
+  const rcHello = await rcRequest("hello");
+  assert(rcHello.payload.type === "hello_ack", "rc hello_ack missing");
+  const rcList = await rcRequest("sessions.list");
+  assert(rcList.payload.sessions.length === 1, "rc sessions mismatch");
+  const rcRead = await rcRequest("session.read", { taskId: "task-1" });
+  assert(rcRead.payload.messages.length === 1, "rc messages mismatch");
+  assert(rcRead.payload.messages[0].attachments.length === 1, "rc attachments mismatch");
+  assert(rcRead.payload.pendingPermissions.length === 1, "rc pending permissions mismatch");
+  const rcPrompt = await rcRequest("session.prompt", { taskId: "task-1", text: "continue" });
+  assert(rcPrompt.payload.ok === true, "rc prompt ack mismatch");
+
+  const rcAttachmentRequestId = `rc-attachment-${Date.now()}`;
+  rcTerminalSocket.socket.send(
+    JSON.stringify({
+      type: "data",
+      payload: {
+        type: "attachment.read",
+        requestId: rcAttachmentRequestId,
+        taskId: "task-1",
+        ref: "attachment:smoke",
+        mime: "image/png",
+      },
+    }),
+  );
+  const rcAttachmentDone = await waitFor(
+    rcTerminalSocket.messages,
+    (message) =>
+      message.type === "data" &&
+      message.payload?.requestId === rcAttachmentRequestId &&
+      message.payload?.done === true,
+  );
+  const rcAttachmentChunks = rcTerminalSocket.messages.filter(
+    (message) =>
+      message.type === "data" && message.payload?.requestId === rcAttachmentRequestId,
+  );
+  assert(rcAttachmentChunks.length === 2, "rc attachment chunk count mismatch");
+  assert(rcAttachmentDone.payload.dataBase64 === "AQ==", "rc attachment last chunk mismatch");
+
+  const rcPermission = await rcRequest("permission.respond", {
+    taskId: "task-1",
+    permissionRequestId: "perm-1",
+    optionId: "allow_once",
+  });
+  assert(rcPermission.payload.ok === true, "rc permission ack mismatch");
+
+  const rcUploadBegin = await rcRequest("attachment.upload.begin", {
+    taskId: "task-1",
+    uploadId: "u-smoke",
+    fileName: "a.txt",
+    mime: "text/plain",
+    totalBytes: 3,
+    totalChunks: 1,
+    checksum: `sha256:${"0".repeat(64)}`,
+  });
+  assert(rcUploadBegin.payload.ok === true, "rc upload begin mismatch");
+  const rcUploadChunk = await rcRequest("attachment.upload.chunk", {
+    taskId: "task-1",
+    uploadId: "u-smoke",
+    chunkIndex: 0,
+    dataBase64: "YWJj",
+  });
+  assert(rcUploadChunk.payload.nextChunkIndex === 1, "rc upload chunk mismatch");
+  const rcUploadCommit = await rcRequest("attachment.upload.commit", {
+    taskId: "task-1",
+    uploadId: "u-smoke",
+  });
+  assert(rcUploadCommit.payload.ok === true, "rc upload commit mismatch");
+
+  console.log("21. relay replaces old device with KICKED");
+  const rcDeviceToken2 = await api(
+    "/api/v1/remote/token",
+    { method: "POST", body: JSON.stringify({ role: "device", device_sid: rcSid }) },
+    rcDevice.token,
+  );
+  const rcDeviceSocket2 = await openSocket(
+    `${wsBase}/api/v1/remote/ws2?token=${encodeURIComponent(
+      rcDeviceToken2.body.data.token,
+    )}&mid=smoke-rc-device-2`,
+  );
+  rcDeviceSocket2.socket.send(
+    JSON.stringify({ type: "auth_init", device_sid: rcSid, meta: { platform: "node" } }),
+  );
+  await waitFor(rcDeviceSocket2.messages, (message) => message.type === "auth_ack");
+  const kicked = await waitFor(
+    rcDeviceSocket.messages,
+    (message) => message.type === "error" && message.code === "KICKED",
+  );
+  assert(kicked.code === "KICKED", "old device should receive KICKED");
+
+  rcDeviceSocket.socket.close();
+  rcDeviceSocket2.socket.close();
+  rcTerminalSocket.socket.close();
+
+  console.log("22. relay token ttl options");
+  const defaultTtl = await api(
+    "/api/v1/remote/token",
+    { method: "POST", body: JSON.stringify({ role: "terminal", device_sid: rcSid }) },
+    rcDevice.token,
+  );
+  assert(defaultTtl.body.code === 0, "default ttl token failed");
+  assert(defaultTtl.body.data.expires_in === 3600, "default ttl should be 1 hour");
+  const weekTtl = await api(
+    "/api/v1/remote/token",
+    {
+      method: "POST",
+      body: JSON.stringify({ role: "terminal", device_sid: rcSid, ttl_ms: 7 * 24 * 60 * 60 * 1000 }),
+    },
+    rcDevice.token,
+  );
+  assert(weekTtl.body.code === 0, `7d ttl token failed: ${JSON.stringify(weekTtl.body)}`);
+  assert(weekTtl.body.data.expires_in === 7 * 24 * 60 * 60, "7d ttl mismatch");
+  const overLimitTtl = await api(
+    "/api/v1/remote/token",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        role: "terminal",
+        device_sid: rcSid,
+        ttl_ms: 8 * 24 * 60 * 60 * 1000,
+      }),
+    },
+    rcDevice.token,
+  );
+  assert(overLimitTtl.body.code !== 0, "over-limit ttl should be rejected");
+  const tooShortTtl = await api(
+    "/api/v1/remote/token",
+    { method: "POST", body: JSON.stringify({ role: "terminal", device_sid: rcSid, ttl_ms: 1000 }) },
+    rcDevice.token,
+  );
+  assert(tooShortTtl.body.code !== 0, "too-short ttl should be rejected");
+
   console.log("\nSMOKE PASS");
 }
 

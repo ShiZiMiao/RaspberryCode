@@ -23,16 +23,10 @@ describe("shouldShowModelVisionBadge", () => {
     expect(shouldShowModelVisionBadge("glm-5.3", true, undefined)).toBe(true);
   });
 
-  it("历史套餐 access 读兼容值同样适用桥接展示事实", () => {
+  it("Coding Plan API Key 同样适用桥接展示事实", () => {
     expect(shouldShowModelVisionBadge("glm-5.3", true, { type: "zhipu-coding-plan-api-key" })).toBe(
       false,
     );
-    expect(
-      shouldShowModelVisionBadge("glm-5.3", true, {
-        type: "zhipu-account",
-        mode: "individual-coding-plan",
-      }),
-    ).toBe(false);
   });
 
   it("不支持图片输入时恒不显示徽标", () => {

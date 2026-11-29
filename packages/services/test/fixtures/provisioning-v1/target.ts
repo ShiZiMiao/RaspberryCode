@@ -17,21 +17,27 @@ import {
 import type { ICredentialService } from "../../../src/credential/credential.js";
 import type { ISettingService } from "../../../src/setting/setting.js";
 import type { ProviderRuntime } from "../../../src/model-provider/providerRuntime.js";
-import type { AccountProviderService } from "@raspberrycode/provider";
 import type { IProviderProvisioningTargetService } from "../../../src/model-provider/providerProvisioning.js";
-import {
-  PROVIDER_PROVISIONING_OAUTH_CREDENTIAL_KEYS,
-  readProvisionablePersonalConfig,
-} from "../../../src/model-provider/providerProvisioningSource.js";
+import { readProvisionablePersonalConfig } from "../../../src/model-provider/providerProvisioningSource.js";
 
 const PROVISIONING_SCHEMA_VERSION = 1 as const;
 
-const OAUTH_CREDENTIAL_KEYS = new Set<string>(PROVIDER_PROVISIONING_OAUTH_CREDENTIAL_KEYS);
+// 冻结基线 0e40230d34 的 OAuth allowlist；账号子系统移除后 Source 不再导出该常量。
+const OAUTH_CREDENTIAL_KEYS = new Set<string>([
+  "oauth:active_provider",
+  "oauth:zai:access_token",
+  "oauth:zai:refresh_token",
+  "oauth:zai:user_info",
+  "oauth:bigmodel:access_token",
+  "oauth:bigmodel:refresh_token",
+  "oauth:bigmodel:user_info",
+  "zcodejwttoken",
+]);
 
 export interface ProviderProvisioningTargetOptions {
   readonly providerRuntime: ProviderRuntime;
   readonly personalRepository: PersonalProviderConfigRepository;
-  readonly accountProviderSource: AccountProviderService;
+  readonly accountProviderSource: { refresh(reason: string): Promise<unknown> };
   readonly credentialService: ICredentialService;
   readonly settingService: ISettingService;
   readonly personalConfigFilePath: string;

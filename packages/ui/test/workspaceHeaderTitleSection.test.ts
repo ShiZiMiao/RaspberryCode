@@ -146,6 +146,7 @@ vi.mock("@/hooks/useGlobalTaskList.js", () => ({
 
 vi.mock("@/hooks/usePlatform.js", () => ({
   usePlatform: () => ({}),
+  useOptionalPlatform: () => null,
 }));
 
 vi.mock("@/hooks/useWorkspaceServices.js", () => ({
@@ -188,11 +189,6 @@ vi.mock("@/i18n/IntlProvider.js", () => ({
       formatMessage: ({ id }: { id: string }) => id,
     },
   }),
-}));
-
-vi.mock("@/feedback/feedbackStore.js", () => ({
-  useFeedbackStore: (selector: (state: { openSubmit: () => void }) => unknown) =>
-    selector({ openSubmit: vi.fn() }),
 }));
 
 vi.mock("@/store/taskQueryCacheStore.js", () => ({

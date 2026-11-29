@@ -27,7 +27,8 @@ export interface RaspberryCodeSessionWorkspaceTarget {
   remoteSessionId?: string;
 }
 
-export type RaspberryCodeSessionReadWorkspacePresentationParams = RaspberryCodeSessionWorkspaceTarget;
+export type RaspberryCodeSessionReadWorkspacePresentationParams =
+  RaspberryCodeSessionWorkspaceTarget;
 
 export interface RaspberryCodeTaskTarget extends RaspberryCodeSessionWorkspaceTarget {
   sessionId: string;
@@ -83,6 +84,51 @@ export interface RaspberryCodeSessionShareResult {
   shareUrl: string;
 }
 
+export type RaspberryCodeShareAccessMode = "private" | "public_readonly" | "public_importable";
+
+/** 分享管理列表项；字段与 Cloudflare Worker 的 /shares/mine 契约一一对应。 */
+export interface RaspberryCodeShareItem {
+  shareId: string;
+  shareCode: string;
+  shareUrl: string;
+  title: string;
+  accessMode: RaspberryCodeShareAccessMode;
+  status: "active" | "revoked";
+  createdAt: number;
+  expiresAt: number;
+  sourceSessionId?: string;
+}
+
+export interface RaspberryCodeShareListParams {
+  cursor?: string;
+}
+
+export interface RaspberryCodeShareListResult {
+  items: RaspberryCodeShareItem[];
+  nextCursor?: string;
+}
+
+export interface RaspberryCodeShareStatusParams {
+  shareId: string;
+  status: "active" | "revoked";
+}
+
+export interface RaspberryCodeShareDeleteParams {
+  shareId: string;
+}
+
+/** Web 远控链接：终端 token 直接放在 URL fragment，避免进入服务端日志。 */
+export interface RaspberryCodeRemoteControlLink {
+  url: string;
+  deviceSid: string;
+  expiresAt: number;
+}
+
+export interface RaspberryCodeRemoteControlLinkParams {
+  /** 链接有效期（毫秒）；缺省 1 小时，允许 5 分钟 ~ 7 天。 */
+  ttlMs?: number;
+}
+
 export interface RaspberryCodeSessionEventsParams extends RaspberryCodeTaskTarget {
   afterSeq?: number;
   limit?: number;
@@ -130,7 +176,10 @@ export type RaspberryCodeSessionServiceEvent =
       requestId: string;
       response: RaspberryCodeUserInputResponse;
     }
-  | { type: "providerRuntimeHeaders.request"; request: RaspberryCodeProviderRuntimeHeadersRequestParams }
+  | {
+      type: "providerRuntimeHeaders.request";
+      request: RaspberryCodeProviderRuntimeHeadersRequestParams;
+    }
   | { type: "snapshot"; snapshot: RaspberryCodeSessionStateSnapshot };
 
 export interface RaspberryCodeSessionInitializeResult {
@@ -151,26 +200,46 @@ export interface RaspberryCodeSessionWorkspaceRuntimeIdentity {
 }
 
 export interface IRaspberryCodeSessionService {
-  initializeWorkspace(params: RaspberryCodeSessionWorkspaceTarget): Promise<RaspberryCodeSessionInitializeResult>;
+  initializeWorkspace(
+    params: RaspberryCodeSessionWorkspaceTarget,
+  ): Promise<RaspberryCodeSessionInitializeResult>;
   getWorkspaceRuntimeIdentity(
     params: RaspberryCodeSessionWorkspaceTarget,
   ): Promise<RaspberryCodeSessionWorkspaceRuntimeIdentity>;
   readWorkspacePresentation(
     params: RaspberryCodeSessionReadWorkspacePresentationParams,
   ): Promise<RaspberryCodeWorkspacePresentation>;
-  createSession(params: RaspberryCodeSessionCreateParams): Promise<RaspberryCodeSessionStateSnapshot>;
-  resumeSession(params: RaspberryCodeSessionResumeParams): Promise<RaspberryCodeSessionStateSnapshot>;
+  createSession(
+    params: RaspberryCodeSessionCreateParams,
+  ): Promise<RaspberryCodeSessionStateSnapshot>;
+  resumeSession(
+    params: RaspberryCodeSessionResumeParams,
+  ): Promise<RaspberryCodeSessionStateSnapshot>;
   listSessions(params: RaspberryCodeSessionListParams): Promise<RaspberryCodeSessionInfo[]>;
   readSession(params: RaspberryCodeSessionReadParams): Promise<RaspberryCodeSessionStateSnapshot>;
-  readSessionMessages(params: RaspberryCodeSessionMessagesParams): Promise<RaspberryCodeMessageWithParts[]>;
+  readSessionMessages(
+    params: RaspberryCodeSessionMessagesParams,
+  ): Promise<RaspberryCodeMessageWithParts[]>;
   /** 将当前会话的文本行发布到外部分享服务，返回分享链接。 */
-  shareConversation(params: RaspberryCodeSessionShareParams): Promise<RaspberryCodeSessionShareResult>;
+  shareConversation(
+    params: RaspberryCodeSessionShareParams,
+  ): Promise<RaspberryCodeSessionShareResult>;
+  /** 列出当前设备创建的分享（按创建时间倒序，游标分页）。 */
+  listShares(params?: RaspberryCodeShareListParams): Promise<RaspberryCodeShareListResult>;
+  setShareStatus(params: RaspberryCodeShareStatusParams): Promise<RaspberryCodeShareItem>;
+  deleteShare(params: RaspberryCodeShareDeleteParams): Promise<void>;
+  /** 生成 Web 远控链接；终端 token 默认 1 小时有效，可选最长 7 天。 */
+  createRemoteControlLink(
+    params?: RaspberryCodeRemoteControlLinkParams,
+  ): Promise<RaspberryCodeRemoteControlLink>;
   readSessionEvents(params: RaspberryCodeSessionEventsParams): Promise<RaspberryCodeSessionEvent[]>;
   promoteDeferredDraftSession(params: RaspberryCodeTaskTarget): Promise<void>;
   closeSession(params: RaspberryCodeTaskTarget): Promise<void>;
   closeDeferredDraftSession(params: RaspberryCodeTaskTarget): Promise<boolean>;
   setModel(params: RaspberryCodeSessionSetModelParams): Promise<RaspberryCodeSessionStateSnapshot>;
-  setThoughtLevel(params: RaspberryCodeSessionSetThoughtLevelParams): Promise<RaspberryCodeSessionStateSnapshot>;
+  setThoughtLevel(
+    params: RaspberryCodeSessionSetThoughtLevelParams,
+  ): Promise<RaspberryCodeSessionStateSnapshot>;
   setMode(params: RaspberryCodeSessionSetModeParams): Promise<RaspberryCodeSessionStateSnapshot>;
   respondProviderRuntimeHeaders(
     params: RaspberryCodeSessionRespondProviderRuntimeHeadersParams,

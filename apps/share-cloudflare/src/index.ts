@@ -1,5 +1,7 @@
 import { signRelayToken, verifyRelayToken } from "./auth";
 import { RelayRoom } from "./relay";
+import { renderRemotePage } from "./remotePage";
+import { escapeHtml, renderSharePage } from "./sharePage";
 
 export { RelayRoom };
 
@@ -9,6 +11,8 @@ interface Env {
   AUTH_TOKEN: string;
   REGISTRATION_TOKEN: string;
   TOKEN_SECRET: string;
+  /** 本地冒烟可调低每日配额；缺省 20。 */
+  SHARE_DAILY_LIMIT?: string;
 }
 
 const SHARE_SCHEMA_VERSION = 1;
@@ -19,6 +23,10 @@ const MIN_TTL_MS = HOUR_MS;
 const MAX_TTL_MS = 30 * DAY_MS;
 const MAX_ROWS = 5000;
 const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024;
+// 远控链接 token 有效期：默认 1 小时，允许 5 分钟 ~ 7 天；设备 token 由桌面端每次重连重新签发。
+const REMOTE_TOKEN_DEFAULT_TTL_MS = HOUR_MS;
+const REMOTE_TOKEN_MIN_TTL_MS = 5 * 60 * 1000;
+const REMOTE_TOKEN_MAX_TTL_MS = 7 * DAY_MS;
 const MANAGE_PAGE_SIZE = 20;
 const DAILY_SHARE_LIMIT = 20;
 const ACCESS_MODES = ["private", "public_readonly", "public_importable"] as const;
@@ -58,15 +66,20 @@ function apiError(
   const requestId = requestIdOf(request);
   return json(
     request,
-    { code, msg, ...(requestId ? { logid: requestId } : {}), ...(data === undefined ? {} : { data }) },
+    {
+      code,
+      msg,
+      ...(requestId ? { logid: requestId } : {}),
+      ...(data === undefined ? {} : { data }),
+    },
     status,
   );
 }
 
-function html(body: string, status = 200): Response {
+function html(body: string, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(body, {
     status,
-    headers: { "content-type": "text/html; charset=utf-8", ...CORS_HEADERS },
+    headers: { "content-type": "text/html; charset=utf-8", ...CORS_HEADERS, ...headers },
   });
 }
 
@@ -129,6 +142,11 @@ async function requireShareAuth(request: Request, env: Env): Promise<ShareAuth |
   return apiError(request, 401, 3201, "authentication required");
 }
 
+function dailyShareLimit(env: Env): number {
+  const configured = Number(env.SHARE_DAILY_LIMIT);
+  return Number.isInteger(configured) && configured > 0 ? configured : DAILY_SHARE_LIMIT;
+}
+
 async function consumeShareQuota(
   request: Request,
   env: Env,
@@ -139,7 +157,7 @@ async function consumeShareQuota(
   const now = Date.now();
   const dayStart = startOfUtcDay(now);
   const count = device.daily_reset_at < dayStart ? 0 : device.daily_share_count;
-  if (count >= DAILY_SHARE_LIMIT) {
+  if (count >= dailyShareLimit(env)) {
     return apiError(request, 429, 3002, "daily share limit reached");
   }
   await env.DB.prepare(
@@ -154,15 +172,6 @@ function randomCode(length = 12): string {
   const alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const bytes = crypto.getRandomValues(new Uint8Array(length));
   return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 async function readJson<T>(request: Request): Promise<T> {
@@ -407,7 +416,11 @@ async function confirmPreparation(
     return apiError(request, 400, 3204, "projection.content_blocks must be an array");
   }
   const integrity = body.integrity as Record<string, unknown> | undefined;
-  if (!integrity || !isSha256(integrity.projection_sha256) || !isSha256(integrity.artifact_set_sha256)) {
+  if (
+    !integrity ||
+    !isSha256(integrity.projection_sha256) ||
+    !isSha256(integrity.artifact_set_sha256)
+  ) {
     return apiError(request, 400, 3204, "invalid integrity");
   }
   if (integrity.content_blocks_sha256 !== undefined && !isSha256(integrity.content_blocks_sha256)) {
@@ -495,11 +508,28 @@ function shareUnavailable(request: Request, row: ShareRecordRow | null): Respons
   return null;
 }
 
+/** private 分享只允许 owner 设备或管理员读取；公开模式匿名可读。 */
+async function requireShareAccess(
+  request: Request,
+  env: Env,
+  row: ShareRecordRow,
+): Promise<Response | null> {
+  if (row.access_mode !== "private") return null;
+  const auth = await requireShareAuth(request, env);
+  if (auth instanceof Response) return auth;
+  if (auth.kind === "device" && row.owner_device_id !== auth.device.device_id) {
+    return apiError(request, 404, 3211, "share not found");
+  }
+  return null;
+}
+
 async function previewShare(request: Request, env: Env, code: string): Promise<Response> {
   const row = await findShareByCode(env, code);
   const unavailable = shareUnavailable(request, row);
   if (unavailable) return unavailable;
   const record = row as ShareRecordRow;
+  const accessError = await requireShareAccess(request, env, record);
+  if (accessError) return accessError;
   return success(request, {
     schema_version: record.schema_version,
     share: {
@@ -522,6 +552,8 @@ async function continuationShare(request: Request, env: Env, code: string): Prom
   const unavailable = shareUnavailable(request, row);
   if (unavailable) return unavailable;
   const record = row as ShareRecordRow;
+  const accessError = await requireShareAccess(request, env, record);
+  if (accessError) return accessError;
   return success(request, {
     schema_version: record.schema_version,
     import_grant_id: crypto.randomUUID(),
@@ -552,7 +584,10 @@ function encodeCursor(row: ShareRecordRow): string {
 function decodeCursor(value: string | null): { createdAt: number; id: string } | null {
   if (!value) return null;
   try {
-    const padded = value.replaceAll("-", "+").replaceAll("_", "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
+    const padded = value
+      .replaceAll("-", "+")
+      .replaceAll("_", "/")
+      .padEnd(Math.ceil(value.length / 4) * 4, "=");
     const [createdAt, id] = atob(padded).split(":");
     const parsed = Number(createdAt);
     if (!Number.isInteger(parsed) || !id) return null;
@@ -588,7 +623,9 @@ async function listMine(request: Request, env: Env): Promise<Response> {
   const page = rows.slice(0, MANAGE_PAGE_SIZE);
   return success(request, {
     items: page.map((row) => managedItem(request, row)),
-    ...(rows.length > MANAGE_PAGE_SIZE ? { next_cursor: encodeCursor(page[page.length - 1]!) } : {}),
+    ...(rows.length > MANAGE_PAGE_SIZE
+      ? { next_cursor: encodeCursor(page[page.length - 1]!) }
+      : {}),
   });
 }
 
@@ -656,32 +693,41 @@ async function deleteManaged(request: Request, env: Env, id: string): Promise<Re
 
 async function sharePage(code: string, env: Env): Promise<Response> {
   const row = await findShareByCode(env, code);
-  if (!row || row.status === "revoked" || row.expires_at <= Date.now()) {
+  // private 分享没有页面级登录态，按不存在处理，避免泄漏分享存在性。
+  if (
+    !row ||
+    row.status === "revoked" ||
+    row.expires_at <= Date.now() ||
+    row.access_mode === "private"
+  ) {
     return html(
       `<!doctype html><meta charset="utf-8"><title>分享不存在</title>
        <main style="font-family:system-ui;max-width:720px;margin:80px auto;padding:0 24px">
        <h1>分享不存在、已撤销或已过期</h1><p>code: ${escapeHtml(code)}</p></main>`,
       404,
+      { "cache-control": "no-store" },
     );
   }
-  let rows: unknown = [];
+  let rows: unknown[] = [];
   try {
-    rows = JSON.parse(row.rows_json);
+    const parsed: unknown = JSON.parse(row.rows_json);
+    if (Array.isArray(parsed)) rows = parsed;
   } catch {
     rows = [];
   }
-  return html(`<!doctype html>
-<html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(row.title)}</title>
-<main style="font-family:system-ui;max-width:900px;margin:48px auto;padding:0 24px;line-height:1.7">
-  <h1>${escapeHtml(row.title)}</h1>
-  <p style="color:#666;font-size:13px">${escapeHtml(row.access_mode)} · ${new Date(row.created_at).toLocaleString()}</p>
-  <pre style="white-space:pre-wrap;word-break:break-word;background:#f6f8fa;padding:16px;border-radius:8px">${escapeHtml(JSON.stringify(rows, null, 2))}</pre>
-  <p style="color:#666;font-size:13px">RaspberryCode Share · ${escapeHtml(code)}</p>
-</main>
-</html>`);
+  // 分享可随时撤销/过期，页面不能进任何缓存层。
+  return html(
+    renderSharePage({
+      code: row.code,
+      title: row.title,
+      accessMode: row.access_mode,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      rows,
+    }),
+    200,
+    { "cache-control": "no-store" },
+  );
 }
 
 async function registerShareDevice(request: Request, env: Env): Promise<Response> {
@@ -790,13 +836,21 @@ async function listDevices(request: Request, env: Env): Promise<Response> {
 async function issueToken(request: Request, env: Env): Promise<Response> {
   const auth = await requireShareAuth(request, env);
   if (auth instanceof Response) return auth;
-  const body = await readJson<{ role?: string; device_sid?: string }>(request);
+  const body = await readJson<{ role?: string; device_sid?: string; ttl_ms?: number }>(request);
   const role = body.role === "device" || body.role === "terminal" ? body.role : null;
   const deviceSid = body.device_sid?.trim();
   if (!role || !deviceSid) {
     return json(request, { code: 1, msg: "role and device_sid are required", data: null });
   }
-  const expiresIn = 3600;
+  const ttlMs = body.ttl_ms === undefined ? REMOTE_TOKEN_DEFAULT_TTL_MS : Number(body.ttl_ms);
+  if (
+    !Number.isInteger(ttlMs) ||
+    ttlMs < REMOTE_TOKEN_MIN_TTL_MS ||
+    ttlMs > REMOTE_TOKEN_MAX_TTL_MS
+  ) {
+    return json(request, { code: 1, msg: "invalid ttl_ms", data: null });
+  }
+  const expiresIn = Math.floor(ttlMs / 1000);
   const token = await signRelayToken(
     { role, sid: deviceSid, exp: Math.floor(Date.now() / 1000) + expiresIn },
     env.TOKEN_SECRET,
@@ -824,7 +878,7 @@ function landingPage(): string {
   <h1>RaspberryCode Cloudflare PoC</h1>
   <p>分享 API 与远控 relay 的最小验证。</p>
   <ul>
-    <li><a href="/remote">远控测试页</a></li>
+    <li><a href="/remote">远控页面</a></li>
     <li><code>GET /shares/capabilities</code></li>
     <li><code>POST /shares/preparations</code></li>
     <li><code>POST /shares/preparations/:id/confirm</code></li>
@@ -837,48 +891,6 @@ function landingPage(): string {
 </main></html>`;
 }
 
-function remotePage(): string {
-  return `<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>远控 relay 测试</title>
-<main style="font-family:system-ui;max-width:760px;margin:40px auto;padding:0 24px;line-height:1.7">
-  <h1>远控 relay 测试（terminal）</h1>
-  <label>AUTH_TOKEN<br><input id="auth" value="dev-token-change-me" style="width:100%"></label>
-  <label>device_sid<br><input id="sid" placeholder="先调用 /api/v1/remote/device 获取" style="width:100%"></label>
-  <p><button id="connect">连接</button> <button id="send">发送 ping</button></p>
-  <pre id="log" style="background:#f6f8fa;padding:12px;border-radius:8px;min-height:160px"></pre>
-<script>
-const log = (line) => { document.getElementById("log").textContent += line + "\\n"; };
-let socket;
-document.getElementById("connect").onclick = async () => {
-  const auth = document.getElementById("auth").value.trim();
-  const sid = document.getElementById("sid").value.trim();
-  const res = await fetch("/api/v1/remote/token", {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: "Bearer " + auth },
-    body: JSON.stringify({ role: "terminal", device_sid: sid }),
-  });
-  const body = await res.json();
-  if (body.code !== 0) { log("token error: " + JSON.stringify(body)); return; }
-  const wsUrl = (location.protocol === "https:" ? "wss://" : "ws://") + location.host +
-    "/api/v1/remote/ws2?token=" + encodeURIComponent(body.data.token) + "&mid=web-test";
-  socket = new WebSocket(wsUrl);
-  socket.onopen = () => {
-    log("ws open");
-    socket.send(JSON.stringify({ type: "auth_init", device_sid: sid, meta: { platform: "web", name: "test" } }));
-  };
-  socket.onmessage = (event) => log("recv: " + event.data);
-  socket.onclose = () => log("ws closed");
-  socket.onerror = () => log("ws error");
-};
-document.getElementById("send").onclick = () => {
-  if (!socket || socket.readyState !== WebSocket.OPEN) { log("not connected"); return; }
-  socket.send(JSON.stringify({ type: "data", payload: { kind: "ping", at: Date.now() } }));
-  log("sent ping");
-};
-</script></main></html>`;
-}
-
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") {
@@ -888,8 +900,14 @@ export default {
     const path = url.pathname;
     try {
       if (path === "/") return html(landingPage());
-      if (path === "/remote") return html(remotePage());
-      if (path.startsWith("/share/")) return sharePage(path.slice("/share/".length), env);
+      if (path === "/remote") return html(renderRemotePage());
+      // /cn/share/:code 是中文分享链接的稳定别名，与 /share/:code 指向同一份内容。
+      const shareCode = path.startsWith("/cn/share/")
+        ? path.slice("/cn/share/".length)
+        : path.startsWith("/share/")
+          ? path.slice("/share/".length)
+          : null;
+      if (shareCode !== null) return sharePage(shareCode.replace(/\/+$/u, ""), env);
 
       if (path === "/shares/capabilities" && request.method === "GET") {
         const auth = await requireShareAuth(request, env);

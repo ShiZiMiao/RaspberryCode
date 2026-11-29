@@ -1,6 +1,7 @@
 import {
   buildRaspberryCodeEndpointUrls,
   clientConfigReadOptionsSchema,
+  isPlaceholderRaspberryCodeEndpointOrigin,
   parseClientConfigResponse,
   resolveOptionalRaspberryCodeAuthorization,
   type ApiClient,
@@ -123,13 +124,15 @@ export function createClientConfigService(dependencies: {
     async getSnapshot(options = {}) {
       const { forceRefresh } = clientConfigReadOptionsSchema.parse(options);
       const context = await dependencies.resolveRequestContext();
+      const origin = buildRaspberryCodeEndpointUrls(context.endpointOrigin).origin;
+      // 占位端点表示未配置服务端：后台配置读取静默跳过，不发请求、不告警（spec 规则 8）。
+      if (isPlaceholderRaspberryCodeEndpointOrigin(origin)) {
+        return createEmptyClientConfigSnapshot();
+      }
       const authorization = await resolveOptionalRaspberryCodeAuthorization(
         dependencies.resolveZcodeJwtToken,
       );
-      const url = new URL(
-        "/api/v1/client/configs",
-        buildRaspberryCodeEndpointUrls(context.endpointOrigin).origin,
-      );
+      const url = new URL("/api/v1/client/configs", origin);
       url.searchParams.set("app_version", context.appVersion);
       url.searchParams.set("platform", context.platform);
       // 登录、换号或退出后不能继续复用上一身份的配置响应。
@@ -154,6 +157,16 @@ export function createClientConfigService(dependencies: {
       const refreshed = await settleWithin(request, STALE_READ_WAIT_MS);
       return structuredClone(refreshed ?? entry.snapshot ?? stale);
     },
+  };
+}
+
+/** 占位端点下的空快照：所有可选配置都按「未下发」处理。 */
+function createEmptyClientConfigSnapshot(): ClientConfigSnapshot {
+  return {
+    pluginStoreOrder: null,
+    zsrcUrl: null,
+    uiPluginRecommendations: [],
+    draftModelMigration: null,
   };
 }
 

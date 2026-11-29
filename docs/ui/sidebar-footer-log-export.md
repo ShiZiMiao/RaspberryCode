@@ -6,7 +6,7 @@
 
 ## 行为
 
-- 入口位于账号菜单的支持动作区，和“问题反馈”“用户社群”同组。
+- 入口位于账号菜单的支持动作区。
 - 菜单文案复用 Windows 菜单的 `titleBar.menu.help.exportLogs`，toast 文案复用已有 `sidebar.exportLogs.pending`、`sidebar.exportLogs.error`。
 - 点击后复用 `platform.exportLogs()`，由 desktop main 负责打包日志并在系统文件浏览器中显示导出结果。
 - Web 端继续使用平台层 fallback，返回不支持时展示错误 toast，不新增 desktop-only 分支。

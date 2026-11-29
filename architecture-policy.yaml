@@ -1760,8 +1760,6 @@ modules:
       - apps/raspberrycode-cli/packages/adapters/src/memory-diagnostics
       - apps/raspberrycode-cli/packages/adapters/tests/memory-diagnostics
       - apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol/resource-sampler.ts
-      - packages/services/src/feedback/feedbackLogArchive.ts
-      - packages/desktop/scripts/cli-diagnostic-evidence-smoke.mjs
       - packages/services/src/raspberrycode-agent/agentStderrCollector.ts
     managed: true
     requires: [shared, raspberrycode-cli, agent-crash-diagnostic]
@@ -1769,7 +1767,6 @@ modules:
       - apps/raspberrycode-cli/packages/adapters/src/memory-diagnostics/index.ts
       - apps/raspberrycode-cli/packages/adapters/src/memory-diagnostics/contract.ts
       - apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol/resource-sampler.ts
-      - packages/services/src/feedback/feedbackLogArchive.ts
       - packages/services/src/raspberrycode-agent/agentStderrCollector.ts
     layers:
       adapters: .
@@ -1936,6 +1933,31 @@ modules:
     owner: conversation
 
 
+  # share-cloudflare：Cloudflare Worker 分享 API 与远控 relay PoC（apps/share-cloudflare）。
+  # 独立部署单元，只依赖 Workers 运行时与 D1/DO 绑定，不引用仓库内其它模块。
+  - id: share-cloudflare
+    roots:
+      - apps/share-cloudflare/src
+    managed: true
+    requires: []
+    layers:
+      worker: .
+    owner: share
+
+  # desktop-remote-control：桌面被控端 relay 客户端与 Web 远控应用层协议。
+  - id: desktop-remote-control
+    roots:
+      - packages/desktop/src/host/remote-control
+    managed: true
+    requires:
+      - services
+      - shared
+    publicEntrypoints:
+      - packages/desktop/src/host/remote-control/index.ts
+    layers:
+      host: .
+    owner: share
+
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。
   # 基于领先 staging 很多的分支开工时，merge-base 之前的"新增"文件不应被追溯。
@@ -1948,6 +1970,22 @@ global:
   managedOnly: true
 
 exceptions:
+  - id: share-device-helper-new-file
+    rule: unmanaged-new-file
+    paths: [packages/services/src/raspberrycode-session/shareDevice.ts]
+    reason: 分享与远控共用的设备自动注册 helper；从 session service 抽出，避免两处重复实现设备密钥与注册协议，本次不接管整个 services 未受管模块。
+  - id: remote-control-dialog-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/RemoteControlDialog.tsx]
+    reason: 远控链接弹窗复用现有 Dialog/Button 与 session service；本次不接管整个 ui 未受管模块。
+  - id: share-cloudflare-worker-entry
+    rule: max-file-lines
+    paths: [apps/share-cloudflare/src/index.ts]
+    reason: Worker 入口集中承载路由、分享契约、设备鉴权与 relay 端点；与 oxlint 的 max-lines 例外保持一致，拆分路由会打散同一份契约校验。
+  - id: share-management-dialog-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/ShareManagementDialog.tsx]
+    reason: 分享管理弹窗是 Cloudflare 分享 PoC 的设备级管理入口（列表/撤销/恢复/删除），复用现有 Dialog/Button/Badge 与 session service；本次不接管整个 ui 未受管模块。
   - id: region-copy-suggested-prompts-edit
     rule: unmanaged-new-file
     paths: [packages/ui/src/v4/featureSuggestedPrompts.ts]
@@ -2565,7 +2603,6 @@ exceptions:
     rule: unmanaged-new-file
     paths:
       - packages/desktop/src/main/windowsCuaOperationIndicatorContent.ts
-      - packages/services/src/feedback/feedbackLogArchive.ts
       - packages/services/src/file/workspaceFileIgnore.ts
       - packages/ui/src/v4/officeSuggestedPrompts.ts
     reason: "Modified for RaspberryCode: admitted upstream files edited only to rebrand user-visible product strings; adopting the surrounding unmanaged directories needs a separate module boundary refactor."
@@ -2619,8 +2656,11 @@ exceptions:
       - packages/services/src/usage-stats/providers/meteredUsageQuotaMapper.ts
       - packages/services/src/usage-stats/providers/meteredUsageMonitorMapper.ts
       - packages/services/src/usage-stats/providers/meteredUsageMonitorRange.ts
+      - packages/services/src/platform-client-config/platformClientConfig.ts
+      - packages/services/src/platform-client-config/platformClientConfigProvider.ts
+      - packages/services/src/platform-client-config/platformClientConfigService.ts
       - packages/ui/src/v4/featureSuggestedPrompts.ts
-    reason: "Modified for RaspberryCode (specs/provider-neutrality.md): usage-stats metered quota adapters renamed brand-neutral (bigmodel* -> metered*, wire behavior unchanged), shared gains two small data/mechanism modules (reasoning signature scope, bridged vision fact) and the feature prompts file localizes plugin icons; module boundaries unchanged, adopting the surrounding unmanaged directories needs a separate module boundary refactor."
+    reason: "Modified for RaspberryCode (specs/provider-neutrality.md): usage-stats metered quota adapters renamed brand-neutral (bigmodel* -> metered*, wire behavior unchanged), shared gains two small data/mechanism modules (reasoning signature scope, bridged vision fact) and the feature prompts file localizes plugin icons; platform-client-config replaces the brand-named coding-plan-subscription service (wire channel string unchanged); module boundaries unchanged, adopting the surrounding unmanaged directories needs a separate module boundary refactor."
   - id: upstream-session-import-multi-source-unmanaged-edit
     rule: unmanaged-new-file
     paths:
@@ -2650,4 +2690,11 @@ exceptions:
     paths:
       - packages/desktop/src/host/sourceServerPrefetch.ts
     reason: 远程包后台预下载是 sourceServerReleaseResolver 的纯增量延伸，不是新边界——它不自己解析 descriptor、不自己下载、不自己校验 SHA-256，只按「当前版本 × Linux 两平台」各调一次已有的 resolveSourceServerReleaseAsset，并据缓存有无给出 cached/downloaded 结果。放在同一目录是因为它必须与 resolver 共用缓存布局（remote-assets-cache/source-server/<version>/）与 target 命名，拆到别处反而会复制这套约定。desktop 为 legacy（managed:false），把 host 目录整体接管需要独立的模块边界重构，不在本次发版范围内。
+  - id: oauth-removal-shared-split-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths:
+      - packages/shared/src/credential-errors.ts
+      - packages/shared/src/provider-ids.ts
+      - packages/shared/src/user-info.ts
+    reason: 删除 OAuth 登录后，从 packages/shared/src/oauth.ts 拆出的三个小模块只保留仍被消费的共享事实（凭据解密错误判定、内置 Provider ID、用户信息类型），不新增边界；shared 为 legacy（managed:false），接管整个 shared 目录需要独立的模块边界重构，不在本次删除范围内。
 

@@ -184,11 +184,7 @@ describe("@raspberrycode/provider-node", () => {
               providerId: "raspberrycodeBuiltin",
               config: {
                 group: "zai-family",
-                access: {
-                  type: "zhipu-account",
-                  accountType: "zai",
-                  mode: "start-plan",
-                },
+                access: { type: "api-key" },
                 builtinModelIds: [],
               },
             },
@@ -652,11 +648,7 @@ async function writeRaspberryCodeBuiltin(filePath: string, modelId: string): Pro
               providerId: "raspberrycodeBuiltin",
               config: {
                 group: "zai-family",
-                access: {
-                  type: "zhipu-account",
-                  accountType: "zai",
-                  mode: "start-plan",
-                },
+                access: { type: "api-key" },
                 builtinModelIds: [modelId],
               },
             },

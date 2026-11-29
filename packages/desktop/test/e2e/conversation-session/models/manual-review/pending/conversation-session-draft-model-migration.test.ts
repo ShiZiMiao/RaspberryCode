@@ -309,7 +309,7 @@ async function restartWithConfigs(configs: Record<string, unknown>) {
 describe("草稿模型迁移（服务端规则）", () => {
   before(async () => {
     replay = await startConversationModelProviderReplayServer(CASE_NAME);
-    control = await startHelpConfigFixture({});
+    control = await startHelpConfigFixture();
     control.setClientConfigs(clientConfigs(1, { "zh-CN": NOTICE_ZH_CN }));
   });
 

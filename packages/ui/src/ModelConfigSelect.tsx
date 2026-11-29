@@ -82,7 +82,6 @@ export interface ModelSelectConnectionOption {
   value: string;
   providerId: string;
   familyId: string;
-  mode: "oauth" | "apiKey";
   disabled?: boolean;
 }
 

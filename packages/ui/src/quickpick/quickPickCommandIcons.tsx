@@ -3,9 +3,7 @@ import {
   FileDiffIcon,
   FolderOpenIcon,
   GlobeIcon,
-  LogOutIcon,
   MessageCirclePlus,
-  MessageSquareIcon,
   MoonIcon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -13,7 +11,6 @@ import {
   SettingsIcon,
   SquareTerminalIcon,
   SunIcon,
-  UsersIcon,
   WandSparkles,
 } from "lucide-react";
 import type { QuickPickCommandIcon } from "@/quickpick/quickPickCommands.js";
@@ -21,11 +18,8 @@ import type { QuickPickCommandIcon } from "@/quickpick/quickPickCommands.js";
 export const QUICK_PICK_ICON_BY_KIND = {
   book: BookOpenIcon,
   browser: GlobeIcon,
-  community: UsersIcon,
   diff: FileDiffIcon,
-  feedback: MessageSquareIcon,
   folder: FolderOpenIcon,
-  logout: LogOutIcon,
   message: MessageCirclePlus,
   mcp: ServerIcon,
   settings: SettingsIcon,

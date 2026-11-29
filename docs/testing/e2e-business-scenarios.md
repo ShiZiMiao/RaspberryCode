@@ -118,7 +118,7 @@ Lint 的 671 条既有警告均不在本次改动文件。测试及 JSON 格式�
 | [browser](../../packages/desktop/test/e2e/browser/)                           | 内置浏览器               |     17 |
 | [coding-plan](../../packages/desktop/test/e2e/coding-plan/)                   | 套餐、升级与权益         |      8 |
 | [conversation-session](../../packages/desktop/test/e2e/conversation-session/) | 会话内业务链路           |    581 |
-| [feedback](../../packages/desktop/test/e2e/feedback/)                         | 帮助、反馈与日志         |      6 |
+| [feedback](../../packages/desktop/test/e2e/feedback/)                         | 日志导出                 |      1 |
 | [git](../../packages/desktop/test/e2e/git/)                                   | Git 提交与工作树         |      2 |
 | [infrastructure](../../packages/desktop/test/e2e/infrastructure/)             | 启动与测试运行设施       |      5 |
 | [plugins](../../packages/desktop/test/e2e/plugins/)                           | 插件管理与扩展           |     38 |
@@ -190,9 +190,7 @@ Lint 的 671 条既有警告均不在本次改动文件。测试及 JSON 格式�
 | [conversation-session/telemetry](../../packages/desktop/test/e2e/conversation-session/telemetry/)                       |         4 |         2 |          0 |
 | [conversation-session/tools](../../packages/desktop/test/e2e/conversation-session/tools/)                               |        29 |         1 |          0 |
 | [conversation-session/workflows](../../packages/desktop/test/e2e/conversation-session/workflows/)                       |        25 |         0 |          9 |
-| [feedback/help](../../packages/desktop/test/e2e/feedback/help/)                                                         |         3 |         0 |          0 |
 | [feedback/logs](../../packages/desktop/test/e2e/feedback/logs/)                                                         |         1 |         1 |          0 |
-| [feedback/upload](../../packages/desktop/test/e2e/feedback/upload/)                                                     |         1 |         0 |          0 |
 | [git/commit](../../packages/desktop/test/e2e/git/commit/)                                                               |         1 |         0 |          0 |
 | [git/worktrees](../../packages/desktop/test/e2e/git/worktrees/)                                                         |         0 |         1 |          0 |
 | [infrastructure/lifecycle](../../packages/desktop/test/e2e/infrastructure/lifecycle/)                                   |         1 |         0 |          0 |

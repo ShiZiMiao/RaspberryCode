@@ -202,7 +202,6 @@ function V4ComposerModelControlsImpl({
 
   const modelGroupLabels = useMemo(
     () => ({
-      apiKeyLabel: intl.formatMessage({ id: "settings.modelProvider.apiKey" }),
       apiKeyBadgeLabel: intl.formatMessage({
         id: "settings.modelProvider.connectionMode.apiKeyBadge",
       }),

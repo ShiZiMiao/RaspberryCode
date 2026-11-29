@@ -5,7 +5,6 @@ import type {
   EditorInfo,
   GitRepositorySummary,
   RemoteTarget,
-  UserInfo,
 } from "@raspberrycode/shared";
 import { useState } from "react";
 import { TID_WORKSPACE_HEADER } from "@raspberrycode/shared/test-ids";
@@ -56,7 +55,6 @@ export function WorkspaceHeader({
   activeTaskChangeSummary,
   hasUpdateReady,
   activeTaskId,
-  user,
   activeTraceId,
   activeSessionId,
   activeTaskProvider,
@@ -101,7 +99,6 @@ export function WorkspaceHeader({
   activeTaskChangeSummary?: RaspberryCodeTaskChangeSummary | null;
   hasUpdateReady: boolean;
   activeTaskId: string | null;
-  user?: UserInfo | null;
   activeTraceId: string | null;
   activeSessionId: string | null;
   activeTaskProvider: RaspberryCodeProvider | null;
@@ -220,7 +217,6 @@ export function WorkspaceHeader({
         <WorkspaceHeaderActionSection
           variant={variant}
           activeTaskId={activeTaskId}
-          user={user}
           readOnlyReason={readOnlyReason}
           workspaceAbsPath={workspaceAbsPath}
           workspaceIdentity={workspaceIdentity}

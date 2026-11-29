@@ -172,7 +172,6 @@ export async function runRaspberryCodeProtocolAgent(
     });
     options.lifecycle?.signal.throwIfAborted();
     logger.info("Worker Provider Registry 已就绪", {
-      accountRevision: providerRegistryRuntime.snapshot.sourceRevisions.account,
       configRevision: providerRegistryRuntime.snapshot.sourceRevisions.config,
       event: "raspberrycode_protocol.provider_registry.ready",
       module: "bootstrap.raspberrycode_protocol",

@@ -47,7 +47,7 @@ flowchart TD
 
 `providerConfigRules.templateRules` 定义普通 API 模板。维护 `templateId`、本地化名称、Logo、`access`、`api.type/baseUrl`、Key 管理链接与 `builtinModelIds`。模板不携带用户 Key，不是直接可执行的 Provider；实例从模板继承，再叠加 Personal。
 
-当前 API 类型只有 `anthropic-messages`、`openai-chat-completions`、`openai-responses`。Access 仍包含普通 `api-key`、手工套餐 `zhipu-coding-plan-api-key` 和固定账号 `zhipu-account`。手工套餐统一为普通 Key 的后续方案不能提前写成当前实现。
+当前 API 类型只有 `anthropic-messages`、`openai-chat-completions`、`openai-responses`。Access 包含普通 `api-key`、计量 `metered-api-key` 和手工套餐 `zhipu-coding-plan-api-key`；账号登录能力已删除，不再有 `zhipu-account`。
 
 地域与账号站点分别命名。TokenHub 的 `tencent-tokenhub-cn` / `tencent-tokenhub-intl` 分别表示中国站账号下的广州 / 新加坡 API，展示名称明确地域和中国站归属；模板 ID、API 地址和 Key 管理入口保持不变。中国站官方说明同时列出这两个地域，并要求在同一控制台选择对应地域创建 Key。国际站账户使用另一组域名，不因 API 地址包含 `intl` 就切换获取 Key 的站点。[中国站 API 说明](https://cloud.tencent.com/document/product/1823/130078)、[Key 管理](https://cloud.tencent.com/document/product/1823/130090)、[国际站 API 说明](https://intl.cloud.tencent.com/zh/document/product/1300/78941)。
 
@@ -193,8 +193,7 @@ Map 使用受限 CEL，输入是对应选项值，输出是 JSON Merge Patch；�
 
 生成器从完整正式文件重新派生，不在旧测试文件上增量修补：
 
-- 仅转换固定 `zhipu-account` Provider 的已知正式端点，包括个人/团队、Start、闲时和加速卡；未知账号端点明确失败。
-- 普通手工 API 模板、第三方地址和 Key 管理链接保留原值。因此测试包中的普通模板仍可能请求正式供应商并产生真实费用。
+- 账号登录能力已删除，生成器不再转换 `zhipu-account` Provider；普通手工 API 模板、第三方地址和 Key 管理链接保留原值。因此测试包中的普通模板仍可能请求正式供应商并产生真实费用。
 - 保留正式 Site 规则，紧随其后追加测试端点规则，继承相同型号/API 条件、能力和 Map。
 - 模板、模型成员、其余规则、schemaVersion、revision 保持同源。测试环境差异不能用来维护第二套模型能力。
 

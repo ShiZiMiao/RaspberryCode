@@ -101,7 +101,6 @@ describe("Provider Template", () => {
     const resolution = new ProviderConfigResolver().resolve({
       raspberrycodeBuiltinProviders: ProviderConfigMap.empty(),
       raspberrycodeBuiltinProviderTemplates: new ProviderTemplateMap([["deepseek", template]]),
-      accountProviders: ProviderConfigMap.empty(),
       personalProviders,
       raspberrycodeBuiltinModelRules: rules,
       personalModels: ModelConfigRules.empty(),

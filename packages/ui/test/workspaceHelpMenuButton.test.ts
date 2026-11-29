@@ -70,21 +70,11 @@ vi.mock("@/components/ui/toast.js", () => ({
   dismissToast: captured.dismissToast,
 }));
 
-vi.mock("@/feedback/feedbackStore.js", () => ({
-  useFeedbackStore: (
-    selector: (state: {
-      openSubmit: (draft?: unknown) => void;
-      openFeatureRequest: () => void;
-    }) => unknown,
-  ) => selector({ openSubmit: vi.fn(), openFeatureRequest: vi.fn() }),
-}));
-
 vi.mock("@/hooks/usePlatform.js", () => ({
   usePlatform: () => ({
     captureWindowScreenshot: vi.fn(async () => null),
     executeDesktopCommand: captured.executeDesktopCommand,
     exportLogs: captured.exportLogs,
-    openCommunity: vi.fn(async () => undefined),
     openExternal: captured.openExternal,
   }),
 }));
@@ -104,7 +94,7 @@ describe("WorkspaceHelpMenuButton", () => {
     return renderToStaticMarkup(createElement(WorkspaceHelpMenuButton, { isDesktop }));
   }
 
-  it("桌面和 Web 的漏洞入口紧跟问题上报，打开配置地址；缺失时隐藏", async () => {
+  it("桌面和 Web 的漏洞入口位于菜单首项，打开配置地址；缺失时隐藏", async () => {
     for (const desktop of [true, false]) {
       captured.zsrcUrl = "https://security.example.test/report";
       captured.openExternal.mockClear();
@@ -113,8 +103,7 @@ describe("WorkspaceHelpMenuButton", () => {
         const index = captured.menuItems.findIndex(
           (item) => item.label === "workspaceHeader.help.reportVulnerability",
         );
-        expect(index).toBeGreaterThan(0);
-        expect(captured.menuItems[index - 1]?.label).toBe("workspaceHeader.help.issueReport");
+        expect(index).toBe(0);
         await captured.menuItems[index]?.onSelect?.();
         expect(captured.openExternal).toHaveBeenCalledExactlyOnceWith(captured.zsrcUrl);
       } finally {
@@ -218,26 +207,24 @@ describe("WorkspaceHelpMenuButton", () => {
     }
   });
 
-  it("桌面两组一条分隔线，导出日志位于桌面组首项，Web 仅帮助组", async () => {
+  it("桌面一条分隔线，导出日志位于桌面组首项，Web 无菜单项", async () => {
     for (const desktop of [true, false]) {
       const html = await render(desktop);
-      expect(captured.menuItems.map((item) => item.label)).toEqual([
-        "workspaceHeader.help.community",
-        "workspaceHeader.help.issueReport",
-        "workspaceHeader.help.productRequest",
-        ...(desktop
+      expect(captured.menuItems.map((item) => item.label)).toEqual(
+        desktop
           ? [
               "titleBar.menu.help.exportLogs",
+              "workspaceHeader.help.copyDeviceMid",
               "titleBar.menu.help.resourceManager",
               "titleBar.menu.help.about",
             ]
-          : []),
-      ]);
+          : [],
+      );
       expect((html.match(/<hr/g) ?? []).length).toBe(desktop ? 1 : 0);
     }
   });
 
-  it("桌面端与 Web 端都保留原有帮助项", async () => {
+  it("桌面端与 Web 端不再渲染反馈与社群入口", async () => {
     for (const isDesktop of [true, false]) {
       const html = await render(isDesktop);
       for (const id of [
@@ -245,7 +232,7 @@ describe("WorkspaceHelpMenuButton", () => {
         "workspaceHeader.help.productRequest",
         "workspaceHeader.help.community",
       ]) {
-        expect(html).toContain(id);
+        expect(html).not.toContain(id);
       }
     }
   });

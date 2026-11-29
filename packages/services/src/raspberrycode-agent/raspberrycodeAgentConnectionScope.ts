@@ -145,7 +145,9 @@ function workspaceKey(target: RaspberryCodeAgentWorkspaceTarget): string {
   return target.workspaceIdentity?.trim() || target.workspacePath;
 }
 
-function workspaceTarget(target: RaspberryCodeAgentWorkspaceTarget): RaspberryCodeAgentWorkspaceTarget {
+function workspaceTarget(
+  target: RaspberryCodeAgentWorkspaceTarget,
+): RaspberryCodeAgentWorkspaceTarget {
   return {
     workspacePath: target.workspacePath,
     ...(target.workspaceIdentity ? { workspaceIdentity: target.workspaceIdentity } : {}),
@@ -219,7 +221,9 @@ function frameBytes(frame: RoutedTopicFrame): number {
   return new TextEncoder().encode(JSON.stringify(frame)).byteLength;
 }
 
-function deliveryProfileFor(clientMode: RaspberryCodeAgentV4ClientMode): HelloMessage["deliveryProfile"] {
+function deliveryProfileFor(
+  clientMode: RaspberryCodeAgentV4ClientMode,
+): HelloMessage["deliveryProfile"] {
   return clientMode === "desktop-continuous" ? "continuous" : "replayable";
 }
 
@@ -329,8 +333,11 @@ export function createRaspberryCodeAgentConnectionScope(
     subscriptionId: string,
     connectionId: string,
   ) => `${kind}\0${workspaceKey(target)}\0${topic}\0${subscriptionId}\0${connectionId}`;
-  const ownershipKey = (kind: SubscriptionKind, target: RaspberryCodeAgentWorkspaceTarget, topic: string) =>
-    `${kind}\0${workspaceKey(target)}\0${topic}`;
+  const ownershipKey = (
+    kind: SubscriptionKind,
+    target: RaspberryCodeAgentWorkspaceTarget,
+    topic: string,
+  ) => `${kind}\0${workspaceKey(target)}\0${topic}`;
   const routedEventKey = (kind: SubscriptionKind, target: RaspberryCodeAgentWorkspaceTarget) =>
     `${kind}\0${workspaceKey(target)}`;
   const flowRouteKey = (target: RaspberryCodeAgentWorkspaceTarget, connectionId: string) =>
@@ -577,7 +584,10 @@ export function createRaspberryCodeAgentConnectionScope(
       await unsubscribeBase(entry, runtimePolicy);
     }
   };
-  const resyncBase = (entry: OwnedSubscription, params: RaspberryCodeAgentConversationResyncParams) => {
+  const resyncBase = (
+    entry: OwnedSubscription,
+    params: RaspberryCodeAgentConversationResyncParams,
+  ) => {
     const forwarded = withTrustedUnsubscribeRoute(params, {
       topic: entry.topic,
       connectionId: entry.connectionId,
@@ -591,7 +601,10 @@ export function createRaspberryCodeAgentConnectionScope(
         return base.resyncWorkspaceConfigV4(forwarded);
     }
   };
-  const resyncOwned = (kind: SubscriptionKind, params: RaspberryCodeAgentConversationResyncParams) => {
+  const resyncOwned = (
+    kind: SubscriptionKind,
+    params: RaspberryCodeAgentConversationResyncParams,
+  ) => {
     assertReady();
     const entry = findBySubscription(
       kind,

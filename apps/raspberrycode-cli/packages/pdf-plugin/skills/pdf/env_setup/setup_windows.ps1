@@ -246,14 +246,17 @@ if ($PyCmd) {
 
 # ── Step 2h: Font Installation (from CDN) ──
 Write-Host "--- [8/9] Font Installation ---"
-$FontCdnBase = "https://z-cdn.chatglm.cn/office-skill/fonts"
+# 中立化：字体 CDN 必须由部署方显式配置，不内置任何品牌域名；未配置时跳过下载并使用系统字体。
+$FontCdnBase = $env:OFFICE_SKILL_FONT_CDN_BASE
 $FontList = Join-Path $ScriptDir "font_list.txt"
 
 $UserFontDir = Join-Path $env:LOCALAPPDATA "Microsoft\Windows\Fonts"
 if (-not (Test-Path $UserFontDir)) { New-Item -ItemType Directory -Path $UserFontDir -Force | Out-Null }
 
 $Marker = Join-Path $UserFontDir ".office-skill-fonts-installed"
-if (Test-Path $Marker) {
+if (-not $FontCdnBase) {
+    Write-Warn "OFFICE_SKILL_FONT_CDN_BASE not configured; skipping font download and using system fonts."
+} elseif (Test-Path $Marker) {
     Write-Ok "Fonts already installed (marker found). To re-install, delete $Marker"
 } else {
     if (-not (Test-Path $FontList)) {

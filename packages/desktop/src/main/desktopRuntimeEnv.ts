@@ -694,7 +694,7 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
     // 这里显式下发 RASPBERRYCODE_RUNTIME_ENV，并在继承环境里清掉 NODE_ENV，避免 host/agent/Bash 被污染。
     [RASPBERRYCODE_RUNTIME_ENV_KEY]: resolveHostProcessNodeEnv(),
     // 显式注入编译期产品身份，保证主进程与 host 的身份语义一致；地址独立解析。
-    // inheritedEnv 从 .env 通用变量补齐 RaspberryCode/ZAI 链接，未覆盖时统一使用线上默认值。
+    // inheritedEnv 从 .env 通用变量补齐 RaspberryCode 链接，未覆盖时统一使用占位端点。
     RASPBERRYCODE_ENV,
     // Preview 与生产版共享任务、配置和凭据，但不同版本的 Helper 不能互相覆盖或触发降级保护。
     // 只隔离 computer-use 下的运行组件，不改写 RASPBERRYCODE_HOME / RASPBERRYCODE_DATA_BASE_DIR 业务数据根。

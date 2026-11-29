@@ -1,17 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  ProviderConfig,
-  ProviderConfigMap,
-  ZhipuAccountAccessConfig,
-  type AccountProviderConfigSnapshot,
-  type ModelSelectionView,
-} from "@raspberrycode/provider";
+import type { ModelSelectionView } from "@raspberrycode/provider";
 import { raspberrycodeProtocolMethods } from "@raspberrycode/shared";
 import { V4_METHODS } from "@raspberrycode/shared/raspberrycode-protocol-v4";
-import { createAccountProviderConfig } from "./providerConfigFixtures.js";
 
 const START_PLAN_PROVIDER_ID = "account:zai-start-plan";
-const BIGMODEL_CODING_PLAN_PROVIDER_ID = "account:bigmodel-individual-coding-plan";
 const protocolModelProperties = {
   inputFormat: {
     supportsText: true,
@@ -46,6 +38,11 @@ class MockProcessManagerBase {
   // Bug 根因：service 在 provider/model 门禁通过后会标记 runtime ready；共享 mock
   // 缺少该生命周期方法会让所有进入模型执行路径的用例在业务断言前统一失败。
   markReady() {}
+
+  // 只读会话控制面启动时会查询共享 runtime；这些用例使用独立 client，返回 false。
+  isSharedRuntime() {
+    return false;
+  }
 }
 
 function createSessionSnapshot(params: {
@@ -138,44 +135,6 @@ function createStartPlanRegistry(params?: {
       },
     ],
     revision: params?.revision ?? "sha256:start-plan-registry-1",
-  };
-}
-
-function createBigModelCodingPlanRegistry(params?: { revision?: string }): RegistryFixture {
-  return {
-    generatedAt: 2,
-    providers: [
-      {
-        providerId: BIGMODEL_CODING_PLAN_PROVIDER_ID,
-        apiKeyRequired: false,
-        kind: "anthropic",
-        baseURL: "https://open.bigmodel.cn/api/anthropic",
-        models: [{ modelId: "GLM-5.2" }],
-      },
-    ],
-    revision: params?.revision ?? "sha256:bigmodel-coding-plan-registry-1",
-  };
-}
-
-function createAccountProviderConfigChangeSource(initial: AccountProviderConfigSnapshot) {
-  let snapshot = initial;
-  let listener: ((reason: string) => void) | undefined;
-  return {
-    source: {
-      async read() {
-        return snapshot;
-      },
-      onDidChange(callback: (reason: string) => void) {
-        listener = callback;
-        return () => {
-          if (listener === callback) listener = undefined;
-        };
-      },
-    },
-    emit(reason: string, next: AccountProviderConfigSnapshot) {
-      snapshot = next;
-      listener?.(reason);
-    },
   };
 }
 
@@ -723,219 +682,6 @@ describe("createRaspberryCodeAgentService provider registry", () => {
     service.disposeAll();
   });
 
-  it("syncs the current Environment Account Config before remote session/create", async () => {
-    const calls: string[] = [];
-    const request = vi.fn(async (method: string) => {
-      calls.push(method);
-      if (method === raspberrycodeProtocolMethods.providerUpdateAccountConfig) {
-        return {
-          receivedRevision: "account-1",
-          status: "received" as const,
-          providerCount: 1,
-        };
-      }
-      if (method === raspberrycodeProtocolMethods.providerRefreshRegistry) {
-        return { refreshed: true as const };
-      }
-      if (method === raspberrycodeProtocolMethods.sessionCreate) {
-        return createSessionSnapshot({
-          model: { providerId: "e2e-primary", modelId: "deepseek-v4-flash" },
-        });
-      }
-      throw new Error(`Unexpected method ${method}`);
-    });
-    vi.resetModules();
-    vi.doMock("../src/raspberrycode-agent/raspberrycodeAgentProcessManager.js", () => ({
-      RaspberryCodeAgentProcessManager: class extends MockProcessManagerBase {
-        async getClient() {
-          return {
-            request,
-            transportKind: "stdio",
-            onNotification: () => ({ dispose() {} }),
-            onRequest: () => ({ dispose() {} }),
-            onClose: () => ({ dispose() {} }),
-          };
-        }
-        disposeAll() {}
-      },
-    }));
-    const { createRaspberryCodeAgentService } = await import("../src/raspberrycode-agent/raspberrycodeAgentService.js");
-    const accountSnapshot: AccountProviderConfigSnapshot = {
-      revision: "account-1",
-      basedOnRaspberryCodeBuiltinRevision: "raspberrycode-builtin:1",
-      states: {
-        "account:zai-individual-coding-plan": {
-          availability: "available",
-          entitled: true,
-          current: false,
-        },
-      },
-      providers: new ProviderConfigMap([
-        [
-          "account:zai-individual-coding-plan",
-          new ProviderConfig({
-            access: new ZhipuAccountAccessConfig({ entitled: true }),
-            builtinModelIds: ["GLM-5.2"],
-          }),
-        ],
-      ]),
-    };
-    const service = createRaspberryCodeAgentService({
-      modelSelectionReadinessSource: createReadyModelSelectionSource(),
-      accountProviderConfigSource: {
-        async read() {
-          return accountSnapshot;
-        },
-        onDidChange() {
-          return () => {};
-        },
-      },
-    });
-
-    await service.createSession({
-      workspacePath: "/workspace/app",
-      workspaceIdentity: "remote:ssh:dev:/workspace/app",
-      model: { providerId: "e2e-primary", modelId: "deepseek-v4-flash" },
-    });
-
-    expect(calls).toEqual([
-      raspberrycodeProtocolMethods.providerUpdateAccountConfig,
-      raspberrycodeProtocolMethods.providerRefreshRegistry,
-      raspberrycodeProtocolMethods.sessionCreate,
-    ]);
-    expect(request).toHaveBeenNthCalledWith(
-      1,
-      raspberrycodeProtocolMethods.providerUpdateAccountConfig,
-      {
-        revision: "account-1",
-        basedOnRaspberryCodeBuiltinRevision: "raspberrycode-builtin:1",
-        states: accountSnapshot.states,
-        providers: {
-          "account:zai-individual-coding-plan": {
-            access: {
-              type: "zhipu-account",
-              entitled: true,
-            },
-            builtinModelIds: ["GLM-5.2"],
-          },
-        },
-      },
-      expect.any(Object),
-    );
-    service.disposeAll();
-  });
-
-  it("pushes changed Account Config without rebuilding the Workspace Snapshot", async () => {
-    const accountSource = createAccountProviderConfigChangeSource({
-      revision: "account-1",
-      basedOnRaspberryCodeBuiltinRevision: "raspberrycode-builtin:1",
-      providers: new ProviderConfigMap([
-        [
-          "account:zai-individual-coding-plan",
-          createAccountProviderConfig({
-            models: ["GLM-5.2"],
-          }),
-        ],
-      ]),
-    });
-    const request = vi.fn(async (method: string, params?: unknown) => {
-      if (method === raspberrycodeProtocolMethods.providerUpdateAccountConfig) {
-        const revision = (params as { revision: string }).revision;
-        return { receivedRevision: revision, providerCount: 1, status: "received" as const };
-      }
-      if (method === raspberrycodeProtocolMethods.providerRefreshRegistry) {
-        return { refreshed: true as const };
-      }
-      if (method === raspberrycodeProtocolMethods.sessionCreate) {
-        return createSessionSnapshot({
-          model: { providerId: "e2e-primary", modelId: "model-a" },
-        });
-      }
-      throw new Error(`Unexpected method ${method}`);
-    });
-    vi.resetModules();
-    vi.doMock("../src/raspberrycode-agent/raspberrycodeAgentProcessManager.js", () => ({
-      RaspberryCodeAgentProcessManager: class extends MockProcessManagerBase {
-        async getClient() {
-          return {
-            request,
-            transportKind: "stdio",
-            onNotification: () => ({ dispose() {} }),
-            onRequest: () => ({ dispose() {} }),
-            onClose: () => ({ dispose() {} }),
-          };
-        }
-        disposeAll() {}
-      },
-    }));
-    const { createRaspberryCodeAgentService } = await import("../src/raspberrycode-agent/raspberrycodeAgentService.js");
-    const service = createRaspberryCodeAgentService({
-      modelSelectionReadinessSource: createReadyModelSelectionSource(),
-      accountProviderConfigSource: accountSource.source,
-    });
-    await service.createSession({
-      workspacePath: "/workspace/app",
-      model: { providerId: "e2e-primary", modelId: "model-a" },
-    });
-    request.mockClear();
-
-    accountSource.emit("team-plan-selected", {
-      revision: "account-2",
-      basedOnRaspberryCodeBuiltinRevision: "raspberrycode-builtin:1",
-      providers: new ProviderConfigMap([
-        [
-          "account:zai-individual-coding-plan",
-          createAccountProviderConfig({
-            models: ["GLM-5.2"],
-          }),
-        ],
-      ]),
-    });
-
-    await vi.waitFor(() => {
-      expect(request).toHaveBeenCalledWith(
-        raspberrycodeProtocolMethods.providerUpdateAccountConfig,
-        expect.objectContaining({ revision: "account-2" }),
-        expect.any(Object),
-      );
-    });
-    expect(request).not.toHaveBeenCalledWith(
-      "workspace/updateProviderRegistry",
-      expect.anything(),
-      expect.anything(),
-    );
-    // Source 读取也必须串行；否则旧 read 晚返回会把旧快照排在新快照之后。
-    const latest = await accountSource.source.read();
-    let releaseOldRead!: (value: AccountProviderConfigSnapshot) => void;
-    const read = vi.spyOn(accountSource.source, "read").mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseOldRead = resolve;
-        }),
-    );
-    request.mockClear();
-    accountSource.emit("slow-account-query", { ...latest, revision: "account-3" });
-    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
-    accountSource.emit("new-account-query", { ...latest, revision: "account-4" });
-    await Promise.resolve();
-    await Promise.resolve();
-    const readsBeforeRelease = read.mock.calls.length;
-    releaseOldRead({ ...latest, revision: "account-3" });
-    await vi.waitFor(() => {
-      expect(
-        request.mock.calls.filter(
-          ([method]) => method === raspberrycodeProtocolMethods.providerUpdateAccountConfig,
-        ),
-      ).toHaveLength(2);
-    });
-    const delivered = request.mock.calls
-      .filter(([method]) => method === raspberrycodeProtocolMethods.providerUpdateAccountConfig)
-      .map(([, params]) => (params as { revision: string }).revision);
-    service.disposeAll();
-    expect(readsBeforeRelease).toBe(1);
-    expect(delivered).toEqual(["account-3", "account-4"]);
-  });
-
   it("does not push the full local registry before a V4 draft createSession command", async () => {
     const calls: string[] = [];
     const request = vi.fn(async (method: string, params?: unknown) => {
@@ -1011,121 +757,6 @@ describe("createRaspberryCodeAgentService provider registry", () => {
     );
     service.disposeAll();
   });
-
-  it.each(["refreshed", "failed"] as const)(
-    "waits for the worker registry before switching a model with unchanged account config: %s",
-    async (refreshResult) => {
-      const accountSource = createAccountProviderConfigChangeSource({
-        revision: "account-1",
-        basedOnRaspberryCodeBuiltinRevision: "raspberrycode-builtin:1",
-        providers: new ProviderConfigMap([]),
-      });
-      let finishRefresh!: () => void;
-      const refreshGate = new Promise<void>((resolve) => {
-        finishRefresh = resolve;
-      });
-      let waitingForRefresh = false;
-      const request = vi.fn(async (method: string, params?: unknown) => {
-        if (method === raspberrycodeProtocolMethods.providerUpdateAccountConfig) {
-          return { receivedRevision: "account-1", status: "received", providerCount: 0 };
-        }
-        if (method === raspberrycodeProtocolMethods.providerRefreshRegistry) {
-          if (waitingForRefresh) {
-            await refreshGate;
-            if (refreshResult === "failed") throw new Error("registry refresh failed");
-          }
-          return { refreshed: true };
-        }
-        if (method === V4_METHODS.command) {
-          return {
-            commandId: (params as { commandId: string }).commandId,
-            status: "accepted" as const,
-            revisionAtDecision: 1,
-          };
-        }
-        throw new Error(`Unexpected method ${method}`);
-      });
-      const client = {
-        request,
-        transportKind: "stdio",
-        onNotification: () => ({ dispose() {} }),
-        onRequest: () => ({ dispose() {} }),
-        onClose: () => ({ dispose() {} }),
-      };
-      vi.resetModules();
-      vi.doMock("#src/raspberrycode-agent/raspberrycodeAgentProcessManager.js", () => ({
-        RaspberryCodeAgentProcessManager: class extends MockProcessManagerBase {
-          async getClient() {
-            return client;
-          }
-          disposeAll() {}
-        },
-      }));
-      const { createRaspberryCodeAgentService } = await import("#src/raspberrycode-agent/raspberrycodeAgentService.js");
-      const service = createRaspberryCodeAgentService({
-        modelSelectionReadinessSource: createReadyModelSelectionSource(),
-        accountProviderConfigSource: accountSource.source,
-      });
-      const workspace = { workspacePath: "/workspace/app" };
-      try {
-        await service.sendConversationCommandV4({
-          ...workspace,
-          envelope: {
-            commandId: "warmup",
-            clientId: "host-client",
-            sessionId: "sess_1",
-            type: "compact",
-            payload: {},
-            issuedAt: 1,
-          },
-        });
-        request.mockClear();
-        waitingForRefresh = true;
-        const switching = service.sendConversationCommandV4({
-          ...workspace,
-          envelope: {
-            commandId: "switch-model",
-            clientId: "host-client",
-            sessionId: "sess_1",
-            type: "switchModelConfig",
-            payload: { provider: "provisioned-provider", model: "model-a", thought: "" },
-            issuedAt: 2,
-          },
-        });
-        const outcome = switching.then(
-          (ack) => ({ ack }),
-          (error: unknown) => ({ error }),
-        );
-        await vi.waitFor(() => expect(request).toHaveBeenCalled());
-        expect(request.mock.calls.map(([method]) => method)).toEqual([
-          raspberrycodeProtocolMethods.providerRefreshRegistry,
-        ]);
-        finishRefresh();
-        await expect(outcome).resolves.toMatchObject(
-          refreshResult === "failed"
-            ? { error: new Error("registry refresh failed") }
-            : { ack: { status: "accepted" } },
-        );
-        expect(
-          request.mock.calls.map(([method, params]) =>
-            method === V4_METHODS.command
-              ? `${method}:${(params as { type: string }).type}`
-              : method,
-          ),
-        ).toEqual(
-          refreshResult === "failed"
-            ? [raspberrycodeProtocolMethods.providerRefreshRegistry]
-            : [
-                raspberrycodeProtocolMethods.providerRefreshRegistry,
-                `${V4_METHODS.command}:switchModelConfig`,
-              ],
-        );
-      } finally {
-        finishRefresh();
-        service.disposeAll();
-      }
-    },
-  );
 
   it("workspace presentation does not attach Host-derived model facts", async () => {
     const request = vi.fn(async () => ({
@@ -1228,6 +859,9 @@ describe("createRaspberryCodeAgentService provider registry", () => {
         // 必须保留该接口，否则尚未进入 stdio 重试断言就会因 mock 合约不完整失败。
         onRuntimeRestarted() {
           return { dispose() {} };
+        }
+        isSharedRuntime() {
+          return false;
         }
         disposeAll() {}
       },

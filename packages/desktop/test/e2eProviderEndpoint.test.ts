@@ -10,7 +10,6 @@ vi.mock("#e2e/helpers/request-security-edition/index", () => ({
   requestSecurityEndpointEnv: () => requestSecurityEnv.current,
 }));
 
-const liveTeam = "conversation-session-r3-live-bigmodel-team.test.ts";
 const ordinary = "conversation-session-v4-sendnow.test.ts";
 
 afterEach(() => {
@@ -30,14 +29,7 @@ describe("E2E provider endpoint ownership", () => {
       true,
     );
   });
-  it.each([
-    liveTeam,
-    `/repo/packages/desktop/test/e2e/conversation-session/manual-review/pending/${liveTeam}`,
-    `file:///repo/packages/desktop/test/e2e/conversation-session/manual-review/pending/${liveTeam}`,
-    `C:\\repo\\packages\\desktop\\test\\e2e\\${liveTeam}`,
-  ])("生产账号材料的独立 live-team 使用生产控制面：%s", (spec) => {
-    expect(shouldUseProductionE2EProviderEndpoint([spec], "deepseek", "replay")).toBe(true);
-  });
+
 
   it.each([{ specs: [] }, { specs: ["conversation-session-r3-live-zapi.test.ts"] }])(
     "普通或 ZAPI 用例不获得生产账号控制面例外：$specs",
@@ -45,13 +37,4 @@ describe("E2E provider endpoint ownership", () => {
       expect(shouldUseProductionE2EProviderEndpoint(specs, "deepseek", "replay")).toBe(false);
     },
   );
-
-  it.each([
-    [liveTeam, ordinary],
-    [ordinary, liveTeam],
-  ])("拒绝 live-team 与其他 spec 混跑：%j", (...specs) => {
-    expect(() => shouldUseProductionE2EProviderEndpoint(specs, "deepseek", "replay")).toThrow(
-      "live-team 必须独立运行",
-    );
-  });
 });

@@ -10,7 +10,6 @@ import type {
 } from "./config/index.js";
 import {
   ApiKeyAccessConfig,
-  assertWritableProviderAccess,
   ModelConfig,
   ProviderConfigMap,
   ProviderConfig as ProviderConfigValue,
@@ -138,10 +137,6 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
   /** 仅供版本迁移或事实源 cutover 原子替换完整 Personal Overlay。 */
   replacePersonalConfig(config: ProviderConfigLayerUpdate): Promise<ProviderConfigLayerSnapshot> {
     this.#assertNotDisposed();
-    // 账号型 access 已退役：导入/分发落地磁盘同样属于写入，只读兼容旧数据、不接受新写入。
-    for (const [providerId, providerConfig] of config.providers.entries()) {
-      assertWritableProviderAccess(providerConfig.access, `replacePersonalConfig:${providerId}`);
-    }
     // 全量导入/分发与字段编辑不同；新信封未带默认选择时必须清除，不能继承接收端旧值。
     return this.#personalRepository.update(() => config);
   }
@@ -153,25 +148,12 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
     metadata?: Pick<ProviderConfigRule, "providerName" | "templateId" | "enabled">,
   ): Promise<ProviderConfigLayerSnapshot> {
     assertNonEmptyId("providerId", providerId);
-    // 账号型 access 已退役（读兼容存量、禁写新值）；通用保存入口一并拦截。
-    assertWritableProviderAccess(config.access, `savePersonalProviderOverlay:${providerId}`);
     const raspberrycodeBuiltin = await this.#raspberrycodeBuiltinSource.read();
     return this.#updatePersonal((current) => {
       assertMembershipCurrent(membership, providerId, current);
       const builtin = raspberrycodeBuiltin.providers.get(providerId);
       const currentPersonal = current.providers.get(providerId);
       const currentEffectiveProviders = raspberrycodeBuiltin.providers.overlay(current.providers);
-      // 账号总禁用已撤销；在公共写入边界拒绝新操作，避免隐藏 UI 后仍能写出无效状态。
-      if (builtin?.access?.type === "zhipu-account" && metadata?.enabled === false) {
-        throw new Error(`Account Provider 不允许禁用: ${providerId}`);
-      }
-      if (builtin?.access?.type === "zhipu-account" && config.access !== undefined) {
-        // 通用保存入口只解析 ProviderConfig，曾绕过 Personal Source Schema，
-        // 允许固定 Account Provider 的 access 被写盘，直到下次读取才整份拒绝。
-        throw new Error(
-          `固定 Account Provider 的 Access 只能由 RaspberryCode Built-in Config 声明: ${providerId}`,
-        );
-      }
       // 普通保存曾同时承担创建语义，删除后的迟到保存可以凭空复活 Overlay。
       // 创建已经是明确的领域操作，普通保存只更新现有配置，不存在即拒绝。
       if (!currentPersonal && !builtin) {
@@ -240,7 +222,6 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
     if (input.initialConfig?.builtinModelIds !== undefined) {
       throw new Error("initialConfig 不能包含 builtinModelIds");
     }
-    assertWritableProviderAccess(input.initialConfig?.access, "createPersonalProvider");
     let createdProviderId: ProviderId | undefined;
     await this.#updatePersonal((current) => {
       const occupied = new Set([...raspberrycodeBuiltin.providers.keys(), ...current.providers.keys()]);

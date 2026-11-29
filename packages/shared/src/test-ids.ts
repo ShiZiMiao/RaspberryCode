@@ -598,6 +598,16 @@ export const TID_WORKSPACE_TITLE = "workspace-title";
 export const TID_WORKSPACE_PATH = "workspace-path";
 /** 工作区 Header 更多菜单按钮 */
 export const TID_WORKSPACE_MORE_BUTTON = "workspace-more-button";
+/** 工作区 Header 更多菜单里的「我的分享」入口 */
+export const TID_SHARE_MANAGEMENT_MENU_ITEM = "share-management-menu-item";
+/** 「我的分享」管理弹窗 */
+export const TID_SHARE_MANAGEMENT_DIALOG = "share-management-dialog";
+/** 工作区 Header 更多菜单里的「远程控制」入口 */
+export const TID_REMOTE_CONTROL_MENU_ITEM = "remote-control-menu-item";
+/** 「远程控制」链接弹窗 */
+export const TID_REMOTE_CONTROL_DIALOG = "remote-control-dialog";
+/** 「远程控制」弹窗里的链接有效期选择器 */
+export const TID_REMOTE_CONTROL_TTL_SELECT = "remote-control-ttl";
 /** 右上角问号帮助菜单触发按钮 */
 export const TID_WORKSPACE_HELP_MENU_TRIGGER = "workspace-help-menu-trigger";
 /** 问号帮助菜单里的「资源管理器」项（仅桌面端） */
@@ -905,9 +915,6 @@ export const TID_PLUGIN_UI_CARD = "plugin-ui-card";
 export const TID_PLUGIN_UI_OPEN_SIDE_PANE = "plugin-ui-open-side-pane";
 export const TID_PLUGIN_UI_WEBVIEW = "plugin-ui-webview";
 export const TID_START_PLAN_RECOMMENDATION_DIALOG = "start-plan-recommendation-dialog";
-
-/** 用户反馈的诊断日志授权开关 */
-export const TID_FEEDBACK_LOGS_OPT_IN = "feedback-logs-opt-in";
 
 /** 扩展插槽（docs/plugins/extension-host.md §6）：输入框 composer.status 条目与启动页「扩展」分区。 */
 export const TID_EXTENSION_COMPOSER_STATUS = "extension-composer-status";

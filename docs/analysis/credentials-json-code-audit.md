@@ -2,8 +2,8 @@
 > `846b31c21b`，下文的“当前”均指 `baffd62dcf`。代码链接/行号也只对应该基线；
 > 查证旧文件请用 `git show baffd62dcf:<仓库相对路径>`，不能把当前分支的同名文件
 > 当成原证据。旧 model-provider / preset / family 路径已由当前 Account、Provider
-> Runtime 和 Model Selection 边界替代，不据本文恢复旧接口。G09 的 401 修复见
-> [当前契约](../oauth/jwt-401-auto-logout.md)，包括队列内凭据复核及 accountIdentity 清理。
+> Runtime 和 Model Selection 边界替代，不据本文恢复旧接口。G09 的 401 修复契约
+> 已随账号登录能力一并删除（OAuth 服务、回调桥与 accountIdentity 清理不再存在）。
 > 本文列举的 CLI、MCP、加密、跨进程事务等既有问题不因合并自动转成修复任务。
 > 单连接过渡态及 Todo101 延期裁决不变。以下原审计内容和验证记录原样保留，
 > 不计作 Todo103 当前代码验证通过。
@@ -264,7 +264,6 @@ Deep link 的 BigModel access token 解析保留历史响应形状兼容：依�
 | Coding Plan monitor 用量 / Team Plan 用量       | 真正 Coding Plan / 项目 API key                                          | 使用所选 provider 或团队项目 API key；不能回退 OAuth、普通 API key、其它平台或环境变量                                                                    | [bigmodelUsageQuotaProvider.ts:708](../../packages/services/src/usage-stats/providers/bigmodelUsageQuotaProvider.ts#L708)、`:834`、`:853`                                                                                                                                               |
 | Team Plan 项目 API key 获取                     | 对应 family 的业务 token                                                 | 先用业务登录身份获取具体 organization/project 的 API key；后者才用于团队模型/monitor                                                                      | [bigmodelUsageQuotaProvider.ts:869](../../packages/services/src/usage-stats/providers/bigmodelUsageQuotaProvider.ts#L869)                                                                                                                                                               |
 | 空闲套餐运行                                    | RaspberryCode JWT + Coding Plan API key                                          | `Authorization: Bearer <JWT>`；`X-Coding-Plan-Api-Key: <模型业务key>`；另带 ticket 与计划身份头。这里仍是 API key 通道，不能套用官方 MCP 的 MaaS JWT 规则 | [offPeakRuntimeModel.ts:251](../../packages/services/src/session/offPeakRuntimeModel.ts#L251)、`:403`                                                                                                                                                                                   |
-| 反馈接口                                        | `raspberrycodejwttoken`，存在时才添加                                            | `Authorization: Bearer <JWT>`；另有 `X-Device-Mid`                                                                                                        | [feedbackService.ts:76](../../packages/services/src/feedback/feedbackService.ts#L76)                                                                                                                                                                                                    |
 | Repo snapshot 上传                              | 当前 active tokenSet；优先 RaspberryCode JWT，当前代码缺失时回退平台 accessToken | 最终 `Authorization: Bearer <token>`；这是现存 fallback，是否允许须依据后端契约判断，不能仅凭 token 类型不同直接定为 bug                                  | [node.ts:1288](../../packages/services/src/node.ts#L1288)；[repoSnapshotUploadClient.ts:117](../../packages/services/src/repo-snapshot/repoSnapshotUploadClient.ts#L117)                                                                                                                |
 
 官方 MCP 在解析时校验 `settings.providerFamilyDomain === oauth:active_provider`，并在异步解析结束再次核对身份快照和业务 JWT；空闲套餐也核对所选 family 与 active provider。两者避免不同代或不同平台凭据拼接。某些历史消费入口仍允许缓存 provider.apiKey 作为 Start Plan JWT fallback，或在没有 active provider 时读共享 JWT，不能据此推导“当前文件中任意 JWT 都有效”。

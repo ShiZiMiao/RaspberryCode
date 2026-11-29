@@ -228,8 +228,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   onSelectRemoteProject,
   onCancelRemoteProject,
   onReconnectRemoteWorkspace,
-  onLogout,
-  user,
   reconnectingRemoteWorkspaceKeys,
   remoteWorkspaceRecoveryByWorkspaceKey = EMPTY_REMOTE_WORKSPACE_RECOVERY_BY_WORKSPACE_KEY,
   remoteWorkspaceErrorByWorkspaceKey,
@@ -309,7 +307,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   fileChangeFindNavigationRequestId,
   fileChangeFindQuery,
   onFileChangeFindMatchCountChange,
-  appLogoUrl,
   platform,
   reloadSessionDisabled,
   reloadSessionPending,
@@ -1890,8 +1887,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       reconnectingRemoteWorkspaceKeys={reconnectingRemoteWorkspaceKeys}
       remoteWorkspaceRecoveryByWorkspaceKey={remoteWorkspaceRecoveryByWorkspaceKey}
       remoteWorkspaceErrorByWorkspaceKey={remoteWorkspaceErrorByWorkspaceKey}
-      onLogout={onLogout}
-      user={user}
       isDesktop={isDesktop}
       isMacDesktop={isMacDesktop}
       isWindowsDesktop={isWindowsDesktop}
@@ -2102,7 +2097,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                             activeTaskChangeSummary={activeTaskChangeSummary}
                             hasUpdateReady={hasUpdateStatusButton}
                             activeTaskId={activeTaskId}
-                            user={user}
                             activeTraceId={activeTraceId}
                             activeSessionId={activeSessionId}
                             activeTaskProvider={activeTaskProvider}
@@ -2371,7 +2365,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             canGoBack={canGoBack}
             canGoForward={canGoForward}
             showNewTaskButton={showTopOverlayNewTaskButton}
-            appLogoUrl={appLogoUrl}
             platform={platform}
             onToggleSidebar={handleToggleSidebar}
             onCreateTask={handleCreateTaskInChat}

@@ -41,7 +41,6 @@ describe("custom OpenAI Provider E2E seed", () => {
     const personal = decodeProviderConfigFile(personalConfig);
     const resolved = new ProviderConfigResolver().resolve({
       raspberrycodeBuiltinProviders: new ProviderConfigMap(),
-      accountProviders: new ProviderConfigMap(),
       raspberrycodeBuiltinModelRules: new ModelConfigRules(),
       personalProviders: personal.providers,
       personalModels: personal.models,

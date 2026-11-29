@@ -62,6 +62,9 @@ const p0ExemptPaths = [
   /^apps\/raspberrycode-cli\/packages\/raspberrycode-site-plugin\//u,
   // wire：官方命令端点测试建模协议头（X-Zcode-Plan 为服务端读取的头名）
   /^apps\/raspberrycode-cli\/packages\/bootstrap\/tests\/official-command-endpoint\//u,
+  // 资源托管例外：预装工具归档恢复使用上游 CDN（用户确认，2026-11-29）。
+  // 域名中的 zcode 是上游资源路径，不是产品自称；该 CDN 仅托管预装工具归档。
+  /^packages\/desktop\/src\/preinstalled-tools\/catalog\.ts$/u,
 ];
 
 // P1 白名单：wire 协议事实与平铺数据声明（specs/provider-neutrality.md 规则 1/6/7 的例外与数据面）。

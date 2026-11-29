@@ -4,7 +4,7 @@ import {
   projectAccessTokenFingerprint,
   ProjectAccessTokenTransientError,
 } from "#src/project-access-token.js";
-import { CREDENTIAL_DECRYPT_ERROR_CODE } from "#src/oauth.js";
+import { CREDENTIAL_DECRYPT_ERROR_CODE } from "#src/credential-errors.js";
 
 const input = {
   origin: "https://example.invalid",

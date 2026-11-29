@@ -1,4 +1,4 @@
-import type { IPlatformService, UserInfo } from "@raspberrycode/shared";
+import type { IPlatformService } from "@raspberrycode/shared";
 import type { IServiceAccessor } from "@raspberrycode/services";
 import type { ReactNode } from "react";
 import type { CreateTaskOptions, CreateTaskRequest } from "@/app-shell/types.js";
@@ -59,6 +59,4 @@ export interface WorkspaceSettingsLayerProps {
   onOpenWorkspace?: () => void;
   onOpenRemoteWorkspace?: () => void;
   allowOpenWorkspace?: RootProps["allowOpenWorkspace"];
-  onLogout?: () => void;
-  user?: UserInfo | null;
 }

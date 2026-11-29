@@ -27,7 +27,7 @@
 | 无 Coding Plan 网关自动转发 | ✅ | `packages/shared/src/raspberrycodeEndpoint.ts` 默认 `https://your-server.example`（RFC 2606 占位），`your-server.example` 全仓 12 文件一致性命中 |
 | 遥测默认关闭 | ✅ | `packages/shared/src/env.ts`：`__RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT__`/`__RASPBERRYCODE_ARMS_RUM_ENDPOINT__` 构建期不注入即空串 |
 | 插件市场默认远端源断开 | ✅ | `plugin-marketplaces.ts`：RaspberryCode 官方市场 `source: ""`；另内置 Claude 生态目录（`anthropics/claude-plugins-official`）为第三方插件生态源，无品牌特权 |
-| 品牌 CDN 清零 | ✅ | 运行时源码无 `cdn.codegeex.cn`/`cdn-zcode`/`z-cdn.chatglm`（A2 修复保持）；测试夹具中的假 URL 本次统一中性化 |
+| 品牌 CDN 清零 | ✅ | 运行时源码无 `cdn.codegeex.cn`/`cdn-zcode`/`z-cdn.chatglm`（A2 修复保持）；测试夹具中的假 URL 本次统一中性化。**2026-11-29 例外**：预装工具资源恢复使用上游 `cdn-zcode.z.ai/zcode/preinstalled-tools`（仅资源托管，不是服务依赖）。 |
 
 ## 三、逐条规则核验（specs/provider-neutrality.md）
 

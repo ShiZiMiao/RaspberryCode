@@ -83,7 +83,6 @@ CLI 定向回归覆盖工具 schema/精确查询、混合引用去重和邮箱�
 
 | ID    | 前置与动作                                                              | 必须断言                                                                                        |
 | ----- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| MRS01 | Web 本地/远端 workspace 打开真实反馈表单并提交合成内容                  | 控制端 feedback 被调用，Source feedback 不被调用，无 1000ms Unknown channel；不访问真实反馈 API |
 | MRS02 | Web 已有会话发送普通文字                                                | 控制端 gen-ui.listState 收到原 scope，随后才提交命令；无通道超时；sandbox/状态写入仍被拒绝      |
 | MRS03 | 发送前 RPC 被受控挂起，终结旧 bridge 并恢复同一任务，再释放旧响应       | 草稿恢复且可重发；旧请求明确失败，迟到回包不提交旧正文；不自动发送、不出现跨任务内容            |
 | MRS04 | 同 bridge 正常回复、重复终结、Initialize 前终结，及桌面 continuous 对照 | 正常请求仍成功；旧 client 的当前/后续请求拒绝且终结幂等；桌面完整服务面保持                     |
@@ -92,7 +91,7 @@ CLI 定向回归覆盖工具 schema/精确查询、混合引用去重和邮箱�
 仅外部账号/relay 与业务端返回受控；不代表实体手机、真实 SSH/WSL/Docker 或生产网络验收。
 
 MRS05（accepted / formal）：本机原生 Electron 经 SSH 连接新建 Linux Docker 容器，手机 Web
-复用该 Host/Source。读取 feedback 设备快照必须属于桌面平台，Gen UI listState 正常返回；
+复用该 Host/Source。Gen UI listState 正常返回；
 在普通发送的 listState 请求帧发出前扣住该帧，再对同 bridge 注入失效通知。恢复后正文保留，
 释放旧帧也不产生该输入的模型请求；随后继续既有运行中断网恢复、双端 FIFO 和 Source 重连。
 扩展候选 `conversation-session-r3-mobile.test.ts`；同时定向回归 SSH P0、R3 ACK loss 和手机权限恢复。
@@ -4703,7 +4702,7 @@ Memory MEM08 埋点补充（2026-09-17）：现有 Desktop Memory 用例同时�
 | RDUX-08-03        | 设置页重连 → 关闭向导并留在设备管理 → 无新增项目、设备保持连接，返回后原草稿保留                                                                                         | 同上，真实 SSH PASS；未转正                                                                                                                                                                                                    |
 | RDUX-08-04        | 普通失败查看 / 缺凭据 / 安装 / 升级 / 身份等待 → 连接步骤、日志、保留原目录                                                                                              | `remoteProjectReconnectIntent`、`sshDialogFlow` 单测；SSH 凭据路径沿用 SSH-P0-CONN-06                                                                                                                                          |
 | RDUX-08-05        | 时间线 / 分组 / 置顶 / 归档 → 离线项目连接占位；远控不展示过期任务                                                                                                       | `remoteConversationDisconnected`、`webRemoteControlTaskIndex` 单测；本地 Electron RPN 通过（run `desktop-e2e-20260927163345863-p2314-13cd15bfd21db756`）                                                                       |
-| RDUX-08-06        | 发送与断线竞态 → 连接分类文案、重连操作、连接失败反馈分类；⌘K 无内部断线码                                                                                               | `remoteWorkspaceServiceError`、`chatErrorBannerFeedbackDraft` 单测                                                                                                                                                             |
+| RDUX-08-06        | 发送与断线竞态 → 连接分类文案、重连操作、连接失败反馈分类；⌘K 无内部断线码                                                                                               | `remoteWorkspaceServiceError` 单测                                                                                                                                                             |
 | RDUX-08-07        | 手机保持 relay 在线 → SSH 设备断开 → 横幅、草稿禁发送与深浅主题 → 手机按钮原地重连，草稿不自动提交                                                                       | `conversation-session-r3-mobile.test.ts`，真实 SSH + relay PASS（`r3-server-rdux08-mobile-20260928-11`）；同时覆盖手机独立 replay、桌面 continuous 和双端 FIFO                                                                 |
 | RDUX-MOBILE-DRAFT | 真实 SSH 空草稿、390×844 手机配对；手机停留当前草稿聊天，桌面主动断开；现有 owner 保留草稿，横幅与禁发送提示可见、发送禁用；深浅主题截图后手机横幅重连原项目且不自动提交 | accepted；`conversation-session-r3-mobile.test.ts` 独立同名 `it`，可用 `--mochaOpts.grep RDUX-MOBILE-DRAFT` 单独执行；2026-09-30 实跑 PASS（`r3-server-reviewfix-mobile-final`），捕获模型请求为 0；文件已转正，旧批次证据保留 |
 
@@ -6320,7 +6319,7 @@ IPE05/IPE06：图库导航位于底角，与侧边工具栏分离；390/1100px�
 
 ## 内置预装资源与真实 CDN（2026-11-06，pending）
 
-- accepted：`conversation-session/conversation-session-preinstalled-tools-builtin-cdn.test.ts` 清除 catalog 和基址覆盖，按当前平台使用内置目标，从默认 `cdn-raspberrycode.z.ai` 自动下载并安装；核对五工具顺序、普通聊天不被后台准备阻塞、安装记录的资源身份与入口定义，以及公开入口的实际运行结果。没有平台资源的工具保持无目标。
+- accepted：`conversation-session/conversation-session-preinstalled-tools-builtin-cdn.test.ts` 清除 catalog 和基址覆盖，按当前平台使用内置目标，从默认 `cdn-zcode.z.ai` 自动下载并安装；核对五工具顺序、普通聊天不被后台准备阻塞、安装记录的资源身份与入口定义，以及公开入口的实际运行结果。没有平台资源的工具保持无目标。
 - accepted：普通 E2E 默认注入五工具空资源清单；资源夹具用例继续覆盖它。`preinstalled-tools-empty-catalog` 保留无目标、无下载操作和普通聊天可完成的验收。
 - 真实网络断连时保留失败投影与日志，仅允许通过现有“重试”按钮恢复一次；摘要、解压和运行检查错误直接失败，第二次网络失败也直接失败。
 - 验证：macOS 26.5.2 arm64、Node 24.14.0、Electron 44.7.0，`desktop-e2e-20261106070932810-p22478-6662e2670f4e28ce` 两例 2/2 PASS。默认 CDN 无覆盖，五工具均为 ready，7 项公开入口运行检查通过；普通聊天与显式空清单通过，截图与 `builtin-cdn-facts.json` 已检查。本轮未触发网络重试分支（recoveries=0），不把它计为已覆盖。

@@ -272,8 +272,8 @@ export function RaspberryCodeIntlProvider({
     return localePreference === "system" ? systemLocale : localePreference;
   }, [localePreference, systemLocale]);
 
-  // 把界面语言同步到 <html lang>：CJK 字形回退（:lang(ja)/:lang(ko) 字体栈）、读屏发音、
-  // 以及只拿得到 document 的平台方法（如 Web openCommunity）都依赖它；index.html 里只是占位的 "en"。
+  // 把界面语言同步到 <html lang>：CJK 字形回退（:lang(ja)/:lang(ko) 字体栈）、读屏发音
+  // 都依赖它；index.html 里只是占位的 "en"。
   useEffect(() => {
     if (typeof document === "undefined") {
       return;

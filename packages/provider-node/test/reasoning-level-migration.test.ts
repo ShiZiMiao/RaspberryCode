@@ -61,18 +61,8 @@ function view(
     raspberrycodeBuiltinModelRules: modelRules,
     personalModels,
   };
-  const account = {
-    revision: "a",
-    basedOnRaspberryCodeBuiltinRevision: "b",
-    providers: ProviderConfigMap.empty(),
-    states: {},
-  };
   // 真实 Built-in 规则和 Resolver；补入模型成员用于独立覆盖 GLM 的不同代际。
-  const resolution = new ProviderConfigResolver().resolve({
-    ...config,
-    accountProviders: account.providers,
-    accountStates: account.states,
-  });
+  const resolution = new ProviderConfigResolver().resolve(config);
   const providerConfig = resolution.effectiveProviders.get(providerId)!;
   const modelConfig = ModelConfigRules.composeEffective(modelRules, personalModels).resolve({
     providerId,
@@ -98,10 +88,9 @@ function view(
   };
   const snapshot: ProviderRegistryServiceSnapshot = {
     config,
-    account,
     resolution,
     registry,
-    sourceRevisions: { config: "c", account: "a" },
+    sourceRevisions: { config: "c" },
   };
   const facade = createNodeModelSelectionFacade({
     getSnapshot: () => snapshot,

@@ -19,7 +19,6 @@
 | raspberrycode-cli 剪贴板图片      | `~/.raspberrycode/clipboard`                                                                               | 单次读取后删除                                 |
 | 日志导出 staging          | `~/.raspberrycode/export-log-stage`                                                                        | 打包完成后删除，异常退出允许残留               |
 | 日志导出结果              | `~/.raspberrycode/export-log`                                                                              | 用户可见导出结果，默认保留                     |
-| feedback 附件和日志包     | `~/.raspberrycode/feedback`                                                                                | 上传完成后删除                                 |
 | Git checkpoint 临时 index | `~/.raspberrycode/git-checkpoint-index`                                                                    | checkpoint 构建完成后删除                      |
 | Desktop 编辑器图标转换    | `~/.raspberrycode/editor-icon`                                                                             | 单次转换后删除                                 |
 

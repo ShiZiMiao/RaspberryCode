@@ -9,7 +9,6 @@
   "conversation-session/remote/configuration/conversation-session-r3-bot-private-client-id.test.ts",
   "conversation-session/remote/configuration/conversation-session-r3-desktop-settings-authority.test.ts",
   "conversation-session/remote/configuration/conversation-session-r3-hooks-local-scope.test.ts",
-  "conversation-session/remote/configuration/conversation-session-r3-live-bigmodel-team.test.ts",
   "conversation-session/remote/configuration/conversation-session-r3-live-zapi.test.ts",
   "conversation-session/remote/configuration/conversation-session-r3-model-candidates.test.ts",
   "conversation-session/remote/configuration/conversation-session-r3-model-switch.test.ts",

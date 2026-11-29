@@ -39,7 +39,6 @@ import type {
   WebRemoteControlStartOperationResult,
   WebRemoteControlStatus,
   WebRemoteControlWorkspaceTarget,
-  OAuthStateRegistration,
   RemoteConnectionRuntimeLog,
   RemoteSessionClosedEvent,
   RemoteTarget,
@@ -264,8 +263,6 @@ declare global {
       onTaskNotificationClick(handler: (taskId: string) => void): () => void;
       /** 打开外部 URL */
       openExternal(url: string): void;
-      /** 查询当前语言下是否存在可用的用户社群入口 */
-      canOpenCommunity(locale: Locale): Promise<boolean>;
       /** 在系统文件管理器中打开指定路径 */
       openInFileManager(path: string): Promise<{ success: boolean; error?: string }>;
       /** 使用系统默认应用打开本地文件 */
@@ -280,10 +277,6 @@ declare global {
       prepareCuaHelperPermissionDrag?(): Promise<PrepareCuaHelperPermissionDragResult>;
       /** 从权限浮窗拖拽 Helper.app 到 macOS 权限列表 */
       startCuaHelperPermissionDrag?(): void;
-      /** 上报 OAuth state 用于 deep link 路由 */
-      registerOAuthState(payload: OAuthStateRegistration): void;
-      /** 注册 OAuth deep link 回调，返回 disposer */
-      onOAuthCallback(cb: (url: string) => void): () => void;
       /** 通知 main process renderer 已就绪 */
       notifyRendererReady(): void;
       /** 同步当前 renderer 的 telemetry 上下文到 main process */
@@ -393,10 +386,6 @@ declare global {
       setShortcutRecordingActive?(active: boolean): void;
       /** 注册 main 进程请求关闭当前上下文的回调，返回 disposer */
       onCloseActiveContextRequest?(callback: () => void): () => void;
-      /** 注册 main 进程打开内置反馈对话框事件，返回 disposer */
-      onOpenFeedbackDialog?(callback: () => void): () => void;
-      /** 注册 main 进程打开我的工单面板事件，返回 disposer */
-      onOpenTicketsPanel?(callback: () => void): () => void;
       /** 同步读取当前原生窗口控制区安全边距 */
       getWindowControlsOverlayMetrics?(): import("@raspberrycode/shared").WindowControlsOverlayMetrics;
       /** 注册原生窗口控制区安全边距变化回调，返回 disposer */

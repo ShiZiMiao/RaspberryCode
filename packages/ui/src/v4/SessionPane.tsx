@@ -94,7 +94,6 @@ import {
   composerScopeKey,
 } from "@/v4/composer/composerDraftStore.js";
 import { resolveProviderLabel } from "@/lib/registryProviderView.js";
-import { resolveEntitledAccountProviderAccess } from "@/lib/accountProviderAccess.js";
 import { getProviderSettingsSnapshot } from "@/lib/providerSettingsSnapshot.js";
 import {
   buildDraftCreateConfigPayload,
@@ -4170,10 +4169,7 @@ export function SessionPane({
     sessionId: snapshot?.sessionId ?? sessionId,
     error: controlLastError,
     errorKey: controlLastErrorKey,
-    phase: snapshot?.control.phase ?? null,
-    providerId: snapshot?.config.provider ?? null,
     modelId: snapshot?.config.model ?? null,
-    usageStatsService: baseWorkspaceServices.usageStatsService,
     mcpUnavailableNotice,
   });
   const composerError =
@@ -4679,8 +4675,6 @@ export function SessionPane({
           {errored && remoteAvailable ? (
             <SessionSubscriptionErrorPanel
               error={state.lastError ?? intl.formatMessage({ id: "chat.error.connectionLost" })}
-              sessionId={sessionId}
-              workspacePath={workspacePath}
               onReconnect={handleRetrySubscribe}
               reconnectLabel={
                 state.lifecycle?.state === "faulted"

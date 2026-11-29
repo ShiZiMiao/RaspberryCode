@@ -20,7 +20,6 @@ export function TaskListItemContextMenu({
   onArchiveTask,
   onMarkTaskAsUnread,
   onDeleteTask,
-  onOpenTaskFeedback,
   onOpenTaskPathInFileManager,
   onCopyWorkspacePath,
   onCopyTaskPath,
@@ -52,7 +51,6 @@ export function TaskListItemContextMenu({
   onArchiveTask: () => void;
   onMarkTaskAsUnread: () => void;
   onDeleteTask?: () => void;
-  onOpenTaskFeedback: () => void;
   onOpenTaskPathInFileManager: () => void;
   onCopyWorkspacePath: () => void;
   onCopyTaskPath: () => void;
@@ -83,7 +81,6 @@ export function TaskListItemContextMenu({
         onArchiveTask={onArchiveTask}
         onMarkTaskAsUnread={onMarkTaskAsUnread}
         onDeleteTask={onDeleteTask}
-        onOpenTaskFeedback={onOpenTaskFeedback}
         onOpenTaskPathInFileManager={onOpenTaskPathInFileManager}
         onCopyWorkspacePath={onCopyWorkspacePath}
         onCopyTaskPath={onCopyTaskPath}

@@ -53,7 +53,7 @@ const localSystemInfo = vi.fn(async () => ({
 const localListIntegratedTerminalShells = vi.fn(async () => []);
 
 const remoteServices = {
-  codingPlanSubscriptionService: {
+  platformClientConfigService: {
     getEnterprisePricing: vi.fn(async () => ({ productList: [] })),
   },
   settingService: {
@@ -183,14 +183,6 @@ vi.mock("@/hooks/useModelProviders.js", () => ({
   useModelProviders: () => ({ loading: false, modelProviders: [] }),
 }));
 
-vi.mock("@/hooks/useUsageEntitlement.js", () => ({
-  useUsageEntitlement: () => ({
-    loading: false,
-    snapshot: undefined,
-    error: undefined,
-  }),
-}));
-
 vi.mock("@/store/StoreProvider.js", () => ({
   useRaspberryCodeStoreWithDefault: (_selector: unknown, fallback: unknown) => fallback,
   useRaspberryCodeStore: (selector: (state: Record<string, unknown>) => unknown) =>
@@ -226,11 +218,10 @@ vi.mock("@/lib/settingsNavigation.js", () => ({
   clearPendingSettingsPluginOrigin: () => undefined,
   clearPendingSettingsPluginScopeKey: () => undefined,
   consumePendingSettingsModelProviderTarget: () => undefined,
-  consumePendingSettingsUsageTab: () => undefined,
   consumePendingSettingsSourceServerId: () => undefined,
   consumePendingSettingsSourceServerDetails: () => false,
   resolveSettingsSection: (section: string) => section,
-  shouldFallbackSettingsUsageTabToApp: () => false,
+  isSettingsSectionEnabled: () => true,
   writeLastSettingsSectionPreference: vi.fn(),
 }));
 

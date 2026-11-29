@@ -16,12 +16,11 @@ import {
   IRaspberryCodeSessionService,
   IBotsService,
   IFileWatcherService,
-  IOAuthService,
   IModelSelectionService,
   IProviderSettingsService,
   ISourceServerWorkspaceService,
   IUsageStatsService,
-  ICodingPlanSubscriptionService,
+  IPlatformClientConfigService,
   IClientConfigService,
   IClientScenesService,
   ISkillsService,
@@ -79,12 +78,11 @@ export const REMOTE_WORKSPACE_RPC_REGISTRATIONS = [
   ["raspberrycodeSessionService", IRaspberryCodeSessionService],
   ["botsService", IBotsService],
   ["fileWatcherService", IFileWatcherService],
-  ["oauthService", IOAuthService],
   ["providerSettingsService", IProviderSettingsService],
   ["modelSelectionService", IModelSelectionService],
   ["sourceServerWorkspaceService", ISourceServerWorkspaceService],
   ["usageStatsService", IUsageStatsService],
-  ["codingPlanSubscriptionService", ICodingPlanSubscriptionService],
+  ["platformClientConfigService", IPlatformClientConfigService],
   ["clientScenesService", IClientScenesService],
   ["skillsService", ISkillsService],
   ["skillSyncService", ISkillSyncService],
@@ -183,7 +181,7 @@ export function createServerRemoteWorkspaceServiceCollection(params: {
     .register(ITerminalService, params.connectionServices.terminalService)
     .register(ISettingService, params.connectionServices.settingService)
     // Bug 原因：远程集合曾漏注册此通道，手机重建 Root 后调用失败，回退 settings 判定而误弹引导。
-    // 引导记录必须与该入口的 settings/OAuth 同源：R3 下四种 transport 都由 Source 持有，不借用本机记录。
+    // 引导记录必须与该入口的 settings 同源：R3 下四种 transport 都由 Source 持有，不借用本机记录。
     .register(IOnboardingRecordService, params.connectionServices.onboardingRecordService)
     .register(ICredentialService, params.connectionServices.credentialService)
     .register(IBroadcastService, params.connectionServices.broadcastService)
@@ -192,14 +190,13 @@ export function createServerRemoteWorkspaceServiceCollection(params: {
     .register(IRaspberryCodeSessionService, params.connectionServices.raspberrycodeSessionService)
     .register(IBotsService, params.connectionServices.botsService)
     .register(IFileWatcherService, params.connectionServices.fileWatcherService)
-    .register(IOAuthService, params.connectionServices.oauthService)
     .register(IProviderSettingsService, params.connectionServices.providerSettingsService)
     .register(IModelSelectionService, params.connectionServices.modelSelectionService)
     .register(ISourceServerWorkspaceService, params.connectionServices.sourceServerWorkspaceService)
     .register(IUsageStatsService, params.connectionServices.usageStatsService)
     .register(
-      ICodingPlanSubscriptionService,
-      params.connectionServices.codingPlanSubscriptionService,
+      IPlatformClientConfigService,
+      params.connectionServices.platformClientConfigService,
     )
     .register(IClientConfigService, params.clientConfigService)
     .register(IClientScenesService, params.connectionServices.clientScenesService)

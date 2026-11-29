@@ -27,7 +27,6 @@ export const DEDICATED_FIXTURE_SPECS = [
 /** 已入队但需要逐例提供账号、构建环境或故障注入的场景，不能进入普通 SSH 批量运行。 */
 export const QUEUED_SPECIAL_ENVIRONMENT_SPECS = [
   "conversation-session/remote/configuration/conversation-session-r3-live-zapi.test.ts",
-  "conversation-session/remote/configuration/conversation-session-r3-live-bigmodel-team.test.ts",
   "conversation-session/remote/installation/conversation-session-r3-install-environment.test.ts",
 ];
 

@@ -94,7 +94,7 @@ E2E 落地回答“怎么稳定测”：
 10. Docker CI 只收已经自动化稳定的 suite。
 
 默认 Desktop 全量入口按任意层级的 `manual-review` 目录统一排除候选，不能只枚举已知领域，
-否则新增 bots/settings/feedback 目录会被单进程全量误收。显式 spec 或 manual-review 模式仍可
+否则新增 bots/settings 目录会被单进程全量误收。显式 spec 或 manual-review 模式仍可
 运行候选；默认单进程与分片的正式集合必须一致，不把缺少 capture 环境的候选记为正式回归失败。
 
 ## 共享初始化合同

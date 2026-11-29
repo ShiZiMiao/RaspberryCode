@@ -221,8 +221,6 @@ const actions = {
   preferDirectoryBrowser: false,
   refreshProviderState: async () => {},
   updateAppSettings: async () => {},
-  setOAuthError: noop,
-  setUser: noop,
   workbenchGroupClientMode: mobile
     ? ("web-remote-replayable" as const)
     : ("desktop-continuous" as const),

@@ -2568,7 +2568,7 @@ key: the standalone CLI does not read `/client/configs`. Its mode comes from the
 
 ```
 Host (packages/services)
-  BigModelCodingPlanSubscriptionProvider.getDynamicWorkflowClientConfig()
+  PlatformClientConfigProvider.getDynamicWorkflowClientConfig()
     ← the cached /client/configs snapshot (1 h TTL, forceRefresh bypasses it)
     ← RASPBERRYCODE_DYNAMIC_WORKFLOW_MODE (local override, see below)
     → the offer: { offeredMode, source }                     (latched once per Host process)
@@ -2583,7 +2583,7 @@ Host (packages/services)
       │   and on every session/create, session/resume, v4 createSession:
       │      dynamicWorkflowEnabled: true, dynamicWorkflowMode         (only when enabled)
       │
-      └─► ICodingPlanSubscriptionService.getDynamicWorkflowClientConfig  (RPC to the renderer)
+      └─► IPlatformClientConfigService.getDynamicWorkflowClientConfig  (RPC to the renderer)
              → the automations page and the run pane read `enabled` (effective)
              → the Settings row reads `offeredMode` and `mode`
 

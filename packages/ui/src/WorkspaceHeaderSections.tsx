@@ -18,6 +18,8 @@ import {
   type RaspberryCodeTaskMeta,
 } from "@raspberrycode/shared";
 import {
+  TID_REMOTE_CONTROL_MENU_ITEM,
+  TID_SHARE_MANAGEMENT_MENU_ITEM,
   TID_WORKSPACE_MORE_BUTTON,
   TID_WORKSPACE_PATH,
   TID_WORKSPACE_TITLE,
@@ -46,9 +48,7 @@ import {
 } from "@/lib/remoteWorkspaceHistory.js";
 import { resolveWorkspaceHeaderProvider } from "@/lib/workspaceHeaderProvider.js";
 import { toast } from "@/components/ui/toast.js";
-import { useFeedbackStore } from "@/feedback/feedbackStore.js";
 import { useModelTrajectoryStore } from "@/store/modelTrajectoryStore.js";
-import { buildTaskFeedbackDescription } from "@/lib/taskFeedbackDraft.js";
 import { resolveGitBranchTriggerLabel } from "@/git-branch-switcher/display.js";
 import type {
   WorkspaceHeaderState,
@@ -57,6 +57,8 @@ import type {
 import { applyTaskQueryCacheMutation } from "@/store/taskQueryCacheStore.js";
 import { useRaspberryCodeSessionStore } from "@/store/raspberrycodeSessionStore.js";
 import { TaskRenameDialog } from "@/TaskRenameDialog.js";
+import { ShareManagementDialog } from "@/ShareManagementDialog.js";
+import { RemoteControlDialog } from "@/RemoteControlDialog.js";
 import {
   DataSyncEntryMenuItems,
   resolveDataSyncEntrySourceServerId,
@@ -109,7 +111,6 @@ export function WorkspaceHeaderTitleSection({
   compact = false,
 }: WorkspaceHeaderTitleSectionProps) {
   const { intl } = useRaspberryCodeIntl();
-  const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
   const confirmDialog = useConfirmDialog();
   const services = useWorkspaceServices(workspaceAbsPath, remoteSessionId, workspaceIdentity);
   const taskRestart = useSessionRuntimeRestart(
@@ -125,8 +126,13 @@ export function WorkspaceHeaderTitleSection({
   const removeOptimisticTaskListItem = useRaspberryCodeSessionStore(
     (state) => state.removeOptimisticTaskListItem,
   );
-  const setTaskUnreadIndicator = useRaspberryCodeSessionStore((state) => state.setTaskUnreadIndicator);
+  const setTaskUnreadIndicator = useRaspberryCodeSessionStore(
+    (state) => state.setTaskUnreadIndicator,
+  );
   const [taskMenuOpen, setTaskMenuOpen] = useState(false);
+  const [shareManagementOpen, setShareManagementOpen] = useState(false);
+  const [remoteControlOpen, setRemoteControlOpen] = useState(false);
+  const [sharingConversation, setSharingConversation] = useState(false);
   const [workspaceContextOpen, setWorkspaceContextOpen] = useState(false);
   const [renamingTaskId, setRenamingTaskId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
@@ -191,9 +197,11 @@ export function WorkspaceHeaderTitleSection({
   });
 
   const handleShareConversation = async () => {
-    if (!activeSessionId) {
+    // 分享包含多轮网络请求；菜单关闭前重复点击会生成重复分享，这里做一次在途保护。
+    if (!activeSessionId || sharingConversation) {
       return;
     }
+    setSharingConversation(true);
     try {
       const result = await services.raspberrycodeSessionService.shareConversation({
         sessionId: activeSessionId,
@@ -213,6 +221,8 @@ export function WorkspaceHeaderTitleSection({
           error instanceof Error ? error.message : String(error)
         }`,
       );
+    } finally {
+      setSharingConversation(false);
     }
   };
   const remoteWorkspaceHostLabel = remoteTarget
@@ -281,39 +291,6 @@ export function WorkspaceHeaderTitleSection({
   // 新任务草稿还没有稳定 task 作用域，header 再展示 workspace/分支会和空态主文案重复抢焦点。
   // 草稿态继续隐藏上下文入口；已有 task 将工作区与分支收进名称前的图标提示。
   const isDraftNewTask = variant ? variant === "draft" : activeTaskId === null;
-
-  const handleOpenTaskFeedback = async () => {
-    const taskTitle =
-      activeTaskTitle ||
-      intl.formatMessage({
-        id: activeTaskMeta?.forkedFromTaskId ? "taskList.forkedUntitled" : "taskList.untitled",
-      });
-    // Header 更多菜单缺少当前任务的反馈入口，用户只能复制日志再手动新建反馈。
-    // 这里打开反馈表单时预填任务标题、路径和日志线索，截图和诊断日志由用户主动选择。
-    openFeedbackSubmit({
-      title: intl
-        .formatMessage(
-          { id: "feedback.submit.template.section.taskFeedbackTitle" },
-          { title: taskTitle },
-        )
-        .slice(0, 80),
-      type: "bug",
-      module: "Agent任务执行失败",
-      severity: "P2-中",
-      includeLogs: true,
-      description: buildTaskFeedbackDescription({
-        taskTitle,
-        taskId: resolvedTaskActionTaskId ?? undefined,
-        workspacePath: workspaceAbsPath,
-        taskSessionPath: taskSessionFile.path,
-        taskLogPath: taskNativeSessionLogFile.path,
-        formatMessage: (id: string, values?: Record<string, string>) =>
-          intl.formatMessage({ id }, values),
-      }),
-      screenshots: [],
-    });
-    toast(intl.formatMessage({ id: "taskList.feedbackOpened" }));
-  };
 
   const handleStartRenameTask = () => {
     if (!resolvedTaskActionTaskId) {
@@ -448,6 +425,17 @@ export function WorkspaceHeaderTitleSection({
         onConfirm={() => {
           void handleSubmitRenameTask();
         }}
+      />
+      <ShareManagementDialog
+        open={shareManagementOpen}
+        onOpenChange={setShareManagementOpen}
+        service={services.raspberrycodeSessionService}
+        onCopyText={handleCopyText}
+      />
+      <RemoteControlDialog
+        open={remoteControlOpen}
+        onOpenChange={setRemoteControlOpen}
+        service={services.raspberrycodeSessionService}
       />
       {!isDraftNewTask || isRemoteWorkspace ? (
         <ControlHintTooltip
@@ -711,9 +699,6 @@ export function WorkspaceHeaderTitleSection({
                       });
                     });
                 }}
-                onOpenTaskFeedback={() => {
-                  void handleOpenTaskFeedback();
-                }}
                 onOpenTaskPathInFileManager={() => {
                   void handleOpenTaskPathInFileManager();
                 }}
@@ -763,6 +748,23 @@ export function WorkspaceHeaderTitleSection({
                   void handleOpenProviderConfig();
                 }}
               />
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                data-testid={TID_SHARE_MANAGEMENT_MENU_ITEM}
+                onSelect={() => {
+                  setShareManagementOpen(true);
+                }}
+              >
+                {intl.formatMessage({ id: "shareManagement.openMenu" })}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                data-testid={TID_REMOTE_CONTROL_MENU_ITEM}
+                onSelect={() => {
+                  setRemoteControlOpen(true);
+                }}
+              >
+                {intl.formatMessage({ id: "remoteControl.openMenu" })}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}

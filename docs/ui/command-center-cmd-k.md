@@ -29,7 +29,7 @@
    - `Chat` 与 `Navigation` 暂无默认命令项，后续对话和导航动作仍回到对应分类承接。
    - `Panels` 展示 `Toggle sidebar`、`Toggle terminal`、`Toggle preview`、`Add terminal tab`、`Add browser tab`、`Add review tab`。
    - `Configure` 展示 `Settings`、`Switch theme to light/dark`、`Skills`、`MCP Servers`。
-   - `App` 展示 `Feedback`、`Community`、`Product docs`、`Connect/Disconnect`。
+   - `App` 展示 `Connect/Disconnect`。
 
 ## 范围 Tabs
 

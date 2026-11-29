@@ -191,42 +191,7 @@ describe("chat error banner telemetry", () => {
     });
   });
 
-  it("normalizes known plan-expired and balance errors for ARMS only", () => {
-    const planExpired = buildChatErrorBannerTelemetryPayload({
-      displayMessage: "[1309] Coding Plan expired",
-      error: {
-        code: "1309",
-        message: "[1309] Coding Plan expired",
-        attribution: {
-          source: "provider",
-          reason: "unknown",
-          providerId: "account:bigmodel-individual-coding-plan",
-          providerErrorCode: "1309",
-          statusCode: 429,
-        },
-      },
-      providerBusinessRecoveryAction: null,
-    });
-    const insufficientBalance = buildChatErrorBannerTelemetryPayload({
-      displayMessage: "Insufficient Balance",
-      error: {
-        code: "invalid_request_error",
-        message: "Insufficient Balance",
-        attribution: {
-          source: "provider",
-          reason: "unknown",
-          providerErrorCode: "invalid_request_error",
-          statusCode: 402,
-        },
-      },
-      providerBusinessRecoveryAction: null,
-    });
-
-    expect(planExpired.properties?.failure_reason).toBe("plan_expired");
-    expect(insufficientBalance.properties?.failure_reason).toBe("balance_insufficient");
-  });
-
-  it("does not apply BigModel business-code meanings to another provider", () => {
+  it("does not apply provider business-code meanings to another provider", () => {
     const payload = buildChatErrorBannerTelemetryPayload({
       displayMessage: "Provider request failed",
       error: {
@@ -261,54 +226,6 @@ describe("chat error banner telemetry", () => {
     });
 
     expect(payload.properties?.failure_reason).toBe("server_error");
-  });
-
-  it("normalizes a trusted terminal quota code without changing adapter retry facts", () => {
-    const payload = buildChatErrorBannerTelemetryPayload({
-      displayMessage: "[1308] usage limit reached",
-      error: {
-        code: "model_rate_limited",
-        message: "[1308] usage limit reached",
-        attribution: {
-          source: "provider",
-          reason: "rate_limited",
-          providerId: "account:zai-individual-coding-plan",
-          providerErrorCode: "1308",
-          retryable: false,
-        },
-      },
-      providerBusinessRecoveryAction: null,
-    });
-
-    expect(payload.properties).toMatchObject({
-      error_source: "provider",
-      failure_reason: "quota_exhausted",
-      failure_retryable: false,
-      provider_error_code: "1308",
-    });
-  });
-
-  it("prefers a trusted provider quota code over a conflicting controlled message", () => {
-    const payload = buildChatErrorBannerTelemetryPayload({
-      displayMessage: "请求过于频繁，请稍后重试",
-      error: {
-        code: "model_rate_limited",
-        message: "请求过于频繁，请稍后重试",
-        attribution: {
-          source: "provider",
-          reason: "unknown",
-          providerId: "account:zai-individual-coding-plan",
-          providerErrorCode: "1308",
-          retryable: false,
-        },
-      },
-      providerBusinessRecoveryAction: null,
-    });
-
-    expect(payload.properties).toMatchObject({
-      error_source: "provider",
-      failure_reason: "quota_exhausted",
-    });
   });
 
   it("uses generic HTTP evidence when the adapter reason is unknown", () => {
@@ -1279,65 +1196,26 @@ describe("chat error banner telemetry", () => {
     });
   });
 
-  it("normalizes provider evidence that previously remained unknown", () => {
-    const cases = [
-      {
-        name: "BigModel safety rejection",
-        message: "[1301][Sensitive content rejected]",
-        error: {
-          code: "model_request_failed",
-          message: "[1301][Sensitive content rejected]",
-          attribution: {
-            source: "provider" as const,
-            reason: "unknown",
-            providerId: "account:bigmodel-individual-coding-plan",
-            providerErrorCode: "1301",
-          },
-        },
-      },
-      {
-        name: "generic provider bad request",
+  it("normalizes generic provider bad-request evidence that previously remained unknown", () => {
+    const payload = buildChatErrorBannerTelemetryPayload({
+      displayMessage: "No endpoints found that support image input",
+      error: {
+        code: "AiSdkModelAdapterError",
         message: "No endpoints found that support image input",
-        error: {
-          code: "AiSdkModelAdapterError",
-          message: "No endpoints found that support image input",
-          attribution: {
-            source: "provider" as const,
-            reason: "unknown",
-            providerId: "custom-provider",
-            providerErrorCode: "BAD_REQUEST",
-          },
+        attribution: {
+          source: "provider",
+          reason: "unknown",
+          providerId: "custom-provider",
+          providerErrorCode: "BAD_REQUEST",
         },
       },
-      {
-        name: "provider method not allowed",
-        message: "method not allowed",
-        error: {
-          code: "AiSdkModelAdapterError",
-          message: "method not allowed",
-          attribution: {
-            source: "provider" as const,
-            reason: "unknown",
-            providerId: "account:zai-start-plan",
-            providerErrorCode: "3012",
-            statusCode: 405,
-          },
-        },
-      },
-    ] as const;
+      providerBusinessRecoveryAction: null,
+    });
 
-    for (const testCase of cases) {
-      const payload = buildChatErrorBannerTelemetryPayload({
-        displayMessage: testCase.message,
-        error: testCase.error,
-        providerBusinessRecoveryAction: null,
-      });
-
-      expect(payload.properties, testCase.name).toMatchObject({
-        error_source: "provider",
-        failure_reason: "invalid_request",
-      });
-    }
+    expect(payload.properties).toMatchObject({
+      error_source: "provider",
+      failure_reason: "invalid_request",
+    });
   });
 
   it("does not invent a reason for an evidence-free unknown adapter failure", () => {

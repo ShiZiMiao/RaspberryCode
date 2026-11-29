@@ -68,15 +68,13 @@
           写标记[S][src]；规则带 notice 且气泡标记 < revision 时挂起气泡
 ```
 
-- 判定只看 View 对当前选择解析出的 `effectiveSelection`。账号套餐会按当前连接重映射，
-  不能只看存储的 providerId。当前选择失效（模型下架、套餐连接不可用）时不迁移，保持
-  既有“留空等用户重选”行为。
-- 官方 Provider：有效 Provider 满足任一条件：
-  - `config.access.type === "zhipu-account"`（Start / 个人 / 团队套餐）；
-  - `templateId` 属于 `OFFICIAL_PROVIDER_TEMPLATE_IDS`（`zai-api`、`zai-standard-api`、
-    `bigmodel-api`、`bigmodel-standard-api`）。其他模板和完全自定义 Provider 不算。
+- 判定只看 View 对当前选择解析出的 `effectiveSelection`。当前选择失效（模型下架、Provider
+  不可用）时不迁移，保持既有“留空等用户重选”行为。
+- 官方 Provider：有效 Provider 的 `templateId` 属于 `OFFICIAL_PROVIDER_TEMPLATE_IDS`
+  （`zai-api`、`zai-standard-api`、`bigmodel-api`、`bigmodel-standard-api`）。其他模板和
+  完全自定义 Provider 不算；账号登录能力已删除，不再按 `zhipu-account` 判定。
 - 新选择：`{ 原 providerId, targetModelId, 档位 }`。目标模型支持原档位则保留，否则与菜单
-  主动选模型相同取 `completeNewModelSelection` 的档位。保留原 providerId，账号套餐重映射继续生效。
+  主动选模型相同取 `completeNewModelSelection` 的档位。保留原 providerId。
 - 目标模型不在有效 Provider 的可用列表时不写标记，之后列表中出现该模型时，下次打开会迁移；
   若气泡已弹过，这次迁移不再提示。
 

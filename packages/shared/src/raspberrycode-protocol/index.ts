@@ -36,7 +36,6 @@ export { conversationQuoteSchema, conversationQuotesSchema } from "../conversati
 // 上述旧协议 client/server 组删除时，本文件整体删除。
 // 注：外部零消费 schema 多为存活 schema 联合的内部依赖，随宿主文件一起处理，勿单删。
 import { z } from "zod";
-import { accountProviderUnavailableReasonSchema } from "../account-provider-state.js";
 import { bashOutputDisplaySchema } from "../bash-output-display.js";
 import { raspberrycodeAutomationBotDeliveryTargetSchema } from "../bots.js";
 import { executionOutputPreviewSchema } from "../execution-output-preview.js";
@@ -1267,53 +1266,6 @@ export const raspberrycodeModelOptionSchema = z
   })
   .strict();
 export type RaspberryCodeModelOption = z.infer<typeof raspberrycodeModelOptionSchema>;
-
-export const raspberrycodeAccountAccessSchema = z.discriminatedUnion("planKind", [
-  z
-    .object({
-      type: z.literal("zhipu-account"),
-      family: z.enum(["zai", "bigmodel"]),
-      planKind: z.literal("start-plan"),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal("zhipu-account"),
-      family: z.enum(["zai", "bigmodel"]),
-      planKind: z.literal("individual-coding-plan"),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal("zhipu-account"),
-      family: z.enum(["zai", "bigmodel"]),
-      planKind: z.literal("team-coding-plan"),
-      productId: nonEmptyString,
-      organizationId: nonEmptyString,
-      projectId: nonEmptyString,
-    })
-    .strict(),
-]);
-export type RaspberryCodeAccountAccess = z.infer<typeof raspberrycodeAccountAccessSchema>;
-
-/** Active Model 固定的账号访问类别；当前商品和 Team scope 由账号服务在请求期解析。 */
-export const raspberrycodeProviderAccountAccessSchema = z
-  .object({
-    type: z.literal("zhipu-account"),
-    accountType: z.enum(["zai", "bigmodel"]),
-    // `highspeed` 指加速卡这一账号访问类别（隐藏 Provider + 免签网关），与模型名
-    // GLM-5.1-Highspeed 无关，仅字面重合。见 docs/highspeed/highspeed-access-mode-migration.md。
-    mode: z.enum([
-      "start-plan",
-      "individual-coding-plan",
-      "team-coding-plan",
-      "off-peak",
-      "highspeed",
-    ]),
-    entitled: z.boolean(),
-  })
-  .strict();
-export type RaspberryCodeProviderAccountAccess = z.infer<typeof raspberrycodeProviderAccountAccessSchema>;
 
 export type RaspberryCodeSessionMode = z.infer<typeof raspberrycodeSessionModeSchema>;
 export type RaspberryCodeSessionKind = z.infer<typeof raspberrycodeSessionKindSchema>;
@@ -2689,39 +2641,6 @@ export type RaspberryCodeProviderTestModelConnectivityResult = z.infer<
   typeof raspberrycodeProviderTestModelConnectivityResultSchema
 >;
 
-export const raspberrycodeProviderUpdateAccountConfigParamsSchema = z
-  .object({
-    revision: nonEmptyString,
-    basedOnRaspberryCodeBuiltinRevision: nonEmptyString,
-    // Provider Config 的字段校验由 @raspberrycode/provider 负责；协议层只约束可传输信封。
-    providers: z.record(z.string(), z.unknown()),
-    // 账号状态与 Overlay 必须一起传递，否则 Worker 会丢失非当前套餐的执行门禁。
-    states: z.record(
-      z.string(),
-      z
-        .object({
-          availability: z.enum(["available", "pending", "unavailable", "unknown"]),
-          entitled: z.boolean(),
-          unavailableReason: accountProviderUnavailableReasonSchema.optional(),
-          current: z.boolean().optional(),
-          connectionKey: z.string().optional(),
-          effectiveAt: z.number().finite().optional(),
-        })
-        .strict(),
-    ),
-  })
-  .strict();
-export const raspberrycodeProviderUpdateAccountConfigResultSchema = z
-  .object({
-    // 收到账号结果不代表配套 Built-in 已到达；应用版本只能读取 Registry 快照。
-    receivedRevision: nonEmptyString,
-    providerCount: z.number().int().nonnegative(),
-    status: z.enum(["received", "unchanged"]),
-  })
-  .strict();
-export type RaspberryCodeProviderUpdateAccountConfigResult = z.infer<
-  typeof raspberrycodeProviderUpdateAccountConfigResultSchema
->;
 /** Worker 从所属 Environment 的正式 Config Store 重建进程内 Provider Registry。 */
 export const raspberrycodeProviderRefreshRegistryParamsSchema = z
   .object({
@@ -2931,7 +2850,6 @@ export const raspberrycodeProviderRuntimeHeadersRequestParamsSchema = z
     workspace: raspberrycodeWorkspaceRefSchema,
     modelSelection: modelSelectionSchema,
     providerId: nonEmptyString,
-    accountAccess: raspberrycodeProviderAccountAccessSchema.optional(),
     expectedAccountScope: z
       .string()
       .regex(/^[a-f0-9]{64}$/)
@@ -4389,8 +4307,6 @@ export const raspberrycodeProtocolMethods = {
   sessionSetMode: "session/setMode",
   workspaceReadPresentation: "workspace/readPresentation",
   workspaceHookTrustGrant: "workspace/hooks/trustGrant",
-  // 进程级 Account Provider Config 与 workspace 运行目录分离。
-  providerUpdateAccountConfig: "provider/updateAccountConfig",
   providerRefreshRegistry: "provider/refreshRegistry",
   workspaceUpdateInteractionPreferences: "workspace/updateInteractionPreferences",
   workspaceUpdateModelIoPreferences: "workspace/updateModelIoPreferences",

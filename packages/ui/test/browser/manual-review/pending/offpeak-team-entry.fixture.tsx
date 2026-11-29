@@ -22,10 +22,8 @@ const view = {
       issues: [],
       effectiveConfig: {
         access: {
-          type: "zhipu-account",
-          accountType: family,
-          mode: "team-coding-plan",
-          entitled: !query.has("noPlan"),
+          type: "api-key",
+          apiKey: "fixture",
         },
       },
     },
@@ -50,7 +48,7 @@ const services = {
       return { code: 0, data: [] };
     },
   },
-  codingPlanSubscriptionService: {
+  platformClientConfigService: {
     async getOffPeakClientConfig() {
       return {
         enabled: !query.has("grayOff"),

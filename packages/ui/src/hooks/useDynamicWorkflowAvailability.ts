@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import type { ICodingPlanSubscriptionService, IRaspberryCodeAgentService } from "@raspberrycode/services";
+import type { IPlatformClientConfigService, IRaspberryCodeAgentService } from "@raspberrycode/services";
 import type { DynamicWorkflowMode } from "@raspberrycode/shared";
 import { logger } from "@/logger.js";
 import {
@@ -25,7 +25,7 @@ export function useDynamicWorkflowAvailability(): DynamicWorkflowAvailabilitySna
  * 取数与失败重试的规则见 dynamicWorkflowAvailabilityStore。
  */
 export function useDynamicWorkflowAvailabilityLoader(
-  service: ICodingPlanSubscriptionService,
+  service: IPlatformClientConfigService,
 ): void {
   const ensureLoaded = useDynamicWorkflowAvailabilityStore((state) => state.ensureLoaded);
   useEffect(() => {
@@ -45,9 +45,9 @@ export function useDynamicWorkflowUserModeSync(params: {
   settingsLoaded: boolean;
   userMode: DynamicWorkflowMode | undefined;
   raspberrycodeAgentService: Pick<IRaspberryCodeAgentService, "syncDynamicWorkflowUserMode">;
-  codingPlanSubscriptionService: ICodingPlanSubscriptionService;
+  platformClientConfigService: IPlatformClientConfigService;
 }): void {
-  const { settingsLoaded, userMode, raspberrycodeAgentService, codingPlanSubscriptionService } = params;
+  const { settingsLoaded, userMode, raspberrycodeAgentService, platformClientConfigService } = params;
   const reload = useDynamicWorkflowAvailabilityStore((state) => state.reload);
   const observedRef = useRef<{ userMode: DynamicWorkflowMode | undefined } | null>(null);
   const chainRef = useRef<Promise<void>>(Promise.resolve());
@@ -64,7 +64,7 @@ export function useDynamicWorkflowUserModeSync(params: {
           error: error instanceof Error ? error.message : String(error),
         });
       }
-      await reload(codingPlanSubscriptionService);
+      await reload(platformClientConfigService);
     });
-  }, [codingPlanSubscriptionService, reload, settingsLoaded, userMode, raspberrycodeAgentService]);
+  }, [platformClientConfigService, reload, settingsLoaded, userMode, raspberrycodeAgentService]);
 }

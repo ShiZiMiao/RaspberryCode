@@ -253,7 +253,8 @@ fi
 
 # ── Step 2i: Font Installation (from CDN) ──
 echo "--- [9/10] Font Installation ---"
-FONT_CDN_BASE="https://z-cdn.chatglm.cn/office-skill/fonts"
+# 中立化：字体 CDN 必须由部署方显式配置，不内置任何品牌域名；未配置时跳过下载并使用系统字体。
+FONT_CDN_BASE="${OFFICE_SKILL_FONT_CDN_BASE:-}"
 FONT_LIST="$SCRIPT_DIR/font_list.txt"
 
 if [ "$PLATFORM" = "mac" ]; then
@@ -264,7 +265,9 @@ fi
 mkdir -p "$USER_FONT_DIR"
 
 MARKER="$USER_FONT_DIR/.office-skill-fonts-installed"
-if [ -f "$MARKER" ]; then
+if [ -z "$FONT_CDN_BASE" ]; then
+    warn "OFFICE_SKILL_FONT_CDN_BASE not configured; skipping font download and using system fonts."
+elif [ -f "$MARKER" ]; then
     ok "Fonts already installed (marker found). To re-install, delete $MARKER"
 else
     if [ ! -f "$FONT_LIST" ]; then

@@ -16,6 +16,73 @@ if (requestedEnv !== "test" && requestedEnv !== "production") {
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+// 分享/远控依赖本地 share Worker；dev 启动时自动拉起，避免「share service is not configured」。
+const LOCAL_SHARE_BASE_URL = "http://127.0.0.1:8787";
+const LOCAL_SHARE_REGISTRATION_TOKEN = "dev-registration-token";
+const shareDevEnv = {
+  RASPBERRYCODE_SHARE_API_BASE:
+    process.env.RASPBERRYCODE_SHARE_API_BASE?.trim() || LOCAL_SHARE_BASE_URL,
+  RASPBERRYCODE_SHARE_REGISTRATION_TOKEN:
+    process.env.RASPBERRYCODE_SHARE_REGISTRATION_TOKEN?.trim() ||
+    LOCAL_SHARE_REGISTRATION_TOKEN,
+};
+let localShareService = null;
+
+async function isShareServiceReady(baseUrl) {
+  try {
+    // capabilities 需要鉴权，401 也说明 Worker 已经就绪；只把网络失败视为未就绪。
+    await fetch(`${baseUrl}/shares/capabilities`, {
+      signal: AbortSignal.timeout(1500),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function ensureLocalShareService() {
+  const baseUrl = shareDevEnv.RASPBERRYCODE_SHARE_API_BASE;
+  if (!/^http:\/\/127\.0\.0\.1:8787\/?$/u.test(baseUrl)) return;
+  if (await isShareServiceReady(baseUrl)) {
+    console.log(`[dev] local share service already running at ${baseUrl}`);
+    return;
+  }
+  console.log(`[dev] starting local share service at ${baseUrl}`);
+  const child = spawn(
+    pnpmCommand,
+    ["dlx", "wrangler", "dev", "--local", "--port", "8787", "--inspector-port", "9230"],
+    {
+      cwd: join(repoRoot, "apps", "share-cloudflare"),
+      env: process.env,
+      stdio: "inherit",
+      shell: process.platform === "win32",
+    },
+  );
+  localShareService = child;
+  child.on("error", (error) => {
+    console.warn(`[dev] local share service failed to start: ${error.message}`);
+  });
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
+    if (await isShareServiceReady(baseUrl)) {
+      console.log(`[dev] local share service ready at ${baseUrl}`);
+      return;
+    }
+    await new Promise((resolveWait) => setTimeout(resolveWait, 500));
+  }
+  console.warn("[dev] local share service did not become ready within 90s");
+}
+
+function stopLocalShareService() {
+  const child = localShareService;
+  localShareService = null;
+  if (!child || child.exitCode !== null) return;
+  if (process.platform === "win32") {
+    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    return;
+  }
+  child.kill("SIGTERM");
+}
 // Computer Use Helper 只由真实 producer 提供；开源占位包下不构建 Helper、不注入 Helper 环境。
 // 见 docs/desktop/computer-use-producer-detection.md。
 const hasComputerUseProducer = isRealComputerUseProducerInstalled({
@@ -71,6 +138,7 @@ function run(command, args) {
           ...process.env,
           RASPBERRYCODE_ENV: requestedEnv,
           RASPBERRYCODE_DESKTOP_AGENT_BYTECODE: agentBytecode ? "1" : "0",
+          ...shareDevEnv,
           ...computerUseDevEnv,
         },
         process.execPath,
@@ -98,6 +166,8 @@ function run(command, args) {
 }
 
 try {
+  // 分享/远控是 dev 验收的一部分：先拉起本地 share Worker，再启动桌面 App。
+  await ensureLocalShareService();
   if (process.platform === "darwin" && hasComputerUseProducer) {
     await run(process.execPath, [
       resolve(repoRoot, "scripts/build-cua-helper-app.mjs"),
@@ -121,5 +191,7 @@ try {
   await run(pnpmCommand, ["--filter", "@raspberrycode/desktop", "dev:runtime"]);
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
+  process.exitCode = 1;
+} finally {
+  stopLocalShareService();
 }

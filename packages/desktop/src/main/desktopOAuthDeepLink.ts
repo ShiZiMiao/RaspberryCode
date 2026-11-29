@@ -3,17 +3,8 @@ import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { app, BrowserWindow, dialog } from "electron";
 import type { WebContents } from "electron";
-import {
-  type Locale,
-  type OAuthProviderId,
-  type OAuthStateRegistration,
-  PlatformChannels,
-} from "@raspberrycode/shared";
-import {
-  extractWorkspaceOpenPath,
-  isOAuthCallbackUrl,
-  isWorkspaceOpenUrl,
-} from "./desktopDeepLinkUrl.js";
+import { type Locale, PlatformChannels } from "@raspberrycode/shared";
+import { extractWorkspaceOpenPath, isWorkspaceOpenUrl } from "./desktopDeepLinkUrl.js";
 import { registerLinuxDeepLinkProtocol } from "./desktopLinuxDeepLinkRegistration.js";
 import { isElectronAppPackaged } from "./desktopElectronApp.js";
 
@@ -32,46 +23,15 @@ export interface ExternalWorkspaceOpenDialogCopy {
   detail: (path: string) => string;
 }
 
-interface OAuthRouteTarget {
-  windowId: number;
-  provider?: OAuthProviderId;
-}
-
-const oauthStateToWindow = new Map<string, OAuthRouteTarget>();
 const rendererReadyWebContentsIds = new Set<number>();
-let pendingDeepLinkUrl: string | null = null;
 let pendingOpenWorkspaceRequest: {
   path: string;
   targetWebContentsId?: number;
 } | null = null;
 
-export function parseOAuthStateRegistration(payload: unknown): OAuthStateRegistration | null {
-  if (!payload || typeof payload !== "object") {
-    return null;
-  }
-
-  const candidate = payload as {
-    state?: unknown;
-    provider?: unknown;
-  };
-
-  if (typeof candidate.state !== "string" || candidate.state.trim() === "") {
-    return null;
-  }
-
-  if (candidate.provider != null && typeof candidate.provider !== "string") {
-    return null;
-  }
-
-  return {
-    state: candidate.state.trim(),
-    ...(typeof candidate.provider === "string" ? { provider: candidate.provider } : {}),
-  };
-}
-
 function focusDeepLinkTargetWindow(targetWindow: BrowserWindow): void {
   // macOS 的 open-url 回调只会把 URL 投递给当前实例，不会自动把窗口带回前台。
-  // 之前这里只做了 IPC 转发，用户完成 OAuth 或从系统服务打开目录后仍停留在外部应用。
+  // 之前这里只做了 IPC 转发，用户从系统服务打开目录后仍停留在外部应用。
   // 这里在路由成功后显式激活并聚焦目标窗口，统一多平台回跳体验。
   if (targetWindow.isMinimized()) {
     targetWindow.restore();
@@ -86,10 +46,6 @@ function focusDeepLinkTargetWindow(targetWindow: BrowserWindow): void {
   }
 
   targetWindow.focus();
-}
-
-function hasOAuthAuthorizationCode(parsedUrl: URL): boolean {
-  return parsedUrl.searchParams.has("code") || parsedUrl.searchParams.has("authCode");
 }
 
 export function isValidLocalWorkspaceDirectory(path: string): boolean {
@@ -226,88 +182,48 @@ export function handleDeepLink(
     return false;
   }
 
-  if (isWorkspaceOpenUrl(parsedUrl)) {
-    const workspacePath = extractWorkspaceOpenPath(parsedUrl);
-    if (!workspacePath) {
-      logger.warn("[deep-link] 工作区打开请求缺少 path，已忽略", {
-        host: parsedUrl.hostname,
-        path: parsedUrl.pathname,
-      });
-      return false;
-    }
-
-    if (isNetworkWorkspacePath(workspacePath)) {
-      // Windows UNC 路径在 statSync 校验阶段就会触发 SMB 认证。
-      // deep link 是外部输入，必须在任何文件系统探测前拒绝网络路径。
-      logger.warn("[deep-link] 网络工作区路径已拒绝", { path: workspacePath });
-      return false;
-    }
-
-    if (options.canOpenWorkspace && !options.canOpenWorkspace(workspacePath)) {
-      // 强制升级是进程级 gate，workspace deep link 不能先进入缓存/投递路径。
-      logger.warn("[deep-link] 工作区打开请求被当前启动 gate 阻止", { path: workspacePath });
-      options.onWorkspaceOpenBlocked?.(workspacePath);
-      return true;
-    }
-
-    const targetWindow = options.resolveApplicationWindow
-      ? options.resolveApplicationWindow()
-      : (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null);
-    // raspberrycode://workspace/open 来自浏览器/IM 等外部应用，不能等同于用户在
-    // RaspberryCode 内部选择目录；确认必须发生在 statSync 之前，避免项目配置被静默信任。
-    if (
-      !confirmExternalWorkspaceOpen(workspacePath, logger, targetWindow, options.confirmationCopy)
-    ) {
-      return true;
-    }
-
-    return handleOpenWorkspacePath(workspacePath, logger, {
-      allowWithoutReadyWindow: true,
-      resolveApplicationWindow: options.resolveApplicationWindow,
-    });
-  }
-
-  if (!isOAuthCallbackUrl(parsedUrl)) {
+  if (!isWorkspaceOpenUrl(parsedUrl)) {
     return false;
   }
 
-  const state = parsedUrl.searchParams.get("state");
-  if (!state) {
-    logger.warn("[deep-link] OAuth 回调缺少 state，忽略此次回调", {
-      protocol: parsedUrl.protocol,
+  const workspacePath = extractWorkspaceOpenPath(parsedUrl);
+  if (!workspacePath) {
+    logger.warn("[deep-link] 工作区打开请求缺少 path，已忽略", {
       host: parsedUrl.hostname,
       path: parsedUrl.pathname,
     });
     return false;
   }
 
-  const routeTarget = oauthStateToWindow.get(state);
-  const targetWindow = routeTarget
-    ? BrowserWindow.getAllWindows().find((window) => window.webContents.id === routeTarget.windowId)
-    : null;
-  const shouldCompleteOAuthRoute = hasOAuthAuthorizationCode(parsedUrl);
+  if (isNetworkWorkspacePath(workspacePath)) {
+    // Windows UNC 路径在 statSync 校验阶段就会触发 SMB 认证。
+    // deep link 是外部输入，必须在任何文件系统探测前拒绝网络路径。
+    logger.warn("[deep-link] 网络工作区路径已拒绝", { path: workspacePath });
+    return false;
+  }
 
-  if (targetWindow) {
-    targetWindow.webContents.send(PlatformChannels.OAuthCallback, url);
-    if (shouldCompleteOAuthRoute) {
-      oauthStateToWindow.delete(state);
-    }
-    focusDeepLinkTargetWindow(targetWindow);
-    logger.info("[deep-link] OAuth 回调路由成功", {
-      state,
-      windowId: targetWindow.webContents.id,
-      provider: routeTarget?.provider,
-      completed: shouldCompleteOAuthRoute,
-    });
+  if (options.canOpenWorkspace && !options.canOpenWorkspace(workspacePath)) {
+    // 强制升级是进程级 gate，workspace deep link 不能先进入缓存/投递路径。
+    logger.warn("[deep-link] 工作区打开请求被当前启动 gate 阻止", { path: workspacePath });
+    options.onWorkspaceOpenBlocked?.(workspacePath);
     return true;
   }
 
-  pendingDeepLinkUrl = url;
-  logger.warn("[deep-link] OAuth 回调未命中目标窗口，先缓存等待 renderer ready", {
-    state,
-    hasRouteTarget: Boolean(routeTarget),
+  const targetWindow = options.resolveApplicationWindow
+    ? options.resolveApplicationWindow()
+    : (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null);
+  // raspberrycode://workspace/open 来自浏览器/IM 等外部应用，不能等同于用户在
+  // RaspberryCode 内部选择目录；确认必须发生在 statSync 之前，避免项目配置被静默信任。
+  if (
+    !confirmExternalWorkspaceOpen(workspacePath, logger, targetWindow, options.confirmationCopy)
+  ) {
+    return true;
+  }
+
+  return handleOpenWorkspacePath(workspacePath, logger, {
+    allowWithoutReadyWindow: true,
+    resolveApplicationWindow: options.resolveApplicationWindow,
   });
-  return false;
 }
 
 export function registerDeepLinkProtocol(
@@ -364,23 +280,9 @@ export function registerDeepLinkProtocol(
   }
 }
 
-export function registerOAuthState(windowId: number, registration: OAuthStateRegistration): void {
-  oauthStateToWindow.set(registration.state, {
-    windowId,
-    provider: registration.provider,
-  });
-
-  setTimeout(() => oauthStateToWindow.delete(registration.state), 5 * 60 * 1000);
-}
-
 export function deliverPendingDeepLink(webContents: WebContents): boolean {
   rendererReadyWebContentsIds.add(webContents.id);
 
-  const hasPendingOAuthCallback = pendingDeepLinkUrl != null;
-  if (hasPendingOAuthCallback) {
-    webContents.send(PlatformChannels.OAuthCallback, pendingDeepLinkUrl);
-    pendingDeepLinkUrl = null;
-  }
   if (
     pendingOpenWorkspaceRequest &&
     (pendingOpenWorkspaceRequest.targetWebContentsId == null ||
@@ -389,18 +291,12 @@ export function deliverPendingDeepLink(webContents: WebContents): boolean {
     webContents.send(PlatformChannels.OpenWorkspacePath, pendingOpenWorkspaceRequest.path);
     pendingOpenWorkspaceRequest = null;
   }
-  return hasPendingOAuthCallback;
+  return false;
 }
 
-export function clearOAuthRoutesForWindow(windowId: number): void {
+export function clearDeepLinkRoutesForWindow(windowId: number): void {
   rendererReadyWebContentsIds.delete(windowId);
   if (pendingOpenWorkspaceRequest?.targetWebContentsId === windowId) {
     pendingOpenWorkspaceRequest = null;
-  }
-
-  for (const [state, routeTarget] of oauthStateToWindow) {
-    if (routeTarget.windowId === windowId) {
-      oauthStateToWindow.delete(state);
-    }
   }
 }

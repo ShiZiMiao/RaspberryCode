@@ -1,8 +1,8 @@
-import type { ICodingPlanSubscriptionService } from "@raspberrycode/services";
+import type { IPlatformClientConfigService } from "@raspberrycode/services";
 import type { RequestVerificationProof } from "@raspberrycode/shared";
 export function useRequestVerificationPrewarm(_visible: boolean): void {}
 export async function prepareRequestVerificationClaim(
-  _service: ICodingPlanSubscriptionService,
+  _service: IPlatformClientConfigService,
   signal: AbortSignal,
   _onVerifying: () => void,
 ): Promise<RequestVerificationProof | undefined> {

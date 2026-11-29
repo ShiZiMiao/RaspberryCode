@@ -251,5 +251,5 @@ Before calling `html2pdf-next.js`, run the validator:
 ### Output
 - [ ] **Vector PDF** via `html2pdf-next.js` (not screenshot)
 - [ ] **HTML source file** delivered alongside PDF
-- [ ] **PDF metadata** set via `pdf.py meta.brand`
+- [ ] **PDF metadata** set via `pdf.py meta.stamp`
 - [ ] **QA passed** via `pdf_qa.py --no-tables`

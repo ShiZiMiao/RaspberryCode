@@ -13,10 +13,9 @@ ModelFactory。
 Desktop Environment                     Remote Environment
 ===================                     ==================
 Desktop app-global settings             Remote RaspberryCode Built-in Config
-Desktop OAuth / UI state                Remote Personal Provider Config
-Local Provider Runtime                  Remote Account Provider Config
-Local Registry                          Remote Credential Store
-                                        Remote Registry
+Desktop UI state                        Remote Personal Provider Config
+Local Provider Runtime                  Remote Credential Store
+Local Registry                          Remote Registry
         |                                     |
         | remote settings/selection/task RPC  |
         +------------------------------------>|
@@ -31,7 +30,6 @@ Desktop 不向 Remote Worker 注入以下内容：
 
 - 完整 Provider Registry 或其序列化快照；
 - Runtime Model 或 Provider/Model 静态配置快照；
-- Desktop Account Provider Config；
 - Desktop API Key、JWT、Team Runtime Key 或动态请求 Header。
 
 旧 `workspace/updateProviderRegistry`、`RaspberryCodeProviderRegistrySnapshot` 和
@@ -63,8 +61,7 @@ Renderer 面对的 remote workspace ServiceCollection 可以混合本地 UI Serv
 ```text
 Environment Provider Sources
 ├─ RaspberryCode Built-in Config
-├─ Personal Provider Config
-└─ Account Provider Config
+└─ Personal Provider Config
           |
           +-------------------+
           |                   |
@@ -73,10 +70,6 @@ Environment Provider Sources
           |                   |
      Settings/View       ModelFactory/Execution
 ```
-
-Host 可以通过 `provider/updateAccountConfig` 把本 Environment 的无 Secret Account Overlay 发送给自己的
-Core Worker。该协议只承载 `revision + basedOnRaspberryCodeBuiltinRevision + ProviderConfigMap`，不承载 API Key、
-JWT 或动态 Header。它是进程间一致性机制，不是 Desktop-to-remote Provider 同步。
 
 Host 与 Worker 的 Registry 都由 Source 变化后自行重建；Registry View 不跨进程共享。已经创建的 Active
 Model 保持创建时冻结的事实，新 View 只影响后续创建的 Model。

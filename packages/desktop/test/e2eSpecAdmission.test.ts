@@ -250,7 +250,7 @@ describe("desktop E2E environment-gated formal spec admission", () => {
     expect(scheduled.some((spec) => spec.includes("/manual-review/"))).toBe(false);
   });
 
-  it.each(["bots", "settings", "feedback"])(
+  it.each(["bots", "settings", "workspace"])(
     "keeps explicit %s candidates discoverable",
     async (domain) => {
       const fixture = await mkdtemp(join(tmpdir(), "e2e-spec-discovery-"));
@@ -384,7 +384,6 @@ describe("desktop E2E environment-gated formal spec admission", () => {
 
   it.each([
     "configuration/conversation-session-r3-live-zapi.test.ts",
-    "configuration/conversation-session-r3-live-bigmodel-team.test.ts",
     "installation/conversation-session-r3-install-environment.test.ts",
   ])("requires explicit specialized setup for %s", (suffix) => {
     const env = {

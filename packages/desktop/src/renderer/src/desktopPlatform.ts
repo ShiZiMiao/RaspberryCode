@@ -49,9 +49,6 @@ export function createDesktopPlatform(options: {
     loadMcpFromUserDirectory: (payload) => window.raspberrycode.loadMcpFromUserDirectory(payload),
     saveMcpToUserDirectory: (payload) => window.raspberrycode.saveMcpToUserDirectory(payload),
     openExternal: (url) => window.raspberrycode.openExternal(url),
-    openFeedback: () => window.raspberrycode.executeDesktopCommand(DesktopCommandIds.OpenFeedback),
-    openCommunity: () => window.raspberrycode.executeDesktopCommand(DesktopCommandIds.OpenCommunity),
-    canOpenCommunity: (locale) => window.raspberrycode.canOpenCommunity(locale),
     openInFileManager: (path) => window.raspberrycode.openInFileManager(path),
     openExternalFile: (path) => window.raspberrycode.openExternalFile(path),
     openCuaPermissionOnboarding: window.raspberrycode.openCuaPermissionOnboarding
@@ -67,8 +64,6 @@ export function createDesktopPlatform(options: {
     startCuaHelperPermissionDrag: window.raspberrycode.startCuaHelperPermissionDrag
       ? () => window.raspberrycode.startCuaHelperPermissionDrag?.()
       : undefined,
-    registerOAuthState: (payload) => window.raspberrycode.registerOAuthState(payload),
-    onOAuthCallback: (callback) => window.raspberrycode.onOAuthCallback(callback),
     notifyRendererReady: () => window.raspberrycode.notifyRendererReady(),
     syncTelemetryContext: (context) => window.raspberrycode.syncTelemetryContext(context),
     reportTelemetryEvent: (payload) => window.raspberrycode.reportTelemetryEvent(payload),
@@ -131,8 +126,6 @@ export function createDesktopPlatform(options: {
       return window.raspberrycode.onOpenWorkspace?.(handler) ?? (() => {});
     },
     onOpenWorkspacePath: (handler) => window.raspberrycode.onOpenWorkspacePath?.(handler) ?? (() => {}),
-    onOpenFeedbackDialog: (handler) => window.raspberrycode.onOpenFeedbackDialog?.(handler) ?? (() => {}),
-    onOpenTicketsPanel: (handler) => window.raspberrycode.onOpenTicketsPanel?.(handler) ?? (() => {}),
     onWindowFullscreenChanged: (handler) => window.raspberrycode.onWindowFullscreenChanged(handler),
     getDesktopWindowChromeState: window.raspberrycode.getDesktopWindowChromeState
       ? () => window.raspberrycode.getDesktopWindowChromeState!()

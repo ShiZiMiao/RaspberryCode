@@ -37,10 +37,27 @@ export class RelayRoom {
     server.accept();
 
     if (role === "device") {
-      this.device?.close(1000, "replaced");
+      if (this.device) {
+        // 先告知旧连接被替换，再关闭；客户端据此停止重连，避免多窗口互相踢下线。
+        this.send(this.device, {
+          type: "error",
+          code: "KICKED",
+          message: "replaced by another connection",
+          server_ts: nowSeconds(),
+        });
+        this.device.close(1000, "replaced");
+      }
       this.device = server;
     } else {
-      this.terminal?.close(1000, "replaced");
+      if (this.terminal) {
+        this.send(this.terminal, {
+          type: "error",
+          code: "KICKED",
+          message: "replaced by another connection",
+          server_ts: nowSeconds(),
+        });
+        this.terminal.close(1000, "replaced");
+      }
       this.terminal = server;
     }
 

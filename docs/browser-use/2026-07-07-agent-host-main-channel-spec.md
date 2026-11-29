@@ -53,7 +53,7 @@ main: desktopHostProcess child.on("message") case BrowserExecuteRequest
 - `browserControlMainBridge` 作为 `createRaspberryCodeAgentService` 的可选依赖注入（`RaspberryCodeAgentServiceDeps` 加字段），desktop host 装配时传入。
 
 ### host↔main bridge（`packages/desktop/src/host/browserControlMainBridge.ts` 新，或并入 host/index.ts）
-- 仿 `createFullFeedbackLogArchiveViaMain`：`pendingBrowserExecute = Map<requestId,{resolve,reject,timer}>`；`execute(payload)` → `parentPort.postMessage({type:HostResponseTypes.BrowserExecuteRequest, requestId, payload})` + 超时（默认 30s，navigate/screenshot 可长）。
+- 仿 host↔main pending request 模式：`pendingBrowserExecute = Map<requestId,{resolve,reject,timer}>`；`execute(payload)` → `parentPort.postMessage({type:HostResponseTypes.BrowserExecuteRequest, requestId, payload})` + 超时（默认 30s，navigate/screenshot 可长）。
 - `requestId` 是 pending Promise 的 correlation key。Map 已存在同 ID 时必须立即返回
   `duplicate_request_id`，不得覆盖；该规则不按 session/scope 放宽，因为结果回包只携带裸 requestId。
 - timeout、发送异常与结果回传只能 compare-and-delete 自己捕获的 `PendingEntry`，不得无条件删除同 key。

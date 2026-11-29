@@ -1,122 +1,29 @@
-import type {
-  ApiClient,
-  AppUsageRequest,
-  AppUsageSnapshot,
-  CodingPlanUsageRequest,
-  CodingPlanUsageSnapshot,
-  CodingPlanRegularTpsRequest,
-  UsageEntitlementRequest,
-  UsageEntitlementSnapshot,
-  UsageStatsRequest,
-  UsageStatsSnapshot,
-} from "@raspberrycode/shared";
-import { isCodingPlanModelProviderId } from "@raspberrycode/shared";
-import type { ICredentialService } from "../credential/credential.js";
+import type { AppUsageRequest, AppUsageSnapshot } from "@raspberrycode/shared";
 import type { IRaspberryCodeAgentService } from "../raspberrycode-agent/raspberrycodeAgent.js";
 import type { IUsageStatsService } from "./usageStats.js";
-import {
-  MeteredUsageQuotaProvider,
-  type UsageApiAuthorizationRequest,
-  type UsageApiAuthorization,
-} from "./providers/meteredUsageQuotaProvider.js";
 
 interface UsageStatsServiceDependencies {
-  apiClient: ApiClient;
-  resolveApiAuthorization?: (
-    request: UsageApiAuthorizationRequest,
-  ) => Promise<UsageApiAuthorization | null>;
-  credentialService?: Pick<ICredentialService, "load">;
-  env?: NodeJS.ProcessEnv;
   /** App Usage 经 RaspberryCode Protocol 读取 agent 数据库真实统计。 */
   raspberrycodeAgentService: Pick<IRaspberryCodeAgentService, "getAppUsageStats">;
 }
 
-const CODING_PLAN_REGULAR_TPS_CACHE_MS = 5 * 60_000;
-
-function isCodingPlanProviderId(providerId: string | undefined): boolean {
-  return Boolean(providerId && isCodingPlanModelProviderId(providerId));
-}
-
+/**
+ * 用量统计只保留本地 App Usage。
+ *
+ * 原 Coding Plan / Start Plan 额度查询依赖上游 BigModel monitor 接口，
+ * 与产品中立化目标冲突，已随登录/套餐体系一并移除。
+ */
 export function createUsageStatsService(
   dependencies: UsageStatsServiceDependencies,
 ): IUsageStatsService {
-  const quotaProvider = new MeteredUsageQuotaProvider({
-    apiClient: dependencies.apiClient,
-    resolveApiAuthorization: dependencies.resolveApiAuthorization,
-    credentialService: dependencies.credentialService,
-    env: dependencies.env,
-  });
-  const regularTpsCache = new Map<
-    string,
-    { expiresAt: number; value: number | undefined }
-  >();
-  const regularTpsInFlight = new Map<string, Promise<number | undefined>>();
-
-  function regularTpsCacheKey(request: CodingPlanRegularTpsRequest): string {
-    return JSON.stringify([
-      request.preferredProviderId,
-      // Team scope（organizationId/projectId）已内含在 accountAccess 里，整体入 key，
-      // 避免同一 provider 下不同账号或不同团队项目共用同一条 TPS 缓存。
-      request.accountAccess,
-      request.timeZone ?? null,
-    ]);
-  }
-
   return {
     async getAppUsageSnapshot(request: AppUsageRequest): Promise<AppUsageSnapshot> {
-      // App Usage 现读取 agent 数据库真实统计（model_usage/turn_usage/tool_usage），
+      // App Usage 读取 agent 数据库真实统计（model_usage/turn_usage/tool_usage），
       // 经 RaspberryCode Protocol usage/stats 取回。不再读本地 session JSON 估算。
       return dependencies.raspberrycodeAgentService.getAppUsageStats({
         range: request.range,
         timeZone: request.timeZone,
       });
-    },
-    async getCodingPlanUsageSnapshot(
-      request: CodingPlanUsageRequest,
-    ): Promise<CodingPlanUsageSnapshot> {
-      if (!isCodingPlanProviderId(request.preferredProviderId)) {
-        // Coding Plan 页面只允许预置的套餐订阅身份（Z.ai / BigModel 服务的 Coding Plan provider ID）。
-        // 普通 provider id 不能进入 monitor 链路，避免误读 API Key 或环境变量。
-        throw new Error("no_metered_api_key");
-      }
-      return quotaProvider.getCodingPlanUsageSnapshot(request);
-    },
-    async getCodingPlanRegularTps(
-      request: CodingPlanRegularTpsRequest,
-    ): Promise<number | undefined> {
-      if (!isCodingPlanProviderId(request.preferredProviderId)) {
-        throw new Error("no_metered_api_key");
-      }
-      const key = regularTpsCacheKey(request);
-      const cached = regularTpsCache.get(key);
-      if (cached && cached.expiresAt > Date.now()) return cached.value;
-      const existing = regularTpsInFlight.get(key);
-      if (existing) return existing;
-
-      const requestPromise = quotaProvider
-        .getCodingPlanRegularTps(request)
-        .then((value) => {
-          regularTpsCache.set(key, {
-            expiresAt: Date.now() + CODING_PLAN_REGULAR_TPS_CACHE_MS,
-            value,
-          });
-          return value;
-        })
-        .finally(() => {
-          regularTpsInFlight.delete(key);
-        });
-      regularTpsInFlight.set(key, requestPromise);
-      return requestPromise;
-    },
-    async getSnapshot(request: UsageStatsRequest): Promise<UsageStatsSnapshot> {
-      // App Usage 已迁移到 getAppUsageSnapshot（agent 数据库）。getSnapshot 仅服务 Coding Plan monitor 链路。
-      // 任何 monitor 失败都不能回退本地数据，保持数据源隔离。
-      return quotaProvider.getUsageStatsSnapshot(request);
-    },
-    async getEntitlementSnapshot(
-      request: UsageEntitlementRequest = {},
-    ): Promise<UsageEntitlementSnapshot> {
-      return quotaProvider.getSnapshotForRequest(request);
     },
   };
 }

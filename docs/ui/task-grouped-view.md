@@ -260,8 +260,6 @@ Copy task path
 Copy log path
 Copy session id
 Go to config
----
-Feedback
 ```
 
 - `Move to group` 是二级菜单，列出当前 grouped view 内全部 group，并在名称前显示 group color dot。

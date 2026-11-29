@@ -1,8 +1,4 @@
-import {
-  createUuid,
-  type BuiltinModelProviderId,
-  type OAuthProviderId,
-} from "@raspberrycode/shared";
+import { createUuid, type BuiltinModelProviderId } from "@raspberrycode/shared";
 import type { ProviderSettingsFormProvider } from "@/lib/providerSettingsFormTypes.js";
 import { getProviderFormLabel } from "@/lib/providerSettingsFormTypes.js";
 
@@ -13,7 +9,6 @@ export function generateId(): string {
 export interface PresetProviderSpec {
   id: BuiltinModelProviderId;
   displayName: string;
-  oauthProviderId?: OAuthProviderId;
 }
 
 // 订阅/套餐预置已随 Coding Plan 体系移除（specs/no-login-startup.md 后续裁剪）：

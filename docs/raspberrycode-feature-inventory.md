@@ -141,7 +141,7 @@
 
 | 功能 | 状态 |
 | --- | --- |
-| 账号登录 / OAuth 登录 UI | 已移除，启动无登录路径 |
+| 账号登录 / OAuth 登录 UI | 已移除，启动无登录路径；OAuth 服务、回调桥与 deep link 路由已删 |
 | Coding Plan 订阅购买 / 支付 | 已移除（订阅/购买/下单 API 已删） |
 | Rewards 积分 | 已移除 |
 | 营销触达 | 已移除 |
@@ -152,7 +152,7 @@
 | 账号鉴权链（family 体系 / CLI 登录 / 账号 CAS） | 已移除 |
 | 官方 OAuth client / Coding Plan 网关自动转发 | 已移除 |
 
-> 有意保留的兼容面（勿清）：off-peak 磁盘兼容行、冻结 fixture schema、wire 诊断 reason 枚举、`zhipu-coding-plan-api-key` 旧值读兼容、IOAuthService（Source 远程在用）、官方插件市场机制（默认远端源已断、本地 seed 归属保留）。
+> 有意保留的兼容面（勿清）：off-peak 磁盘兼容行、冻结 fixture schema、wire 诊断 reason 枚举、`zhipu-coding-plan-api-key` 旧值读兼容、官方插件市场机制（默认远端源已断、本地 seed 归属保留）。
 
 ---
 

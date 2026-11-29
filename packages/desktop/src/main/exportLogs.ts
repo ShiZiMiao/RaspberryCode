@@ -20,11 +20,9 @@ import { ZipFile } from "yazl";
 import { CLI_MEMORY_DIAGNOSTIC_DIRECTORY, CLI_MEMORY_FILE_PATTERN } from "@raspberrycode/shared";
 
 import {
-  createFeedbackDiagnosticArchive,
   getAppConfigDir,
   getExportLogDir as getDefaultExportLogDir,
   getExportLogStageDir as getDefaultExportLogStageDir,
-  getFeedbackLogArchiveDir as getDefaultFeedbackLogArchiveDir,
 } from "@raspberrycode/services/node";
 import { createAboutSnapshot, formatAboutDetail, readBuildMetadata } from "./about.js";
 import { logger } from "./logger.js";
@@ -95,13 +93,6 @@ interface ExportLogsDependencies {
 
 interface WriteLogArchiveZipOptions {
   stageRootDir?: string;
-}
-
-interface CreateFeedbackLogArchiveFromExportLogsOptions {
-  now?: () => Date;
-  outputRootDir?: string;
-  stageRootDir?: string;
-  onProgress?: (event: { processedBytes: number; totalBytes: number }) => void;
 }
 
 function formatTimestamp(now: Date = new Date()): string {
@@ -1435,43 +1426,6 @@ export async function writeLogArchiveDirectory(
   logSkippedLogArchiveFiles(skippedFiles);
 
   await writeFile(join(outputPath, "about.txt"), artifacts.aboutContent, "utf-8");
-}
-
-export async function createFeedbackLogArchiveFromExportLogs(
-  sourceDir: string,
-  options: CreateFeedbackLogArchiveFromExportLogsOptions = {},
-): Promise<{ path: string; size: number }> {
-  return createFeedbackDiagnosticArchive({
-    sources: [
-      {
-        directory: join(getRaspberryCodeCliDir(), CLI_MEMORY_DIAGNOSTIC_DIRECTORY),
-        archivePrefix: ".raspberrycode/cli/memory-diagnostics",
-        contentPolicy: "cli-memory",
-        onlyCurrentDay: false,
-      },
-      { directory: join(sourceDir, "logs"), archivePrefix: "logs" },
-      { directory: getRaspberryCodeCliLogDir(), archivePrefix: ".raspberrycode/cli/log" },
-      {
-        directory: getRaspberryCodeCliDir(),
-        archivePrefix: ".raspberrycode/cli",
-        includeFileNames: ["config.json"],
-        onlyCurrentDay: false,
-        contentPolicy: "cli-config",
-      },
-      {
-        directory: join(getRaspberryCodeCliDir(), "rollout"),
-        archivePrefix: ".raspberrycode/cli/rollout",
-      },
-      {
-        directory: getCuaHelperRunDir(),
-        archivePrefix: ".raspberrycode/computer-use/run",
-        exitLogsOnly: true,
-      },
-    ],
-    outputRootDir: options.outputRootDir ?? getDefaultFeedbackLogArchiveDir(),
-    now: options.now,
-    onProgress: options.onProgress,
-  });
 }
 
 export async function exportLogs(

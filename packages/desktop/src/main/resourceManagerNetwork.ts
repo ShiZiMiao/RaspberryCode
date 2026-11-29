@@ -36,10 +36,8 @@ export function startResourceManagerNetwork(
   buffer.start(captureId);
   nodeCapture.setCaptureId(captureId);
   // 只订阅 App 拥有的 session；内置浏览器/录屏的独立 session 不进入采集。
-  const sessions = [
-    session.defaultSession,
-    session.fromPartition("persist:raspberrycode-coding-plan"),
-  ];
+  // Coding Plan WebView 已随订阅体系移除，不再订阅其历史 partition。
+  const sessions = [session.defaultSession];
   for (const appSession of sessions) {
     disposers.push(
       subscribeBeforeRequest(

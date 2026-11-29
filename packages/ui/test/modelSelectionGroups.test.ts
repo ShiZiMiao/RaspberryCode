@@ -1,16 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { BUILTIN_MODEL_PROVIDER_IDS } from "@raspberrycode/shared";
 import type { ModelSelectionView } from "@raspberrycode/services";
 import { buildRegistryModelSelectGroups } from "../src/lib/modelSelectionGroups.js";
 
 describe("model selection groups", () => {
   it.each([
-    [{ type: "zhipu-account", accountType: "zai", mode: "individual-coding-plan" }, false],
-    [{ type: "zhipu-account", accountType: "bigmodel", mode: "team-coding-plan" }, false],
     [{ type: "zhipu-coding-plan-api-key" }, false],
-    [{ type: "zhipu-account", accountType: "zai", mode: "start-plan" }, false],
-    [{ type: "zhipu-account", accountType: "bigmodel", mode: "start-plan" }, false],
-    [{ type: "zhipu-account", accountType: "bigmodel", mode: "off-peak" }, true],
     [{ type: "api-key" }, true],
   ])("仅套餐 GLM-5.3 隐藏视觉标，不影响 Flash/真实能力：%j", (access, expected) => {
     const view: ModelSelectionView = {
@@ -132,50 +126,6 @@ describe("model selection groups", () => {
             key: "registry-provider:openai-api:model-a",
             value: "custom:openai-api:model-a",
             name: "model-a",
-          },
-        ],
-      },
-    ]);
-  });
-
-  it("直接把 Registry Account Provider 投影为已选连接，不重新裁决 Family", () => {
-    const providerId = BUILTIN_MODEL_PROVIDER_IDS.bigmodelTeamCodingPlan;
-    const selectionView: ModelSelectionView = {
-      revision: 8,
-      providers: [
-        {
-          providerId,
-          providerName: "BigModel Coding Plan",
-          config: {
-            access: {
-              type: "zhipu-account",
-              accountType: "bigmodel",
-              mode: "team-coding-plan",
-              entitled: true,
-            },
-            api: {
-              type: "anthropic-messages",
-              baseUrl: "https://example.com/anthropic",
-            },
-            models: ["GLM-5.2"],
-          },
-          models: [{ modelId: "GLM-5.2", config: {} }],
-        },
-      ],
-    };
-
-    expect(buildRegistryModelSelectGroups("agent", selectionView)).toEqual([
-      {
-        key: `registry-provider:${providerId}`,
-        // 家族显示名已随 family 体系摘除（无家族名来源），组名回落 providerId。
-        label: providerId,
-        labelBadge: "Team",
-        directItems: true,
-        items: [
-          {
-            key: `registry-provider:${providerId}:GLM-5.2`,
-            value: "custom:account%3Abigmodel-team-coding-plan:GLM-5.2",
-            name: "GLM-5.2",
           },
         ],
       },

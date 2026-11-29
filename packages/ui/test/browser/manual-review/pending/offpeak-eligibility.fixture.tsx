@@ -41,7 +41,7 @@ const services = {
       return { revision, providers: [], providerTemplates: [] };
     },
   },
-  codingPlanSubscriptionService: {
+  platformClientConfigService: {
     async getOffPeakClientConfig() {
       return { enabled: true };
     },

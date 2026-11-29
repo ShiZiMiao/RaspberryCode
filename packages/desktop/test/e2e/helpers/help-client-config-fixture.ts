@@ -1,45 +1,18 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { build } from "esbuild";
 
-export const HELP_FIXTURE_PATH = resolve(
-  import.meta.dirname,
-  "../fixtures/fs/settings/help-client-config/config.json",
-);
-export interface HelpFixtureConfig {
-  community_urls?: Partial<Record<"zh-CN" | "en-US", string>>;
-  feedback_url?: string;
-  feedback_use_external_form?: boolean;
-}
-export async function readHelpFixture(): Promise<{
-  remote: HelpFixtureConfig;
-  local: HelpFixtureConfig;
-}> {
-  return JSON.parse(await readFile(HELP_FIXTURE_PATH, "utf8"));
-}
-
-export async function startHelpConfigFixture(config: HelpFixtureConfig, browserBundle?: string) {
-  let payload: unknown = { code: 0, data: { configs: { feedbackUrl: config } } };
+/**
+ * 本地 client/configs 服务：帮助菜单的漏洞入口等配置从这里读取。
+ * 只提供测试需要的通用响应控制，不承载具体业务字段。
+ */
+export async function startHelpConfigFixture() {
+  let payload: unknown = { code: 0, data: { configs: {} } };
   let status = 200;
   let raw: string | undefined;
   let responseGate: ReturnType<typeof Promise.withResolvers<void>> | undefined;
   const requests: Array<{ url: string; headers: Record<string, string | string[] | undefined> }> =
     [];
   const server = createServer((req, res) => {
-    if (req.url === "/web-helper.js") {
-      res.writeHead(200, { "Content-Type": "application/javascript", "Cache-Control": "no-store" });
-      res.end(browserBundle ?? "");
-      return;
-    }
-    if (req.url === "/") {
-      res.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" });
-      res.end(
-        '<!doctype html><meta name="viewport" content="width=device-width"><title>E2E_HELP_WEB</title><script src="/web-helper.js"></script>',
-      );
-      return;
-    }
     if (!req.url?.startsWith("/api/v1/client/configs?")) {
       res.writeHead(404);
       res.end();
@@ -77,16 +50,6 @@ export async function startHelpConfigFixture(config: HelpFixtureConfig, browserB
       status = 200;
       raw = undefined;
     },
-    setConfig(value: HelpFixtureConfig) {
-      payload = { code: 0, data: { configs: { feedbackUrl: value } } };
-      status = 200;
-      raw = undefined;
-    },
-    setFailure(kind: "http" | "business" | "json") {
-      status = kind === "http" ? 503 : 200;
-      payload = { code: 1, data: { configs: { feedbackUrl: config } } };
-      raw = kind === "json" ? "invalid json" : undefined;
-    },
     async close() {
       responseGate?.resolve();
       server.closeAllConnections();
@@ -95,20 +58,4 @@ export async function startHelpConfigFixture(config: HelpFixtureConfig, browserB
       );
     },
   };
-}
-
-export async function buildHelpBrowserFixture(): Promise<string> {
-  const result = await build({
-    stdin: {
-      contents:
-        'import * as help from "./packages/desktop/test/e2e/helpers/helpCommunityUrl.ts"; window.helpFixture = help;',
-      resolveDir: resolve(import.meta.dirname, "../../../../.."),
-    },
-    bundle: true,
-    write: false,
-    platform: "browser",
-    format: "iife",
-    define: { "import.meta.env": "{}" },
-  });
-  return result.outputFiles[0]!.text;
 }

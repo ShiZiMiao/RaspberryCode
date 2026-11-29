@@ -398,7 +398,6 @@ body {
   --color-destructive: var(--color-red-600);
   --color-destructive-foreground: var(--color-foreground-inverse);
   --color-warning: var(--color-yellow-600);
-  --color-feedback-privacy-hint: var(--color-yellow-600);
   --color-warning-foreground: var(--color-foreground-inverse);
   --color-warning-surface: color-mix(in srgb, var(--color-warning) 12%, transparent);
   --color-warning-surface-foreground: var(--color-yellow-800);
@@ -576,7 +575,6 @@ body {
   --color-destructive: var(--color-red-500);
   --color-destructive-foreground: var(--color-foreground-inverse);
   --color-warning: var(--color-yellow-500);
-  --color-feedback-privacy-hint: var(--color-yellow-300);
   --color-warning-foreground: var(--color-foreground-inverse);
   --color-warning-surface: color-mix(in srgb, var(--color-warning) 16%, transparent);
   --color-warning-surface-foreground: var(--color-yellow-400);
@@ -742,7 +740,6 @@ body {
   --color-destructive: #e03131;
   --color-destructive-foreground: #ffffff;
   --color-warning: #e07b00;
-  --color-feedback-privacy-hint: var(--color-yellow-600);
   --color-warning-foreground: #ffffff;
   --color-warning-surface: color-mix(in srgb, var(--color-warning) 12%, transparent);
   --color-warning-surface-foreground: #914e00;
@@ -908,7 +905,6 @@ body {
   /* 修复原因：旧版深色主题曾把 destructive 前景设为黑色，与红色危险按钮的固定白字设计冲突。 */
   --color-destructive-foreground: #ffffff;
   --color-warning: #ff8a30;
-  --color-feedback-privacy-hint: var(--color-yellow-300);
   --color-warning-foreground: #000000;
   --color-warning-surface: color-mix(in srgb, var(--color-warning) 16%, transparent);
   --color-warning-surface-foreground: #ffa159;

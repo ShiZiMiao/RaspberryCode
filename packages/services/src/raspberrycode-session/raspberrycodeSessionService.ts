@@ -1,16 +1,19 @@
 /* eslint-disable max-lines -- raspberrycodeSessionService 聚合 desktop-continuous session 操作、draft lifecycle 和 task index 同步边界，拆分需要单独设计。 */
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { hostname } from "node:os";
+import { randomUUID } from "node:crypto";
 import type { IRaspberryCodeAgentService } from "#src/raspberrycode-agent/raspberrycodeAgent.js";
 import type { RaspberryCodeTaskIndexSyncer } from "#src/raspberrycode-agent/raspberrycodeTaskIndexSyncer.js";
 import type { ICredentialService } from "#src/credential/credential.js";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 import {
   createSessionTraceId,
-  RASPBERRYCODE_SHARE_REGISTRATION_TOKEN,
   type RaspberryCodeSessionStateSnapshot,
   type RaspberryCodeWorkspaceTaskListChanged,
 } from "@raspberrycode/shared";
+import {
+  ensureShareDeviceCredentials,
+  resolveShareServiceConfig,
+  sha256Hex,
+} from "#src/raspberrycode-session/shareDevice.js";
 import {
   isWireConversationRow,
   type WireConversationRow,
@@ -29,19 +32,26 @@ import type {
   RaspberryCodeSessionSetThoughtLevelParams,
   RaspberryCodeSessionShareParams,
   RaspberryCodeSessionShareResult,
+  RaspberryCodeShareAccessMode,
+  RaspberryCodeShareDeleteParams,
+  RaspberryCodeShareItem,
+  RaspberryCodeShareListParams,
+  RaspberryCodeShareListResult,
+  RaspberryCodeShareStatusParams,
+  RaspberryCodeRemoteControlLink,
+  RaspberryCodeRemoteControlLinkParams,
   RaspberryCodeTaskTarget,
   RaspberryCodeSessionWorkspaceTarget,
 } from "#src/raspberrycode-session/raspberrycodeSession.js";
 import { formatModelPickerValue } from "#src/raspberrycode-agent/raspberrycodeConfigOptions.js";
 import { createRaspberryCodeSessionApiRetryRuntimeTracker } from "#src/raspberrycode-session/raspberrycodeSessionApiRetry.js";
+import { withTrustedRaspberryCodeAgentV4Connection } from "#src/raspberrycode-agent/raspberrycodeAgentConnectionScope.js";
 import { appendWorkspaceToFilesystemMcpServers } from "#src/session/mcpWorkspaceScope.js";
 import { repairEmptyImportedClaudeSessionSnapshot } from "#src/raspberrycode-session/importedClaudeSessionRepair.js";
 import { createRaspberryCodeDeferredDraftRegistry } from "#src/raspberrycode-session/raspberrycodeSessionDraftRegistry.js";
 import type { CuaProductMcpServerResolver } from "#src/cua-permission-broker/index.js";
 
 const logger = createServiceLogger("raspberrycode-session-service");
-const SHARE_DEVICE_ID_KEY = "share:device-id";
-const SHARE_DEVICE_SECRET_KEY = "share:device-secret";
 
 interface CreateRaspberryCodeSessionServiceOptions {
   agentService: IRaspberryCodeAgentService;
@@ -78,26 +88,6 @@ export function createRaspberryCodeSessionService({
     });
   }
 
-  function resolveShareConfig(): {
-    baseUrl: string;
-    adminToken: string | null;
-    registrationToken: string | null;
-  } {
-    const baseUrl = (
-      process.env.RASPBERRYCODE_SHARE_API_BASE ?? "https://raspberrycode-share.shizimiao.cc.cd"
-    ).replace(/\/+$/u, "");
-    const adminToken = process.env.RASPBERRYCODE_SHARE_TOKEN?.trim() || null;
-    const registrationToken =
-      RASPBERRYCODE_SHARE_REGISTRATION_TOKEN.trim() ||
-      process.env.RASPBERRYCODE_SHARE_REGISTRATION_TOKEN?.trim() ||
-      null;
-    return { baseUrl, adminToken, registrationToken };
-  }
-
-  function sha256Hex(value: string): string {
-    return createHash("sha256").update(value).digest("hex");
-  }
-
   async function ensureShareDevice(
     baseUrl: string,
     registrationToken: string,
@@ -105,38 +95,11 @@ export function createRaspberryCodeSessionService({
     if (!credentialService) {
       throw new Error("credential service is not available");
     }
-    const existingId = (await credentialService.load(SHARE_DEVICE_ID_KEY))?.trim();
-    const existingSecret = (await credentialService.load(SHARE_DEVICE_SECRET_KEY))?.trim();
-    if (existingId && existingSecret) {
-      return { deviceId: existingId, secret: existingSecret };
-    }
-    const deviceId = randomUUID();
-    const secret = randomBytes(32).toString("base64url");
-    const response = await fetch(`${baseUrl}/api/v1/devices/register`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${registrationToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        device_id: deviceId,
-        device_secret_hash: sha256Hex(secret),
-        name: hostname(),
-      }),
+    return ensureShareDeviceCredentials({
+      credentialService,
+      baseUrl,
+      registrationToken,
     });
-    const text = await response.text();
-    let body: { code?: number; msg?: string };
-    try {
-      body = JSON.parse(text) as { code?: number; msg?: string };
-    } catch {
-      throw new Error(`share registration returned non-JSON (HTTP ${response.status})`);
-    }
-    if (!response.ok || body.code !== 0) {
-      throw new Error(body.msg || `share registration failed with HTTP ${response.status}`);
-    }
-    await credentialService.save(SHARE_DEVICE_ID_KEY, deviceId);
-    await credentialService.save(SHARE_DEVICE_SECRET_KEY, secret);
-    return { deviceId, secret };
   }
 
   async function shareApiRequest<T>(
@@ -165,21 +128,78 @@ export function createRaspberryCodeSessionService({
     return body.data;
   }
 
+  /** 分享 API 的鉴权：优先设备自动注册，其次环境变量里的管理员 token。 */
+  async function resolveShareAuth(): Promise<{ baseUrl: string; token: string }> {
+    const { baseUrl, adminToken, registrationToken } = resolveShareServiceConfig();
+    if (credentialService && registrationToken) {
+      const device = await ensureShareDevice(baseUrl, registrationToken);
+      return { baseUrl, token: `${device.deviceId}.${device.secret}` };
+    }
+    if (adminToken) {
+      return { baseUrl, token: adminToken };
+    }
+    throw new Error("share service is not configured");
+  }
+
+  interface ShareApiItem {
+    share_id: string;
+    share_code: string;
+    share_url: string;
+    title: string;
+    access_mode: string;
+    status: string;
+    created_at: number;
+    expires_at: number;
+    source_session_id?: string;
+  }
+
+  function toShareItem(raw: ShareApiItem): RaspberryCodeShareItem {
+    return {
+      shareId: raw.share_id,
+      shareCode: raw.share_code,
+      shareUrl: raw.share_url,
+      title: raw.title,
+      accessMode: raw.access_mode as RaspberryCodeShareAccessMode,
+      status: raw.status === "revoked" ? "revoked" : "active",
+      createdAt: raw.created_at,
+      expiresAt: raw.expires_at,
+      ...(raw.source_session_id ? { sourceSessionId: raw.source_session_id } : {}),
+    };
+  }
+
+  /**
+   * 分享投影不能透传本地 artifact 读取引用（ref 是 Host 授权的本地读取句柄）。
+   * 公开分享里统一替换为分享 URI，页面只展示名称/类型/大小。
+   */
+  function sanitizeShareRow(row: WireConversationRow): WireConversationRow {
+    if (row.kind !== "artifact") {
+      return row;
+    }
+    return { ...row, ref: `raspberrycode-artifact://share/${row.artifactVersionId}` };
+  }
+
   async function collectShareRows(
     params: RaspberryCodeSessionShareParams,
   ): Promise<WireConversationRow[]> {
     const collected: WireConversationRow[] = [];
     let beforeRowId: number | undefined;
     for (let page = 0; page < 25 && collected.length < 5000; page += 1) {
-      const result = await agentService.conversationRowsRangeV4({
-        workspacePath: params.workspacePath,
-        workspaceIdentity: params.workspaceIdentity,
-        remoteSessionId: params.remoteSessionId,
-        sessionId: params.sessionId,
-        limit: 200,
-        ...(beforeRowId === undefined ? {} : { beforeRowId }),
-      });
-      const wireRows = result.rows.filter(isWireConversationRow);
+      // rows/range 是 host 内部只读查询；session service 属于 host 侧，必须显式声明可信连接，
+      // 否则会被 agent facade 的 rowsRangeConnectionUntrusted 拒绝。
+      const result = await agentService.conversationRowsRangeV4(
+        withTrustedRaspberryCodeAgentV4Connection(
+          {
+            workspacePath: params.workspacePath,
+            workspaceIdentity: params.workspaceIdentity,
+            remoteSessionId: params.remoteSessionId,
+            sessionId: params.sessionId,
+            limit: 200,
+            ...(beforeRowId === undefined ? {} : { beforeRowId }),
+          },
+          { connectionId: "host-session-service", clientMode: "desktop-continuous" },
+        ),
+      );
+      const wireRows = result.rows.filter(isWireConversationRow).map(sanitizeShareRow);
       collected.unshift(...wireRows);
       if (!result.hasMore || result.rows.length === 0) {
         break;
@@ -340,11 +360,15 @@ export function createRaspberryCodeSessionService({
       const startedAt = Date.now();
       const sessionTraceId = params.sessionTraceId ?? createSessionTraceId();
       const agentParams = await withResolvedMcpServers({ ...params, sessionTraceId });
-      logger.info(sessionTraceId, "[raspberrycode-session-service] createSession 分配 session trace", {
-        persistence: agentParams.persistence,
-        workspaceIdentity: agentParams.workspaceIdentity,
-        workspacePath: agentParams.workspacePath,
-      });
+      logger.info(
+        sessionTraceId,
+        "[raspberrycode-session-service] createSession 分配 session trace",
+        {
+          persistence: agentParams.persistence,
+          workspaceIdentity: agentParams.workspaceIdentity,
+          workspacePath: agentParams.workspacePath,
+        },
+      );
       const snapshot = await agentService.createSession(agentParams);
       logger.info(sessionTraceId, "[raspberrycode-session-service] createSession agent 返回", {
         durationMs: Date.now() - startedAt,
@@ -380,13 +404,17 @@ export function createRaspberryCodeSessionService({
         // 语义化成 task_created（insert-active）需连同乐观插入去重一起改。
         broadcastReason: "task_meta_changed",
       });
-      logger.info(sessionTraceId, "[raspberrycode-session-service] createSession task index 同步完成", {
-        broadcastDurationMs: Date.now() - broadcastStartedAt,
-        durationMs: Date.now() - startedAt,
-        sessionId: snapshot.session.sessionId,
-        workspaceIdentity: params.workspaceIdentity,
-        workspacePath: params.workspacePath,
-      });
+      logger.info(
+        sessionTraceId,
+        "[raspberrycode-session-service] createSession task index 同步完成",
+        {
+          broadcastDurationMs: Date.now() - broadcastStartedAt,
+          durationMs: Date.now() - startedAt,
+          sessionId: snapshot.session.sessionId,
+          workspaceIdentity: params.workspaceIdentity,
+          workspacePath: params.workspacePath,
+        },
+      );
       return snapshotWithRuntime;
     },
 
@@ -526,16 +554,7 @@ export function createRaspberryCodeSessionService({
     async shareConversation(
       params: RaspberryCodeSessionShareParams,
     ): Promise<RaspberryCodeSessionShareResult> {
-      const { baseUrl, adminToken, registrationToken } = resolveShareConfig();
-      let authToken: string;
-      if (credentialService && registrationToken) {
-        const device = await ensureShareDevice(baseUrl, registrationToken);
-        authToken = `${device.deviceId}.${device.secret}`;
-      } else if (adminToken) {
-        authToken = adminToken;
-      } else {
-        throw new Error("share service is not configured");
-      }
+      const { baseUrl, token: authToken } = await resolveShareAuth();
       const rows = await collectShareRows(params);
       if (rows.length === 0) {
         throw new Error("conversation has no shareable rows");
@@ -591,6 +610,84 @@ export function createRaspberryCodeSessionService({
       return { shareCode: confirmed.share_code, shareUrl: confirmed.share_url };
     },
 
+    async listShares(
+      params: RaspberryCodeShareListParams = {},
+    ): Promise<RaspberryCodeShareListResult> {
+      const { baseUrl, token } = await resolveShareAuth();
+      const query = params.cursor ? `?cursor=${encodeURIComponent(params.cursor)}` : "";
+      const data = await shareApiRequest<{ items: ShareApiItem[]; next_cursor?: string }>(
+        baseUrl,
+        token,
+        `/shares/mine${query}`,
+        { method: "GET" },
+      );
+      return {
+        items: (data.items ?? []).map(toShareItem),
+        ...(data.next_cursor ? { nextCursor: data.next_cursor } : {}),
+      };
+    },
+
+    async setShareStatus(params: RaspberryCodeShareStatusParams): Promise<RaspberryCodeShareItem> {
+      const { baseUrl, token } = await resolveShareAuth();
+      const action = params.status === "revoked" ? "revoke" : "restore";
+      const data = await shareApiRequest<ShareApiItem>(
+        baseUrl,
+        token,
+        `/shares/mine/${encodeURIComponent(params.shareId)}/${action}`,
+        { method: "POST" },
+      );
+      return toShareItem(data);
+    },
+
+    async deleteShare(params: RaspberryCodeShareDeleteParams): Promise<void> {
+      const { baseUrl, token } = await resolveShareAuth();
+      await shareApiRequest<Record<string, never>>(
+        baseUrl,
+        token,
+        `/shares/mine/${encodeURIComponent(params.shareId)}`,
+        { method: "DELETE" },
+      );
+    },
+
+    async createRemoteControlLink(
+      params?: RaspberryCodeRemoteControlLinkParams,
+    ): Promise<RaspberryCodeRemoteControlLink> {
+      const { baseUrl, registrationToken } = resolveShareServiceConfig();
+      if (!credentialService || !registrationToken) {
+        throw new Error("remote control is not configured");
+      }
+      const device = await ensureShareDevice(baseUrl, registrationToken);
+      const token = `${device.deviceId}.${device.secret}`;
+      // device_mid 复用分享设备 ID：同一安装的 relay 客户端与链接生成端拿到同一个 device_sid。
+      const registered = await shareApiRequest<{ device_sid: string }>(
+        baseUrl,
+        token,
+        "/api/v1/remote/device",
+        { method: "POST", body: JSON.stringify({ device_mid: device.deviceId }) },
+      );
+      const issued = await shareApiRequest<{ token: string; expires_in: number }>(
+        baseUrl,
+        token,
+        "/api/v1/remote/token",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            role: "terminal",
+            device_sid: registered.device_sid,
+            ...(params?.ttlMs === undefined ? {} : { ttl_ms: params.ttlMs }),
+          }),
+        },
+      );
+      const url = `${baseUrl}/remote#token=${encodeURIComponent(
+        issued.token,
+      )}&sid=${encodeURIComponent(registered.device_sid)}`;
+      return {
+        url,
+        deviceSid: registered.device_sid,
+        expiresAt: Date.now() + issued.expires_in * 1000,
+      };
+    },
+
     readSessionEvents(params: RaspberryCodeSessionEventsParams) {
       return agentService.readSessionEvents(params);
     },
@@ -604,11 +701,15 @@ export function createRaspberryCodeSessionService({
       // 手机 replayable 首发由 task facade 消费 deferred draft，需要在这里清除草稿标记
       // 并通知 task index 同步，避免桌面后续控制同一 task 时仍按 deferred 规则跳过同步。
       notifySyncer(params);
-      logger.info(undefined, "[raspberrycode-session-service] deferred draft session 已提升为 task", {
-        sessionId: params.sessionId,
-        workspaceIdentity: params.workspaceIdentity ?? null,
-        workspacePath: params.workspacePath,
-      });
+      logger.info(
+        undefined,
+        "[raspberrycode-session-service] deferred draft session 已提升为 task",
+        {
+          sessionId: params.sessionId,
+          workspaceIdentity: params.workspaceIdentity ?? null,
+          workspacePath: params.workspacePath,
+        },
+      );
       return Promise.resolve();
     },
 

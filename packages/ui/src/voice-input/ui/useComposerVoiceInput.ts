@@ -70,7 +70,8 @@ export function useComposerVoiceInput(options: {
   const platform = useOptionalPlatform();
   const microphone = platform?.microphone;
   const { voiceInputService } = useBaseWorkspaceServices();
-  const isLoggedIn = useRaspberryCodeStore((state) => state.user !== null);
+  // 登录体系已移除：语音输入原先依赖账号登录态，现保持禁用。
+  const isLoggedIn = false;
   const { intl, locale } = useRaspberryCodeIntl();
   const available = Boolean(options.enabled && microphone && voiceInputService && isLoggedIn);
   const permissionGuide = useMicrophonePermissionGuide();

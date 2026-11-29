@@ -2,25 +2,6 @@
 import { describe, expect, it } from "vitest";
 
 describe("desktop deep link url helpers", () => {
-  it("recognizes only the unified OAuth callback url", async () => {
-    const { isOAuthCallbackUrl } = await import("../src/main/desktopDeepLinkUrl.js");
-
-    expect(isOAuthCallbackUrl(new URL("raspberrycode://oauth/callback?code=1&state=s"))).toBe(true);
-    expect(isOAuthCallbackUrl(new URL("raspberrycode://bigmodel-auth/callback?authCode=1&state=s"))).toBe(
-      false,
-    );
-    expect(isOAuthCallbackUrl(new URL("raspberrycode://zai-auth/callback?code=1&state=s"))).toBe(false);
-    expect(isOAuthCallbackUrl(new URL("raspberrycode://oauth/other?code=1&state=s"))).toBe(false);
-    expect(isOAuthCallbackUrl(new URL("https://oauth/callback?code=1&state=s"))).toBe(false);
-  });
-
-  it("accepts Linux one-slash callback urls", async () => {
-    const { isOAuthCallbackUrl } = await import("../src/main/desktopDeepLinkUrl.js");
-
-    expect(isOAuthCallbackUrl(new URL("raspberrycode:/oauth/callback?code=1&state=s"))).toBe(true);
-    expect(isOAuthCallbackUrl(new URL("raspberrycode:oauth/callback?code=1&state=s"))).toBe(true);
-  });
-
   it("recognizes workspace open urls and extracts the encoded folder path", async () => {
     const { extractWorkspaceOpenPath, isWorkspaceOpenUrl } =
       await import("../src/main/desktopDeepLinkUrl.js");
@@ -36,40 +17,49 @@ describe("desktop deep link url helpers", () => {
     const { extractDeepLinkUrlFromArgs } = await import("../src/main/desktopDeepLinkUrl.js");
 
     expect(
-      extractDeepLinkUrlFromArgs(["/opt/RaspberryCode/raspberrycode", "raspberrycode://oauth/callback?code=1&state=s"]),
-    ).toBe("raspberrycode://oauth/callback?code=1&state=s");
+      extractDeepLinkUrlFromArgs([
+        "/opt/RaspberryCode/raspberrycode",
+        "raspberrycode://workspace/open?path=%2Ftmp%2Fdemo",
+      ]),
+    ).toBe("raspberrycode://workspace/open?path=%2Ftmp%2Fdemo");
     expect(
       extractDeepLinkUrlFromArgs([
         "/opt/RaspberryCode/raspberrycode",
-        "--open-url=raspberrycode://oauth/callback?code=1&state=s",
+        "--open-url=raspberrycode://workspace/open?path=%2Ftmp%2Fdemo",
       ]),
-    ).toBe("raspberrycode://oauth/callback?code=1&state=s");
+    ).toBe("raspberrycode://workspace/open?path=%2Ftmp%2Fdemo");
     expect(
       extractDeepLinkUrlFromArgs([
         "/opt/RaspberryCode/raspberrycode",
-        "raspberrycode%3A%2F%2Foauth%2Fcallback%3Fcode%3D1%26state%3Ds",
+        "raspberrycode%3A%2F%2Fworkspace%2Fopen%3Fpath%3D%252Ftmp%252Fdemo",
       ]),
-    ).toBe("raspberrycode://oauth/callback?code=1&state=s");
+    ).toBe("raspberrycode://workspace/open?path=%2Ftmp%2Fdemo");
     expect(
       extractDeepLinkUrlFromArgs([
         "/opt/RaspberryCode/raspberrycode",
-        "raspberrycode%253A%252F%252Foauth%252Fcallback%253Fcode%253D1%2526state%253Ds",
+        "raspberrycode%253A%252F%252Fworkspace%252Fopen%253Fpath%253D%25252Ftmp%25252Fdemo",
       ]),
-    ).toBe("raspberrycode://oauth/callback?code=1&state=s");
-    expect(
-      extractDeepLinkUrlFromArgs(["/opt/RaspberryCode/raspberrycode", "raspberrycode://oauth/callback?code=1", "&state=s"]),
-    ).toBe("raspberrycode://oauth/callback?code=1&state=s");
-    expect(
-      extractDeepLinkUrlFromArgs(["/opt/RaspberryCode/raspberrycode", "raspberrycode://oauth/callback?code=1&amp;state=s"]),
-    ).toBe("raspberrycode://oauth/callback?code=1&state=s");
+    ).toBe("raspberrycode://workspace/open?path=%2Ftmp%2Fdemo");
     expect(
       extractDeepLinkUrlFromArgs([
         "/opt/RaspberryCode/raspberrycode",
-        "raspberrycode://oauth/callback",
-        "?code=1",
-        "&state=s",
+        "raspberrycode://workspace/open?path=%2Ftmp%2Fdemo",
+        "&x=1",
       ]),
-    ).toBe("raspberrycode://oauth/callback?code=1&state=s");
+    ).toBe("raspberrycode://workspace/open?path=%2Ftmp%2Fdemo&x=1");
+    expect(
+      extractDeepLinkUrlFromArgs([
+        "/opt/RaspberryCode/raspberrycode",
+        "raspberrycode://workspace/open?path=%2Ftmp%2Fdemo&amp;x=1",
+      ]),
+    ).toBe("raspberrycode://workspace/open?path=%2Ftmp%2Fdemo&x=1");
+    expect(
+      extractDeepLinkUrlFromArgs([
+        "/opt/RaspberryCode/raspberrycode",
+        "raspberrycode://workspace/open",
+        "?path=%2Ftmp%2Fdemo",
+      ]),
+    ).toBe("raspberrycode://workspace/open?path=%2Ftmp%2Fdemo");
     expect(
       extractDeepLinkUrlFromArgs([
         "/Applications/RaspberryCode.app/Contents/MacOS/RaspberryCode",
@@ -116,12 +106,12 @@ describe("desktop deep link url helpers", () => {
 
     const additionalData = createDeepLinkSingleInstanceData([
       "/opt/RaspberryCode/raspberrycode",
-      "raspberrycode%253A%252F%252Foauth%252Fcallback%253Fcode%253D1%2526state%253Ds",
+      "raspberrycode%253A%252F%252Fworkspace%252Fopen%253Fpath%253D%25252Ftmp%25252Fdemo",
       "--open-workspace=C:\\Users\\demo\\Project A",
     ]);
 
     expect(extractDeepLinkUrlFromSingleInstanceData(additionalData)).toBe(
-      "raspberrycode://oauth/callback?code=1&state=s",
+      "raspberrycode://workspace/open?path=%2Ftmp%2Fdemo",
     );
     expect(extractOpenWorkspacePathFromSingleInstanceData(additionalData)).toBe(
       "C:\\Users\\demo\\Project A",

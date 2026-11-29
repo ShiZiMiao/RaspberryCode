@@ -5,6 +5,8 @@
 > - `cdn-raspberrycode.z.ai` / `cdn.raspberrycode-ai.com` / `cdn.codegeex.cn`：**DNS 已不存在**；
 > - `cdn-zcode.z.ai`：域名仍在（上游旧产品资产），但 `raspberrycode/` 与 `zcode/` 两条路径实测均 404。
 >
+> **2026-11-29 补充**：`https://cdn-zcode.z.ai/zcode/preinstalled-tools/` 下的预装工具归档实测可访问（200，大小与 catalog 一致），已恢复为预装工具下载的默认基址；该 CDN 仅用于预装资源托管，不作为产品服务依赖。
+>
 > 结论：这些都是旧产品线资产，**本仓库现在没有任何自建 CDN 可用**，远程资产发布根只有
 > GitHub Release 一条真实链路。示例统一改为占位符，避免被误当作可用的自建 CDN。
 

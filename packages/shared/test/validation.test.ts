@@ -66,8 +66,8 @@ describe("hostResponseMessageSchema", () => {
     const parsed = hostResponseMessageSchema.safeParse({
       type: HostResponseTypes.Log,
       level: "info",
-      source: "oauthService",
-      message: "restoreSession started",
+      source: "host",
+      message: "host started",
     });
 
     expect(parsed.success).toBe(true);

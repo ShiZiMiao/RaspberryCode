@@ -24,9 +24,9 @@ export const BUILTIN_MODEL_PROVIDER_IDS = {
   bigmodelStartPlan: "account:bigmodel-start-plan",
 } as const;
 
-export type BuiltinOAuthProviderId = keyof typeof BUILTIN_MODEL_PROVIDER_IDS;
+type BuiltinModelProviderKey = keyof typeof BUILTIN_MODEL_PROVIDER_IDS;
 
-export type BuiltinModelProviderId = (typeof BUILTIN_MODEL_PROVIDER_IDS)[BuiltinOAuthProviderId];
+export type BuiltinModelProviderId = (typeof BUILTIN_MODEL_PROVIDER_IDS)[BuiltinModelProviderKey];
 
 export function isBuiltinModelProviderId(id: string): id is BuiltinModelProviderId {
   return (

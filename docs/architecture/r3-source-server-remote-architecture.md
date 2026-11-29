@@ -843,12 +843,12 @@ Source transport 断开
 | Task 索引、pin/archive、workspace 设置               | Source Server                             | 不变；Controller 只聚合与路由                                                                                                                                                                                                                                                                                                           |
 | MCP、Skills、Hooks、插件、Commands、权限模式         | Source Server                             | Skills/Plugins/Commands/Hooks 已远端；**Subagents/Memory/OutputStyle/settings-sync 从本地切到远端**，消除 UI 与 runtime 事实源分裂                                                                                                                                                                                                      |
 | 模型 Provider 配置、模型可用性                       | Source Server（执行镜像）；本机是编辑权威 | **主链切换**：删除 desktop-attached 下发；远端 `standalone-server` 自权威读取自己的 Built-in Release + Personal Layer 并构建 Registry。Personal Layer、Configured Default 由本机 Provider Provisioning 自动单向覆盖，远端不提供编辑入口；对话区 / Subagents / Automation 的模型目录从目标 Host 的 `model-selection` Facade 读取（§8.2） |
-| OAuth / `raspberrycodejwttoken` 登录态                       | 各端自持；本机为源                        | Provisioning allowlist 凭据（`oauth:active_provider`、`oauth:zai\|bigmodel:*`、`raspberrycodejwttoken`、`account-provider:*:api-key`）随每次下发 replace 到目标 Source，Source 端解密、目标端用自身 Credential Store 重新加密；本机登出 / 换号在下一次触发时收敛。远端不能自行发起浏览器 OAuth                                                  |
+| 登录态 / OAuth                                               | 已移除                                    | 账号登录、OAuth 服务与回调链路已删除；Provisioning 不再同步任何凭据，远端只使用自己的手工 Provider Key。                                                                                                                                                                                                                                |
 | Connection Profile、窗口、Theme、Locale              | 控制端                                    | Theme/Locale 由窗口 base attachment 的本地服务提供，不随 Source 切换                                                                                                                                                                                                                                                                    |
 
 服务集合落点：三种 transport 统一改用 `createServerRemoteWorkspaceServiceCollection({ connectionServices, sourceServices })` 的全转发模式（`packages/desktop/src/host/remoteWorkspaceServiceCollection.ts`），删除 SSH/WSL/Docker 专用的「本地权威混装」分支；`onDynamicSessionRuntimePreferencesRequest` 反向桥随 desktop-attached 模式一并退役。全转发集合同时把 Host 私有的 `RemoteProviderProvisioningExecutor`（本机 `ProviderProvisioningSource` + 远端 `IProviderProvisioningTargetService`）登记在 WeakMap 上供 Main 调度，不进入 Renderer RPC（§8.3）。
 
-全转发下 app-global 类服务（OAuth、usage-stats、bots、coding-plan-subscription 等）在 remote scope 的行为需在实施切片 5 按 channel 清单逐项确认，其中已定：远端 Source 不能直接发起浏览器 OAuth（控制端浏览器无法服务远端回调），而是由 Provider Provisioning 自动接收本机当前 active OAuth 会话（allowlist 凭据）；目标未持有可用模型时，对话区显示「此远程设备尚无可用模型，请先在本机配置模型，保存后会自动同步到远程设备」，配置 / 升级动作始终指向本机。
+全转发下 app-global 类服务（usage-stats、bots 等）在 remote scope 的行为需在实施切片 5 按 channel 清单逐项确认；账号登录与 OAuth 已删除，不再有跨 Environment 登录态同步。目标未持有可用模型时，对话区显示「此远程设备尚无可用模型，请先在本机配置模型，保存后会自动同步到远程设备」，配置 / 升级动作始终指向本机。
 
 实施确认后的 `RemoteWorkspaceRpcContract v1` 清单：
 
@@ -877,7 +877,7 @@ fileService gitService gitCheckpointService systemService terminalService
 settingService onboardingRecordService credentialService broadcastService
 raspberrycodeTaskService raspberrycodeAgentService raspberrycodeSessionService conversationShareService botsService fileWatcherService oauthService
 providerSettingsService modelSelectionService mediaPreviewService          ← 2026-09-07 起替代 modelProviderService / providerSyncService
-sourceServerWorkspaceService usageStatsService codingPlanSubscriptionService clientScenesService
+sourceServerWorkspaceService usageStatsService platformClientConfigService clientScenesService
 skillsService skillSyncService mcpSyncService pluginSyncService pluginsService pluginManagementService
 subagentsService commandsService hooksService memoryService outputStyleService settingsSyncService
 promptAttachmentTransferService repoWikiService

@@ -2,11 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  ProviderConfigService,
-  ProviderRegistryService,
-  createFailClosedAccountProviderConfigSnapshot,
-} from "@raspberrycode/provider";
+import { ProviderConfigService, ProviderRegistryService } from "@raspberrycode/provider";
 import {
   NodeRaspberryCodeBuiltinProviderConfigSource,
   EndpointScopedRaspberryCodeBuiltinSource,
@@ -138,11 +134,7 @@ describe("RaspberryCode Built-in Release", () => {
                 providerId: "builtin:zapi",
                 config: {
                   group: "zai-family",
-                  access: {
-                    type: "zhipu-account",
-                    accountType: "zai",
-                    mode: "start-plan",
-                  },
+                  access: { type: "api-key" },
                   builtinModelIds: ["retired-model"],
                 },
               },
@@ -463,13 +455,7 @@ describe("RaspberryCode Built-in Release", () => {
       raspberrycodeBuiltinSource: source,
       personalRepository: personal,
     });
-    const registry = new ProviderRegistryService({
-      configSource: config,
-      accountSource: {
-        read: async () => createFailClosedAccountProviderConfigSnapshot(await config.read()),
-        onDidChange: () => () => {},
-      },
-    });
+    const registry = new ProviderRegistryService({ configSource: config });
     try {
       await source.refresh({ force: true });
       await registry.start();
@@ -478,7 +464,6 @@ describe("RaspberryCode Built-in Release", () => {
       await source.refresh({ force: true });
       const second = await registry.refresh("endpoint-switch");
       expect(second.sourceRevisions.config).not.toBe(first.sourceRevisions.config);
-      expect(second.account.basedOnRaspberryCodeBuiltinRevision).toBe(second.config.raspberrycodeBuiltinRevision);
       expect(second.resolution.resolvedProviders[0]?.models.map((model) => model.modelId)).toEqual([
         "model-b",
       ]);
@@ -636,11 +621,7 @@ function releaseObject(revision: number, modelId: string) {
             providerId: "builtin",
             config: {
               group: "zai-family",
-              access: {
-                type: "zhipu-account",
-                accountType: "zai",
-                mode: "start-plan",
-              },
+              access: { type: "api-key" },
               builtinModelIds: [modelId],
             },
           },

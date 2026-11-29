@@ -23,7 +23,7 @@ Structured documents via ReportLab: reports, proposals, contracts, white papers,
 3. EDIT     → Content transformation (extract data, define typographic roles)
 4. COVER    → Read typesetting/cover.md → render ReportLab cover via scripts/cover_render.py (default ON for reports ≥ 3 pages; skip only for resumes/letters/memos/forms)
 5. BUILD    → Write ReportLab code (fonts → styles → content → tables → charts)
-6. PREFLIGHT → code.sanitize → execute → meta.brand → font.check → toc.check → pages.clean → pdf_qa.py
+6. PREFLIGHT → code.sanitize → execute → meta.stamp → font.check → toc.check → pages.clean → pdf_qa.py
 7. DELIVER  → Merge cover + body → final PDF
 ```
 
@@ -484,7 +484,7 @@ def insert_cover(cover_pdf, body_pdf, output_pdf):
     # Body pages follow
     for page in PdfReader(body_pdf).pages:
         writer.add_page(normalize_page_to_a4(page))
-    writer.add_metadata({'/Title': 'Report Title', '/Author': 'Z.ai', '/Creator': 'Z.ai'})
+    writer.add_metadata({'/Title': 'Report Title', '/Author': 'RaspberryCode', '/Creator': 'RaspberryCode'})
     with open(output_pdf, 'wb') as f:
         writer.write(f)
 ```
@@ -1064,8 +1064,8 @@ doc = SimpleDocTemplate(
     pdf_filename,
     pagesize=letter,
     title=os.path.splitext(pdf_filename)[0],
-    author='Z.ai',
-    creator='Z.ai',
+    author='RaspberryCode',
+    creator='RaspberryCode',
     subject='Document purpose description'
 )
 ```
@@ -1074,7 +1074,7 @@ doc = SimpleDocTemplate(
 
 After `doc.build(story)` completes:
 ```bash
-"$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" meta.brand output.pdf
+"$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" meta.stamp output.pdf
 ```
 
 ### ⚠️ MANDATORY: Post-Generation Blank Page Cleanup
@@ -1107,7 +1107,7 @@ PYEOF
 "$(command -v raspberrycode-python || command -v python3)" generate_pdf.py
 
 # Step 4: Add metadata (MUST run after PDF creation)
-"$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" meta.brand output.pdf
+"$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" meta.stamp output.pdf
 
 # Step 5: Check for missing glyphs (RECOMMENDED)
 "$(command -v raspberrycode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf.py" font.check output.pdf
@@ -1302,7 +1302,7 @@ doc = SimpleDocTemplate(
     leftMargin=1.5*cm, rightMargin=1.5*cm,
     topMargin=1.5*cm, bottomMargin=1.5*cm,
     title='Resume - Your Name',
-    author='Z.ai', creator='Z.ai'
+    author='RaspberryCode', creator='RaspberryCode'
 )
 
 story = []
@@ -1629,9 +1629,9 @@ Before submitting code, verify:
 - [ ] **Line breaks**: Using `<br/>` not `\n`
 - [ ] **Headings**: Bold with `<b>` tags
 - [ ] **Table headers**: White bold text on dark blue (#1F4E79)
-- [ ] **Metadata**: Title matches filename, Author/Creator = "Z.ai"
+- [ ] **Metadata**: Title matches filename, Author/Creator = "RaspberryCode"
 - [ ] **Sanitization**: Code sanitized before execution
-- [ ] **Post-build metadata**: `pdf.py meta.brand` called after build
+- [ ] **Post-build metadata**: `pdf.py meta.stamp` called after build
 - [ ] **Post-build blank page cleanup**: `pdf.py pages.clean` called after build
 - [ ] **Glyph check**: `pdf.py font.check` run to verify no missing glyphs
 - [ ] **TOC check**: `pdf.py toc.check` run if document has TOC (entries, pages, links)

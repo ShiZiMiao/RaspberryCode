@@ -9,7 +9,6 @@ import {
   ProviderConfigMap,
   ProviderConfigResolver,
   ProviderRegistry,
-  ZhipuAccountAccessConfig,
   parseModelConfig,
 } from "@raspberrycode/provider";
 import { describe, expect, it } from "vitest";
@@ -50,7 +49,6 @@ describe("RaspberryCode Built-in Provider Config 完整性", () => {
         const result = new ProviderConfigResolver().resolve({
           raspberrycodeBuiltinProviders: snapshot.providers,
           raspberrycodeBuiltinProviderTemplates: snapshot.providerTemplates,
-          accountProviders: ProviderConfigMap.empty(),
           raspberrycodeBuiltinModelRules: snapshot.models,
           personalModels: ModelConfigRules.empty(),
           personalProviders: new ProviderConfigMap([
@@ -613,7 +611,6 @@ describe("RaspberryCode Built-in Provider Config 完整性", () => {
 
     try {
       const snapshot = await source.read();
-      const accountProviders: [string, ProviderConfig][] = [];
       const personalProviders: Array<{
         providerId: string;
         templateId: string;
@@ -637,15 +634,6 @@ describe("RaspberryCode Built-in Provider Config 完整性", () => {
           return model.enabled !== false;
         });
         expectedModelIds.set(providerId, enabledModelIds);
-
-        if (provider.access?.type === "zhipu-account") {
-          accountProviders.push([
-            providerId,
-            new ProviderConfig({
-              access: new ZhipuAccountAccessConfig({ entitled: true }),
-            }),
-          ]);
-        }
       }
 
       for (const [templateId, template] of snapshot.providerTemplates?.entries() ?? []) {
@@ -667,9 +655,7 @@ describe("RaspberryCode Built-in Provider Config 完整性", () => {
         });
         expectedModelIds.set(providerId, enabledModelIds);
         expect(["api-key", "metered-api-key", "zhipu-coding-plan-api-key"]).toContain(template.config.access?.type);
-        if (template.config.access?.type !== "zhipu-account") {
-          expect(template.config.access.apiKey, `${templateId} 不得保存 API Key`).toBeUndefined();
-        }
+        expect(template.config.access.apiKey, `${templateId} 不得保存 API Key`).toBeUndefined();
         personalProviders.push({
           providerId,
           templateId,
@@ -686,7 +672,6 @@ describe("RaspberryCode Built-in Provider Config 完整性", () => {
       const resolution = new ProviderConfigResolver().resolve({
         raspberrycodeBuiltinProviders: snapshot.providers,
         raspberrycodeBuiltinProviderTemplates: snapshot.providerTemplates,
-        accountProviders: new ProviderConfigMap(accountProviders),
         personalProviders: new ProviderConfigMap(personalProviders),
         raspberrycodeBuiltinModelRules: snapshot.models,
         personalModels: ModelConfigRules.empty(),
@@ -802,7 +787,6 @@ describe("RaspberryCode Built-in Provider Config 完整性", () => {
       const resolution = new ProviderConfigResolver().resolve({
         raspberrycodeBuiltinProviders: ProviderConfigMap.empty(),
         raspberrycodeBuiltinProviderTemplates: snapshot.providerTemplates,
-        accountProviders: ProviderConfigMap.empty(),
         personalProviders: new ProviderConfigMap(personalProviders),
         raspberrycodeBuiltinModelRules: snapshot.models,
         personalModels,
