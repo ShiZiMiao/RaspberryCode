@@ -102,6 +102,14 @@ type OptionalPathLoadedConfig = Omit<LoadedConfig, "path"> & {
 export type McpServerConfigSource = "system" | "project" | "user" | "env" | "cli";
 export type PluginConfigScope = "user" | "workspace";
 
+export interface PluginOptionLayer {
+  scope: PluginConfigScope;
+  path: string;
+  /** workspace 层配置文件的 baseDir；私有文件按它找 workspace 条目。user 层没有。 */
+  workspaceRoot?: string;
+  options: Record<string, Record<string, string | number | boolean>>;
+}
+
 export interface PluginConfigSources {
   dirs: {
     user: string[];
@@ -110,6 +118,7 @@ export interface PluginConfigSources {
   enabled: Record<string, PluginConfigScope>;
   marketplaces: Record<string, PluginConfigScope>;
   options: Record<string, Record<string, PluginConfigScope>>;
+  optionLayers: PluginOptionLayer[];
   paths: {
     user: string;
     workspace: string | undefined;
@@ -232,7 +241,9 @@ export function createConfig(options: ConfigFactoryOptions = {}): ConfigResult {
   const merged = mergeConfigs(...configs);
   const pluginConfigSources = resolvePluginConfigSources({
     projectConfig: projectConfigResult.config,
+    projectFiles: projectConfigFiles,
     projectPath: projectConfigResult.path,
+    skipUserConfig: options.skipUserConfig === true,
     userConfig: userConfigResult.config,
     userPath: userConfigResult.path,
   });
@@ -289,7 +300,9 @@ export function createConfig(options: ConfigFactoryOptions = {}): ConfigResult {
 
 function resolvePluginConfigSources(input: {
   projectConfig: RuntimeConfigPatch;
+  projectFiles: readonly ProjectConfigFile[];
   projectPath: string | undefined;
+  skipUserConfig: boolean;
   userConfig: RuntimeConfigPatch;
   userPath: string;
 }): PluginConfigSources {
@@ -326,6 +339,23 @@ function resolvePluginConfigSources(input: {
     enabled,
     marketplaces,
     options,
+    optionLayers: [
+      ...(input.skipUserConfig
+        ? []
+        : [
+            {
+              scope: "user" as const,
+              path: input.userPath,
+              options: input.userConfig.plugins?.options ?? {},
+            },
+          ]),
+      ...input.projectFiles.map((file) => ({
+        scope: "workspace" as const,
+        path: file.path,
+        workspaceRoot: file.baseDir,
+        options: file.config.plugins?.options ?? {},
+      })),
+    ],
     paths: {
       user: input.userPath,
       workspace: input.projectPath,

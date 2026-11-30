@@ -4,13 +4,14 @@ import { isDeepStrictEqual } from "node:util";
 import {
   addSuppressedBuiltinInFileConfig,
   createConfig,
+  readPluginSecretsFileSync,
   resolvePath,
+  resolvePluginSecretsPath,
   enablePluginsByDefaultInFileConfig,
   removePluginEnabledFromFileConfig,
   removePluginFromFileConfig,
   removeSuppressedBuiltinInFileConfig,
   updatePluginEnabledInFileConfig,
-  updatePluginOptionsInFileConfig,
   type ConfigResult,
 } from "@raspberrycode/adapters/config";
 import {
@@ -58,6 +59,11 @@ import {
   OFFICIAL_PLUGIN_DEFINITIONS,
 } from "./app/official-plugin-definitions.js";
 import { getCliStorageRoot, getPluginStorageRoot } from "./app/paths.js";
+import {
+  applyPluginSecrets,
+  removeStoredPluginSecrets,
+  savePluginOptions,
+} from "./plugin-secrets.js";
 import { withPluginStorageLock } from "./lib/plugin-storage-lock.js";
 
 export interface ResolveRaspberryCodePluginsOptions {
@@ -250,22 +256,40 @@ function countVisibleMarketplacePlugins(
 }
 
 export function resolveRaspberryCodePlugins(options: ResolveRaspberryCodePluginsOptions = {}): PluginLoadOutcome {
-  const { configResult, pluginStorageRoot, workingDirectory } = resolvePluginContext(options);
+  const { configResult, pluginSecretsPath, pluginStorageRoot, workingDirectory } =
+    resolvePluginContext(options);
+  // 敏感选项与显式保存的 workspace 选项在私有文件里；按层叠加后再交给发现，
+  // 运行时展开与协议投影读到的是同一份有效值。
+  const effectiveConfig = applyPluginSecrets(
+    configResult,
+    readPluginSecretsFileSync(pluginSecretsPath).file,
+  );
 
   return discoverNodePluginsSync({
-    config: configResult.config.plugins,
+    config: effectiveConfig.config.plugins,
     env: options.env ?? process.env,
     officialPluginRoots: resolveOfficialPluginRoots({
       extraRoots: options.officialPluginRoots,
       // cache 锁冲突已从 fatal 改为 degraded，普通插件入口也必须保留诊断日志。
       logger: options.logger,
       storageRoot: pluginStorageRoot,
-      suppressedBuiltins: new Set(configResult.config.plugins.suppressedBuiltins),
+      suppressedBuiltins: new Set(effectiveConfig.config.plugins.suppressedBuiltins),
     }),
     officialPluginsEnabledByDefault: DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS,
     storageRoot: pluginStorageRoot,
     workingDirectory,
   });
+}
+
+/**
+ * 叠加敏感选项私有文件后的配置视图，给协议投影读 `optionSources` 用。
+ * resolveRaspberryCodePlugins 内部会对同一视图再叠加一次；叠加只读原始配置层，结果不变。
+ */
+export function resolveRaspberryCodePluginConfigWithSecrets(
+  options: ResolveRaspberryCodePluginsOptions,
+): ConfigResult {
+  const { configResult, pluginSecretsPath } = resolvePluginContext(options);
+  return applyPluginSecrets(configResult, readPluginSecretsFileSync(pluginSecretsPath).file);
 }
 
 export function getRaspberryCodePluginsOverview(
@@ -759,7 +783,8 @@ export async function installRaspberryCodeMarketplacePlugin(
 export async function uninstallRaspberryCodeMarketplacePlugin(
   options: UninstallRaspberryCodeMarketplacePluginOptions,
 ): Promise<RaspberryCodeInstalledPluginData | null> {
-  const { configResult, pluginStorageRoot, workingDirectory } = resolvePluginContext(options);
+  const { configResult, pluginSecretsPath, pluginStorageRoot, workingDirectory } =
+    resolvePluginContext(options);
   return withPluginStorageLock(pluginStorageRoot, async () => {
     const pluginId = resolvePluginIdForMutation(options);
 
@@ -782,6 +807,8 @@ export async function uninstallRaspberryCodeMarketplacePlugin(
       if (!removed) return null;
       await removePluginFromFileConfig(configResult.sources.user.path, removed.id);
       await removeSuppressedBuiltinInFileConfig(configResult.sources.user.path, removed.id);
+      // 卸载是彻底清理：私有文件里 user 与全部 workspaces 的条目一起删。
+      await removeStoredPluginSecrets(pluginSecretsPath, removed.id, "all");
       return toInstalledPluginData(removed, false);
     }
 
@@ -803,6 +830,7 @@ export async function uninstallRaspberryCodeMarketplacePlugin(
       // 唯一真相源（写入用原子 temp+rename），即使后续删除抛错，下次 resolve 也会跳过并补删
       // 缓存；把 config 清理放在删除之前可保证「恢复时从干净状态开始」即便删除中途失败。
       await removePluginFromFileConfig(configResult.sources.user.path, pluginId);
+      await removeStoredPluginSecrets(pluginSecretsPath, pluginId, "all");
       // 不删除官方 cache：它与 Marketplace Catalog 同属详情/恢复所需的只读资产。
       if (options.keepData !== true) {
         await rm(getPluginDataDir(pluginStorageRoot, pluginId), { force: true, recursive: true });
@@ -924,7 +952,8 @@ export async function restoreBuiltinPlugin(options: RestoreBuiltinPluginOptions)
 export async function configureRaspberryCodePlugin(options: ConfigureRaspberryCodePluginOptions): Promise<void> {
   const normalizedOptions = normalizePluginOptions(options.options);
   const clearOptionKeys = normalizePluginOptionKeys(options.clearOptionKeys);
-  const { configResult, pluginStorageRoot, workingDirectory } = resolvePluginContext(options);
+  const { configResult, pluginSecretsPath, pluginStorageRoot, workingDirectory } =
+    resolvePluginContext(options);
   const outcome = resolveRaspberryCodePlugins({
     ...options,
     configResult,
@@ -933,26 +962,33 @@ export async function configureRaspberryCodePlugin(options: ConfigureRaspberryCo
   });
   const plugin = resolvePluginSelector(options.pluginId, outcome.plugins);
   if (options.dryRun === true) return;
-  await updatePluginOptionsInFileConfig(
-    resolvePluginConfigPath(options, configResult, workingDirectory),
-    plugin.id,
-    normalizedOptions,
+  // workspace 选项与 user 敏感键写入私有文件；仓库 config.json 不再承载运行时选项。
+  await savePluginOptions({
     clearOptionKeys,
-  );
+    configPath: resolvePluginConfigPath(options, configResult, workingDirectory),
+    options: normalizedOptions,
+    plugin,
+    scope:
+      options.scope === "workspace"
+        ? { kind: "workspace", root: workingDirectory }
+        : { kind: "user" },
+    secretsPath: pluginSecretsPath,
+  });
 }
 
 /** 删除指定 scope 的 Plugin 配置键，使 Workspace scope 回退到 User。 */
 export async function resetRaspberryCodePluginConfig(
   options: ResetRaspberryCodePluginConfigOptions,
 ): Promise<{ path: string; pluginId: string }> {
-  const { configResult, workingDirectory } = resolvePluginContext(options);
+  const { configResult, pluginSecretsPath, workingDirectory } = resolvePluginContext(options);
   const path = resolvePluginConfigPath(options, configResult, workingDirectory);
   if (options.scope === "workspace") {
     // “恢复继承”只删除 Workspace 的 enable override。options 是独立配置维度，
-    // 不能因为用户恢复开关继承而把 Workspace options/secret 一并抹掉。
+    // 不能因为用户恢复开关继承而把 Workspace options/secret 一并抹掉（私有文件同语义，保留）。
     await removePluginEnabledFromFileConfig(path, options.pluginId);
   } else {
     await removePluginFromFileConfig(path, options.pluginId);
+    await removeStoredPluginSecrets(pluginSecretsPath, options.pluginId, { kind: "user" });
   }
   return { path, pluginId: options.pluginId };
 }
@@ -1023,6 +1059,7 @@ export async function describeRaspberryCodePlugin(
 
 function resolvePluginContext(options: ResolveRaspberryCodePluginsOptions): {
   configResult: ConfigResult;
+  pluginSecretsPath: string;
   pluginStorageRoot: string;
   workingDirectory: string;
 } {
@@ -1037,10 +1074,12 @@ function resolvePluginContext(options: ResolveRaspberryCodePluginsOptions): {
       userConfigPath: options.userConfigPath,
     });
   const storageRoot = resolvePath(configResult.config.storage.dir);
+  const pluginStorageRoot =
+    options.pluginStorageRoot ?? getPluginStorageRoot(getCliStorageRoot(storageRoot));
   return {
     configResult,
-    pluginStorageRoot:
-      options.pluginStorageRoot ?? getPluginStorageRoot(getCliStorageRoot(storageRoot)),
+    pluginSecretsPath: resolvePluginSecretsPath(pluginStorageRoot),
+    pluginStorageRoot,
     workingDirectory,
   };
 }

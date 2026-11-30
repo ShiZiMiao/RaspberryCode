@@ -1,8 +1,13 @@
 import type { ConfigResult } from "@raspberrycode/adapters/config";
+import {
+  readPluginSecretsFileSync,
+  resolvePluginSecretsPath,
+} from "@raspberrycode/adapters/config";
 import { discoverNodePluginsSync } from "@raspberrycode/adapters/plugins";
 import type { AgentRuntimeConfig } from "@raspberrycode/core";
 import type { Logger, McpServerConfig, PluginLoadOutcome } from "@raspberrycode/contracts";
 import type { StartupTimer } from "../startup-logging.js";
+import { applyPluginSecrets } from "../plugin-secrets.js";
 import { resolveOfficialPluginRoots } from "./bundled-plugins.js";
 import { DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS } from "./official-plugin-definitions.js";
 import { getPluginStorageRoot } from "./paths.js";
@@ -20,14 +25,19 @@ export function resolveStartupPlugins(input: {
 }): PluginLoadOutcome {
   const pluginStorageRoot =
     input.options.pluginStorageRoot ?? getPluginStorageRoot(input.cliStorageRoot);
+  // 会话运行时的 MCP 展开也要读到私有文件里的敏感值（与 resolveRaspberryCodePlugins 同一叠加）。
+  const effectiveConfig = applyPluginSecrets(
+    input.configResult,
+    readPluginSecretsFileSync(resolvePluginSecretsPath(pluginStorageRoot)).file,
+  );
   const pluginOutcome = discoverNodePluginsSync({
-    config: input.configResult.config.plugins,
+    config: effectiveConfig.config.plugins,
     env: input.env ?? process.env,
     officialPluginRoots: resolveOfficialPluginRoots({
       extraRoots: input.options.officialPluginRoots,
       logger: input.logger,
       storageRoot: pluginStorageRoot,
-      suppressedBuiltins: new Set(input.configResult.config.plugins.suppressedBuiltins),
+      suppressedBuiltins: new Set(effectiveConfig.config.plugins.suppressedBuiltins),
     }),
     // defaultEnabled 的 official plugin (如 skill-creator) 只有在这里
     // 把名单传给 discoverNodePluginsSync 才会真正默认开启。CLI 子命令路径

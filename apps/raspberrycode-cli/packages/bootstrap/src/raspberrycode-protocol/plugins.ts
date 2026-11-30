@@ -38,6 +38,7 @@ import {
   getRaspberryCodePluginsOverview,
   installRaspberryCodeMarketplacePlugin,
   removeRaspberryCodePluginMarketplace,
+  resolveRaspberryCodePluginConfigWithSecrets,
   resolveRaspberryCodePlugins,
   resetRaspberryCodePluginConfig,
   restoreBuiltinPlugin as restoreBuiltinPluginCore,
@@ -217,19 +218,25 @@ export async function listPlugins(
     params.workspace.workspacePath,
     params.configScope,
   );
+  // 私有文件里的 workspace/敏感选项不进入 config.json；投影前叠加，UI 才能看到有效值与来源。
+  const effectiveConfigResult = resolveRaspberryCodePluginConfigWithSecrets({
+    configResult,
+    logger: context.logger,
+    workingDirectory: params.workspace.workspacePath,
+  });
   const outcome = resolveRaspberryCodePlugins({
     configResult,
     logger: context.logger,
     workingDirectory: params.workspace.workspacePath,
   });
   const plugins = outcome.plugins.map((plugin) =>
-    toPluginInfo(plugin, configResult),
+    toPluginInfo(plugin, effectiveConfigResult),
   );
   return {
     plugins: [
       ...plugins,
       ...createMissingConfiguredPluginInfos(
-        configResult,
+        effectiveConfigResult,
         new Set(plugins.map((plugin) => plugin.id)),
       ),
     ],

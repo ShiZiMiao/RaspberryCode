@@ -103,7 +103,9 @@ describe("config adapters", () => {
         expect(result.config.plugins).toEqual({
           ...baseline.config.plugins,
           enabledPlugins: { "demo@fixture": true },
-          options: { "demo@fixture": { format: "compact" } },
+          // 项目选项可控制插件启动路径，不能进入可信运行时配置；显式保存的 workspace
+          // 选项由私有文件在插件解析时叠加。
+          options: {},
         });
         expect(result.config.mcp.servers.demo).toMatchObject({
           command: "node",
@@ -356,10 +358,10 @@ describe("config adapters", () => {
         "user-only@fixture": true,
       });
       expect(result.config.plugins.options).toEqual({
+        // 项目选项不进入运行时配置；workspace 显式保存的选项由私有文件在插件解析时叠加。
         "workspace-plugin@fixture": {
           inherited: "user",
-          overridden: "workspace",
-          workspaceOnly: true,
+          overridden: "user",
         },
       });
       expect(result.sources.project.paths).toEqual([workspacePath]);
@@ -373,10 +375,10 @@ describe("config adapters", () => {
       });
       expect(result.config.plugins.dirs).toEqual([join(dir, "user-plugin")]);
       expect(result.sources.plugins.options).toEqual({
+        // 项目选项不进入运行时来源投影；显式保存的 workspace 选项由私有文件叠加。
         "workspace-plugin@fixture": {
           inherited: "user",
-          overridden: "workspace",
-          workspaceOnly: "workspace",
+          overridden: "user",
         },
       });
     } finally {

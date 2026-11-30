@@ -37,6 +37,8 @@ export function mergeConfigs(...configs: PrioritizedConfig[]): RuntimeConfigPatc
             // 保留 schema 兼容旧文件，但不能让项目层字段进入 merged RuntimeConfig/catalog。
             const projectPlugins = { ...inputConfig.plugins };
             delete projectPlugins.extraKnownMarketplaces;
+            // 项目选项可控制插件启动路径，不能混入可信用户配置；私有项目选项在合并后独立叠加。
+            delete projectPlugins.options;
             return { ...inputConfig, plugins: projectPlugins };
           })()
         : inputConfig;
