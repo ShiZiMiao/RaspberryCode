@@ -231,3 +231,4 @@ gh release upload v<version> --repo ShiZiMiao/RaspberryCode \
 | 2026-11-17 | `0.2.4` | PATCH（品牌） | 产品图标更换为粉彩透明版（树莓 + 绿叶 + 星环）：全部槽位透明无背板；启动动画、标题栏、关于弹窗、DMG 安装背景同步 |
 | 2026-11-18 | `0.2.5` | PATCH（自有功能） | 输入框「增强提示词」（三态 idle/pending/undo，走 workspace/generateText）；轮尾「重新生成」入口与本轮用量 chip（`turnHeader.usage`，live/cold 双路径归约，缺席不落 0） |
 | 2026-11-27 | `0.2.10` | PATCH（自有修复） | 默认更新镜像切换为自建 `https://ghm.shizimiao.cc.cd/`，并改为路径式拼接（`https://<mirror>/<owner>/<repo>/...`）；客户端自更新与远程资产下载同步生效，直连兜底不变 |
+| 2026-11-30 | `0.3.0` | MINOR（同步上游） | 工具分组对齐上游跨类型连续摘要分组：移除 Explore/Terminal/Changes 三个分组设置与旧同类聚合 renderer，接入思考 + Explore/Run/Change/Session 摘要统计；保留本地 CUA 分组、消息编辑/回退与下一步输入预测；清理旧分组 i18n、测试、E2E 与文档 |

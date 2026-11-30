@@ -131,7 +131,12 @@ async function waitForIndividualTools() {
     async () => {
       latest = await browser.execute(() =>
         Array.from(document.querySelectorAll<HTMLElement>("[data-tool-call-id][data-tool-name]"))
-          .filter((block) => !block.parentElement?.closest("[data-tool-call-id]"))
+          .filter(
+            (block) =>
+              !block.parentElement?.closest("[data-tool-call-id]") &&
+              // 组头统计图标复用工具 renderer，但不是真实工具行；只统计展开后的子项。
+              !block.closest("[data-summary-group-icon]"),
+          )
           .map((block) => ({
             toolCallId: block.dataset.toolCallId ?? "",
             toolName: block.dataset.toolName ?? "",

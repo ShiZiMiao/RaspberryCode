@@ -33,11 +33,11 @@ describe("buildEditCodeViewerSource", () => {
 describe("getEditKindLabelMessageId", () => {
   it("uses edit labels for update operations", () => {
     expect(getEditKindLabelMessageId(["update"], [], true)).toBe("chat.toolCall.edit.editing");
-    expect(getEditKindLabelMessageId(["update"], [], false)).toBe("chat.toolCall.kind.edit");
+    expect(getEditKindLabelMessageId(["update"], [], false)).toBe("chat.toolCall.edit.edited");
   });
 
-  it("uses stable terminal kinds for writes and deletes", () => {
-    expect(getEditKindLabelMessageId(["write"], [], false)).toBe("chat.toolCall.kind.write");
-    expect(getEditKindLabelMessageId(["delete"], [], false)).toBe("chat.toolCall.kind.delete");
+  it("uses past-tense labels for completed writes and deletes", () => {
+    expect(getEditKindLabelMessageId(["write"], [], false)).toBe("chat.toolCall.edit.wrote");
+    expect(getEditKindLabelMessageId(["delete"], [], false)).toBe("chat.toolCall.edit.deleted");
   });
 });

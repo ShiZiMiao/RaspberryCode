@@ -136,18 +136,18 @@ export function getEditKindLabelMessageId(
   const inferredOperation = inferEditOperation(operationKinds, actionLabels, source);
 
   if (inferredOperation === "write") {
-    return isRunning ? "chat.toolCall.edit.writing" : "chat.toolCall.kind.write";
+    return isRunning ? "chat.toolCall.edit.writing" : "chat.toolCall.edit.wrote";
   }
 
   if (inferredOperation === "delete") {
-    return isRunning ? "chat.toolCall.edit.deleting" : "chat.toolCall.kind.delete";
+    return isRunning ? "chat.toolCall.edit.deleting" : "chat.toolCall.edit.deleted";
   }
 
   if (actionLabels.length === 0) {
-    return isRunning ? "chat.toolCall.edit.editing" : "chat.toolCall.kind.edit";
+    return isRunning ? "chat.toolCall.edit.editing" : "chat.toolCall.edit.edited";
   }
 
-  return isRunning ? "chat.toolCall.edit.editing" : "chat.toolCall.kind.edit";
+  return isRunning ? "chat.toolCall.edit.editing" : "chat.toolCall.edit.edited";
 }
 
 export function renderJoinedFileChips(
