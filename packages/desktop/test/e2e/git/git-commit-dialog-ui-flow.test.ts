@@ -136,7 +136,8 @@ async function createActiveTaskForSummaryPanel() {
 
   // 修复原因：直接向 Zustand 塞一个 CLI 不存在的 task 会被 v4 session 订阅校验清掉，
   // 导致 activeTaskId 竞态归零。测试必须通过真实 createSession/sendText 建立活动任务。
-  await $('[data-status-capsule="git"]').waitForDisplayed({
+  // 状态面板已从旧胶囊重构为 chat-summary-panel 分区面板；Git 入口在 environment 分区。
+  await $('[data-testid="chat-summary-panel"]').waitForDisplayed({
     timeout: 30000,
     timeoutMsg: "Git 提交弹窗 E2E 没有显示摘要面板",
   });
@@ -200,7 +201,7 @@ async function openCommitDialog() {
               text: panel?.textContent?.trim().slice(0, 200) ?? "",
             };
           },
-          '[data-status-capsule-content="git"]',
+          '[data-testid="chat-summary-panel"]',
           TID_GIT_ACTION_TRIGGER,
         )) as SummaryPanelSnapshot;
         latest = result;

@@ -91,6 +91,7 @@ export const E2E_DESKTOP_BUILD_ENV_NAMES = [
   "RASPBERRYCODE_PACKAGED_AGENT_OTEL_HEADERS",
   "RASPBERRYCODE_PACKAGED_AGENT_OTEL_SERVICE_NAME",
   "RASPBERRYCODE_PRODUCTION_BASE_URL",
+  "RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT",
   "RASPBERRYCODE_TEST_BASE_URL",
   // tsup 会把它注入远端资产根；不同 Release 根必须区分缓存，否则 E2E 会复用旧 CDN 地址的产物。
   "REMOTE_ASSET_RELEASE_ROOT_URL",
@@ -124,7 +125,15 @@ export const E2E_DESKTOP_BUILD_INHERITED_ENV_NAMES = [
 ];
 
 export function normalizeE2EDesktopBuildEnv(env = process.env) {
-  const normalized = { ...env, RASPBERRYCODE_ENV: "test" };
+  const normalized = {
+    ...env,
+    RASPBERRYCODE_ENV: "test",
+    // 开源构建默认不注入事件上报端点（遥测关闭）；E2E 需要验证埋点链路，
+    // 统一注入测试端点，由各 spec 的 net.fetch mock 捕获，不产生真实外网请求。
+    RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT:
+      env.RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT ??
+      "https://raspberrycode.example.com/api/v1/event/report",
+  };
   for (const name of E2E_DESKTOP_BUILD_INHERITED_ENV_NAMES) {
     delete normalized[name];
   }

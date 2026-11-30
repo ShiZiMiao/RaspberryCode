@@ -105,7 +105,10 @@ import { seedRemoteOnboardingFixture } from "./test/e2e/helpers/remote-startup-p
 import { getE2EProviderEndpointEnv } from "#e2e/helpers/e2e-provider-endpoint";
 import { createE2EReplayFixtureVariables } from "./test/e2e/helpers/e2e-runtime-paths.js";
 import { stageE2EAppOutput } from "./test/e2e/helpers/e2e-app-output-stage.js";
-import { withE2EDesktopBuildLock } from "./scripts/ensure-e2e-desktop-build.mjs";
+import {
+  normalizeE2EDesktopBuildEnv,
+  withE2EDesktopBuildLock,
+} from "./scripts/ensure-e2e-desktop-build.mjs";
 import { PREINSTALLED_ENTRY_SHIM_PROCESS_TIMEOUT_MS } from "./scripts/build-windows-preinstalled-entry-shim.mjs";
 import {
   ensureSshRemoteReleaseAssets,
@@ -899,7 +902,9 @@ function prepareDesktopAppBuild() {
   // Bugfix: 直接执行 `wdio run` 会绕过 package.json 的 pretest:e2e；只检查
   // out 文件是否存在又会跑到旧 renderer，表现成”已修复但 e2e 仍白屏/没动作”。
   // 因此 WDIO 入口始终先构建，确保测试使用当前源码对应的桌面产物。
-  runPnpmWorkspaceCommand(["--filter", "@raspberrycode/desktop", "build:no-runtime-assets"]);
+  runPnpmWorkspaceCommand(["--filter", "@raspberrycode/desktop", "build:no-runtime-assets"], {
+    normalizeBuildEnv: true,
+  });
   assertDesktopE2EBuildReady("onPrepare build");
 }
 
@@ -920,7 +925,7 @@ function ensureWindowsPreinstalledEntryShim() {
     ],
     {
       cwd: REPO_ROOT,
-      env: createPnpmChildEnv(),
+      env: createE2EBuildChildEnv(),
       stdio: "inherit",
       timeout: PREINSTALLED_ENTRY_SHIM_PROCESS_TIMEOUT_MS,
       killSignal: "SIGKILL",
@@ -930,11 +935,14 @@ function ensureWindowsPreinstalledEntryShim() {
 
 function runPnpmWorkspaceCommand(
   args: string[],
-  options?: { timeoutMs?: number; env?: Record<string, string> },
+  options?: { timeoutMs?: number; env?: Record<string, string>; normalizeBuildEnv?: boolean },
 ) {
   execFileSync(PNPM_COMMAND, args, {
     cwd: REPO_ROOT,
-    env: { ...createPnpmChildEnv(), ...options?.env },
+    env: {
+      ...(options?.normalizeBuildEnv ? createE2EBuildChildEnv() : createPnpmChildEnv()),
+      ...options?.env,
+    },
     stdio: "inherit",
     // Bug 根因：prepare:remote-assets 会在 CI 上下载 node 二进制并串行构建多个包，
     // 无 timeout 时一旦下载/构建挂死，wdio onPrepare 会一直占住专用 runner 直到 job
@@ -1087,6 +1095,13 @@ function createPnpmChildEnv() {
   };
 }
 
+function createE2EBuildChildEnv() {
+  // Bug 根因：单 shard 的 onPrepare 直接调用 pnpm build，没有经过分片 runner 的
+  // createBuildEnv，构建期开关（尤其 RASPBERRYCODE_TELEMETRY_REPORT_ENDPOINT）缺失，
+  // 埋点 E2E 在空端点下直接跳过上报。这里与 ensure-e2e-desktop-build.mjs 共用同一归一化。
+  return normalizeE2EDesktopBuildEnv(createPnpmChildEnv());
+}
+
 function prepareRaspberryCodeAgentServer() {
   if (E2E_PACKAGED_APP_BINARY_PATH) {
     // 真正的 Preview 包必须使用随包 Agent，禁止测试 runner 注入源码入口掩盖漏打包。
@@ -1110,7 +1125,7 @@ function prepareRaspberryCodeAgentServer() {
   // 选择已校验的 bundle，保留存储准备能力和正式桌面启动契约。
   execFileSync(process.execPath, [BUILD_DESKTOP_AGENT_SCRIPT], {
     cwd: REPO_ROOT,
-    env: createPnpmChildEnv(),
+    env: createE2EBuildChildEnv(),
     stdio: "inherit",
   });
 
@@ -3117,7 +3132,13 @@ function seedE2EPluginMcpSkillInstalledPlugins(specs: string[] = []) {
       : "installed-plugins.disabled.template.json";
   const fixturePath = resolve(DESKTOP_DIR, "test/e2e/fixtures/plugin-mcp-skill", templateName);
   const pluginRoot = resolve(DESKTOP_DIR, "test/e2e/fixtures/plugin-mcp-skill/e2e-plugin-mcp-ping");
-  const template = readFileSync(fixturePath, "utf-8").replaceAll("__INSTALL_PATH__", pluginRoot);
+  // Bug 根因：模板是 JSON 字符串，Windows 路径的反斜杠未转义会让 installed_plugins.json
+  // 变成非法 JSON，listInstalledPluginRecords 静默返回空，插件在 E2E 中永远显示 missing。
+  const escapedPluginRoot = pluginRoot.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+  const template = readFileSync(fixturePath, "utf-8").replaceAll(
+    "__INSTALL_PATH__",
+    escapedPluginRoot,
+  );
   // pluginStorageRoot = <home>/.raspberrycode/cli/plugins
   const targetDir = resolve(E2E_STORAGE_ROOT, "cli/plugins");
   mkdirSync(targetDir, { recursive: true });

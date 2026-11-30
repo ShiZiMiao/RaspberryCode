@@ -25,8 +25,7 @@ export function createE2EStartupCredentialSeed(
       fileName === "composer-voice-input.test.ts" ||
       isRequestSecuritySpec(fileName) ||
 
-      fileName === "start-plan-manual-claim-experience.test.ts" ||
-      fileName === "provider-family-responsive.test.ts"
+      fileName === "start-plan-manual-claim-experience.test.ts"
     );
   });
   // Bug 原因：默认假 OAuth 即使没有 JWT，仍会访问真实账号控制面并触发过期弹窗。

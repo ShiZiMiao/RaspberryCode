@@ -1005,8 +1005,8 @@ describe("直接启动 E2E", () => {
       { timeout: 60000, timeoutMsg: "侧栏里发起工作流的会话行没有长出 running 的运行行" },
     );
 
-    // Activity 统一计数入口代替旧工作流名称胶囊。
-    await $('[data-status-capsule="activity"]').waitForDisplayed({ timeout: 30000 });
+    // Activity 统一计数入口代替旧工作流名称胶囊；状态面板重构后入口是 chat-summary-panel。
+    await $('[data-testid="chat-summary-panel"]').waitForDisplayed({ timeout: 30000 });
 
     // 2d) 胶囊不盖住启动卡（docs/dynamic-workflow/presentation.md「The run card」，转写顶部 inset）：
     //     启动轮是会话首轮且没有气泡，卡头部的配置 / 停止 / ⤢ 曾落在胶囊下面。clickTestIdByDom 走 DOM

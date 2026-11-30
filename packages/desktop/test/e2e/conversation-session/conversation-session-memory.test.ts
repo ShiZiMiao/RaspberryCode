@@ -313,7 +313,11 @@ describe("Desktop Memory continuous 链路 WDIO", () => {
       expect(captureContains(request.requestJson, EXTRACTION_MARKER)).toBe(false);
     }
     expect(
-      currentRunRecords.filter((record) => !record.replay?.fixtureId).map((record) => record.id),
+      currentRunRecords
+        .filter((record) => !record.replay?.fixtureId)
+        // 下一步输入预测是 Composer 的独立辅助请求，不属于 Memory 轨迹，也没有 replay fixture。
+        .filter((record) => !captureContains(record.requestJson, "你是输入预测器"))
+        .map((record) => record.id),
     ).toEqual([]);
 
     const finalPane = await getV4PaneSnapshot();
@@ -747,7 +751,7 @@ async function readMainMemoryFixture(): Promise<string> {
   const content = normalizeTextFixtureLineEndings(
     await readFile(
       new URL(
-        "../../../../../../apps/raspberrycode-cli/packages/core/tests/fixtures/memory/main-memory-default-index.md",
+        "../../../../../apps/raspberrycode-cli/packages/core/tests/fixtures/memory/main-memory-default-index.md",
         import.meta.url,
       ),
       "utf8",
@@ -760,7 +764,7 @@ async function readMainMemoryIndexFixture(): Promise<string> {
   const content = normalizeTextFixtureLineEndings(
     await readFile(
       new URL(
-        "../../../../../../apps/raspberrycode-cli/packages/core/tests/fixtures/memory/main-memory-index.md",
+        "../../../../../apps/raspberrycode-cli/packages/core/tests/fixtures/memory/main-memory-index.md",
         import.meta.url,
       ),
       "utf8",

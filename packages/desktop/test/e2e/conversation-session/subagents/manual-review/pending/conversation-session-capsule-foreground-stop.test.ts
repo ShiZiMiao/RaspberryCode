@@ -53,14 +53,11 @@ describe("SAT12 foreground capsule Stop candidate", () => {
         const controls = await readRunningSubagentControls();
         stop = controls.find((row) => row.title.includes("Stop target foreground child"));
         keep = controls.find((row) => row.title.includes("Keep running foreground child"));
-        return Boolean(
-          stop?.stopVisible && keep?.stopVisible && stop.executionId && keep.executionId,
-        );
+        return Boolean(stop?.stopVisible && keep?.stopVisible && stop.workId && keep.workId);
       },
       { timeout: 90000, timeoutMsg: "没有同时出现两个带精确 Stop token 的 foreground child" },
     );
-    expect(stop!.taskId).not.toBe(keep!.taskId);
-    expect(stop!.executionId).not.toBe(keep!.executionId);
+    expect(stop!.workId).not.toBe(keep!.workId);
     expect(stop!.childSessionId).not.toBe(keep!.childSessionId);
     expect((await getV4ComposerBackgroundWorkCounts())?.subagentCount).toBe(2);
     expect(await countVisibleSubagentTabs()).toBe(0);
@@ -75,9 +72,7 @@ describe("SAT12 foreground capsule Stop candidate", () => {
           !controls.some((row) => row.childSessionId === stop!.childSessionId) &&
           controls.some(
             (row) =>
-              row.childSessionId === keep!.childSessionId &&
-              row.taskId === keep!.taskId &&
-              row.executionId === keep!.executionId,
+              row.childSessionId === keep!.childSessionId && row.workId === keep!.workId,
           )
         );
       },

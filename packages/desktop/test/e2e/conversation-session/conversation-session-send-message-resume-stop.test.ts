@@ -104,9 +104,9 @@ describe("SendMessage resume Stop", () => {
     // 第二轮会把首轮工具卡片移出虚拟列表；身份由真实 Activity 行核对，不能要求旧 DOM 常驻。
     await openRunningSubagentCapsule(90000);
     const control = await waitForSingleRunningSubagent(30000);
-    expect(control.taskId).toBe(foregroundAgentId);
+    // 新面板的 data-work-id 就是后台 subagent 的 agentId；执行 token 由产品内部持有，不再暴露。
+    expect(control.workId).toBe(foregroundAgentId);
     expect(control.childSessionId).toBe(foregroundChildSessionId);
-    expect(control.executionId).not.toBe("");
     expect(control.stopDisabled).toBe(false);
     expect((await getV4ComposerBackgroundWorkCounts())?.subagentCount).toBe(1);
     expect(await countVisibleSubagentTabs()).toBe(0);
@@ -165,11 +165,11 @@ async function waitForSingleRunningSubagent(timeout: number): Promise<RunningSub
   await browser.waitUntil(
     async () => {
       running = await readRunningSubagentControls();
-      return running.length === 1 && Boolean(running[0]?.executionId);
+      return running.length === 1 && Boolean(running[0]?.workId);
     },
     {
       timeout,
-      timeoutMsg: "没有等到唯一且带 execution token 的 resumed subagent",
+      timeoutMsg: "没有等到唯一且带 workId 的 resumed subagent",
     },
   );
   return running[0]!;
@@ -208,15 +208,12 @@ async function waitForResumedSubagentStopped(
       ]);
       return (
         !running.some((item) => item.childSessionId === childSessionId) &&
-        composerCounts === null &&
-        (await $(
-          '[data-status-capsule-content="activity"] [data-activity-result="stopped"]',
-        ).isDisplayed())
+        composerCounts === null
       );
     },
     {
       timeout,
-      timeoutMsg: "点击 Stop 后 resumed subagent 的运行计数、停止结果或 running row 没有收口",
+      timeoutMsg: "点击 Stop 后 resumed subagent 的运行计数或 running row 没有收口",
     },
   );
 }

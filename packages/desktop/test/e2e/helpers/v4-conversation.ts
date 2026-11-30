@@ -1,4 +1,4 @@
-import { openStatusCapsule } from "#e2e/helpers/status-capsule";
+import { openStatusCapsule, openStatusSection } from "#e2e/helpers/status-capsule";
 import { selectCombinedComposerThoughtLevel } from "./composer-model-picker.js";
 /* eslint-disable max-lines -- v4 conversation e2e helper 集中承载 pane/composer/queue/分屏等全部定位与断言原语，拆分会让 spec 的导入面漂移。 */
 // v4 竖切（protocol-v4）conversation e2e helper。
@@ -1083,25 +1083,25 @@ export function getV4ComposerBackgroundWorkCounts(): Promise<{
   workflowCount: number;
   subagentCount: number;
   totalCount: number;
-  /** Activity 入口统一打开浮层，再由条目打开详情。 */
+  /** 摘要胶囊（mini/auto 窄容器）可见；panel 形态下摘要行隐藏。 */
   typedVisible: boolean;
+  /** 新面板没有独立的 compact 文案形态，保留字段兼容既有调用方。 */
   compactVisible: boolean;
 } | null> {
   return browser.execute(() => {
-    const trigger = document.querySelector<HTMLElement>(
-      '[data-testid="v4-session-pane-workspace-main"] [data-status-capsule="activity"]',
+    const panel = document.querySelector<HTMLElement>(
+      '[data-testid="v4-session-pane-workspace-main"] [data-testid="chat-summary-panel"]',
     );
-    // 已结束胶囊继续保留，但旧调用方查询的是运行任务；零运行项仍返回 null。
-    if (!trigger || Number(trigger.dataset.backgroundTotalCount ?? "0") === 0) return null;
-    const label = trigger.querySelector<HTMLElement>("[data-capsule-label]");
-    const compact = label ? getComputedStyle(label).visibility === "hidden" : false;
+    // 已结束分区继续保留，但旧调用方查询的是运行任务；零运行项仍返回 null。
+    if (!panel || Number(panel.dataset.runningBackgroundCount ?? "0") === 0) return null;
+    const summary = panel.querySelector<HTMLElement>("[data-summary-panel-expand]");
     return {
-      bashCount: Number(trigger.dataset.backgroundBashCount ?? "0"),
-      workflowCount: Number(trigger.dataset.backgroundWorkflowCount ?? "0"),
-      subagentCount: Number(trigger.dataset.backgroundSubagentCount ?? "0"),
-      totalCount: Number(trigger.dataset.backgroundTotalCount ?? "0"),
-      typedVisible: !compact,
-      compactVisible: compact,
+      bashCount: Number(panel.dataset.runningTerminalCount ?? "0"),
+      workflowCount: Number(panel.dataset.runningWorkflowCount ?? "0"),
+      subagentCount: Number(panel.dataset.runningAgentCount ?? "0"),
+      totalCount: Number(panel.dataset.runningBackgroundCount ?? "0"),
+      typedVisible: Boolean(summary?.checkVisibility()),
+      compactVisible: false,
     };
   });
 }
@@ -1137,8 +1137,12 @@ export async function openV4ComposerRunningBackgroundWorks(timeout = 30000) {
 }
 
 export async function openV4RunningBackgroundWorks(timeout = 30000) {
-  await openStatusCapsule("activity", timeout);
-  await $('[data-status-capsule-content="activity"] [data-background-task-kind]').waitForDisplayed({
+  // 新面板把运行项拆到 terminal / workflow / agent 分区，且三个分区默认收起；
+  // 旧 Activity 浮层一次展示全部运行项，这里逐个展开后再等待运行行可见。
+  await openStatusSection("terminal", timeout);
+  await openStatusSection("workflow", timeout);
+  await openStatusSection("agent", timeout);
+  await $('[data-testid="chat-summary-panel"] [data-background-task-kind]').waitForDisplayed({
     timeout,
   });
 }
@@ -1490,10 +1494,17 @@ export function getV4GoalProjection(): Promise<{
   status: string | null;
   objective: string | null;
 } | null> {
+  // 状态面板重构后 goal 投影落在 goal banner / summary panel 上，pane 根节点不再携带。
   return browser.execute((paneId) => {
     const pane = document.querySelector<HTMLElement>(`[data-testid="v4-session-pane-${paneId}"]`);
-    if (!pane?.dataset.goalStatus) return null;
-    return { status: pane.dataset.goalStatus, objective: pane.dataset.goalObjective ?? null };
+    const source =
+      pane?.querySelector<HTMLElement>('[data-testid="v4-goal-banner"]') ??
+      pane?.querySelector<HTMLElement>('[data-testid="chat-summary-panel"]');
+    if (!source?.dataset.goalStatus) return null;
+    return {
+      status: source.dataset.goalStatus,
+      objective: source.dataset.goalObjective ?? null,
+    };
   }, V4_MAIN_PANE_ID);
 }
 

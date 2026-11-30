@@ -154,7 +154,7 @@ async function waitForSubagentSummaryActions(expected: number, timeout: number):
 async function waitForRunningSubagentTrigger(timeout: number): Promise<void> {
   await openStatusCapsule("activity", timeout);
   await $(
-    '[data-status-capsule-content="activity"] [data-running-subagent-session-trigger="true"]',
+    '[data-testid="chat-summary-panel"] [data-running-subagent-session-trigger="true"]',
   ).waitForDisplayed({ timeout });
 }
 

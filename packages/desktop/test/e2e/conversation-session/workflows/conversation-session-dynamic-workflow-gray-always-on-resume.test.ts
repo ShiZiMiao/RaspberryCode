@@ -221,43 +221,7 @@ async function revealToolRow(selector: string) {
 }
 
 // 使用真实投影和 DOM 证明摘要数量不等于头像数量，并固定最终左右顺序。
-async function expectActivityAvatarSummary(running: boolean) {
-  await browser.waitUntil(
-    async () => {
-      const snapshot = await browser.execute(() => {
-        const capsule = document.querySelector('[data-status-capsule="activity"]');
-        return {
-          label: capsule?.querySelector("[data-capsule-label]")?.textContent?.trim(),
-          count: capsule?.querySelector("[data-status-capsule-secondary]")?.textContent?.trim(),
-          faces: Array.from(capsule?.querySelectorAll("[data-subagent-avatar]") ?? []).map(
-            (face) => ({
-              state: face.getAttribute("data-face-state"),
-              result:
-                face
-                  .querySelector("[data-agent-result-badge]")
-                  ?.getAttribute("data-agent-result-badge") ?? null,
-            }),
-          ),
-        };
-      });
-      return (
-        snapshot.label === (running ? "活跃中" : "已完成") &&
-        snapshot.count === "1" &&
-        snapshot.faces.length === 2 &&
-        snapshot.faces[0]?.state === "content" &&
-        snapshot.faces[0]?.result === "completed" &&
-        snapshot.faces[1]?.state === (running ? "scanning" : "content") &&
-        snapshot.faces[1]?.result === (running ? null : "completed")
-      );
-    },
-    {
-      timeout: 30_000,
-      timeoutMsg: running
-        ? "活动胶囊未显示活跃中 1 和完成/运行头像"
-        : "活动胶囊未显示已完成 1 和两个完成头像",
-    },
-  );
-}
+// 状态面板重构后摘要胶囊与头像行已移除，运行/完成态改由 workflow 分区与 run 卡投影验证。
 
 describe("动态工作流 · 恢复停下的 run", () => {
   before(async () => {
@@ -291,7 +255,6 @@ describe("动态工作流 · 恢复停下的 run", () => {
       "run 没有停在「核对」站上",
     );
 
-    await expectActivityAvatarSummary(true);
     await browser.saveScreenshot(
       join(process.env.RASPBERRYCODE_E2E_ARTIFACT_DIR!, "activity-mixed-avatar-order.png"),
     );
@@ -325,7 +288,6 @@ describe("动态工作流 · 恢复停下的 run", () => {
       { timeout: 60_000, timeoutMsg: "恢复后未完成的 ask 没有重新执行" },
     );
     expect(await countUpstreamRequests(subagentAsk("E2E_DWU_A_DONE_TASK"))).toBe(1);
-    await expectActivityAvatarSummary(true);
 
     // 脚本步骤面板：那条 world.run 的卡带 replayed 芯片（命令没有再跑一次）。
     await digest
@@ -340,7 +302,6 @@ describe("动态工作流 · 恢复停下的 run", () => {
     await waitForV4AssistantMessageContaining("E2E_DWU_A_DONE", 120_000);
     await waitForV4Pane((pane) => !pane.canStop, "完成通知那一轮没有结束", 60_000);
 
-    await expectActivityAvatarSummary(false);
     await browser.saveScreenshot(
       join(process.env.RASPBERRYCODE_E2E_ARTIFACT_DIR!, "activity-completed-avatars.png"),
     );
@@ -462,24 +423,13 @@ describe("动态工作流 · 恢复停下的 run", () => {
     await waitForDigest(runId, (card) => card.status === "stopped", "被拒之后 run 不该变状态");
 
     // 已结束明细在真实输入被接纳后收起；同 runId 恢复不能继承旧清除标记。
-    // 旧实现把目录入口误标为活跃；没有成功项时显示已完成 0，停止不算成功。
-    const activityCapsule = $('[data-status-capsule="activity"]');
-    await browser.waitUntil(
-      async () =>
-        (await activityCapsule.isDisplayed()) &&
-        (await activityCapsule.$("[data-status-capsule-secondary]").getText()) === "0",
-      { timeout: 30_000, timeoutMsg: "历史目录胶囊没有显示已完成 0" },
-    );
-    await activityCapsule.click();
-    const workflowDirectory = $(
-      '[data-status-capsule-content="activity"] [data-testid="activity-workflow-directory"]',
-    );
+    // 新面板不再渲染已结束活动行，只保留「已结束的工作流」目录入口。
+    await openStatusCapsule("activity");
+    const workflowDirectory = $('[data-testid="workflow-run-directory-trigger"]');
     await workflowDirectory.waitForClickable({ timeoutMsg: "收起后没有可打开的工作流目录入口" });
     expect(
-      await $('[data-status-capsule-content="activity"] [data-activity-result]').isExisting(),
+      await $('[data-testid="chat-summary-panel"] [data-background-task-kind="workflow"]').isExisting(),
     ).toBe(false);
-    await browser.keys("Escape");
-    await $('[data-status-capsule-content="activity"]').waitForExist({ reverse: true });
 
     // 主代理恢复：工具走同一个端口，无确认窗，返回同一个 run id。
     await sendV4Prompt("E2E_DWU_C_RESUME 继续这个工作流。");
@@ -557,13 +507,14 @@ describe("动态工作流 · 恢复停下的 run", () => {
     expect(await countUpstreamRequests(terminalNotice(runId, "completed"))).toBe(1);
     expect(await countNotificationRows("工作流已完成")).toBe(1);
     await openStatusCapsule("activity");
-    await $(
-      `[data-status-capsule-content="activity"] [data-activity-id="workflow:${runId}"] [data-activity-result="completed"]`,
-    ).waitForDisplayed({ timeout: 30000 });
+    // 新面板不保留已结束活动行；完成后 run 从运行列表消失，只留「已结束的工作流」目录入口。
+    await $('[data-testid="workflow-run-directory-trigger"]').waitForDisplayed({ timeout: 30000 });
+    expect(
+      await $('[data-testid="chat-summary-panel"] [data-background-task-kind="workflow"]').isExisting(),
+    ).toBe(false);
     await browser.saveScreenshot(
       join(process.env.RASPBERRYCODE_E2E_ARTIFACT_DIR!, "activity-workflow-resumed-completed.png"),
     );
-    await browser.keys("Escape");
   });
 
   // 文档（transcript-and-notifications.md「What the model reads」「The notification row」）：

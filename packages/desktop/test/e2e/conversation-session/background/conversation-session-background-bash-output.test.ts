@@ -127,8 +127,9 @@ async function expectTaskProcessResources(pid: number, running: boolean) {
         const snapshot = await readResourceUsageSnapshot();
         if (!snapshot) return false;
         const process = snapshot.processes.find((row) => row.pid === pid);
+        // 进程分类已收敛为 base / builtin-plugin / community-plugin；Agent 后代统一归 base。
         return running
-          ? process?.category === "task" && process.sampled && process.memoryBytes > 0
+          ? process?.category === "base" && process.sampled && process.memoryBytes > 0
           : !process;
       },
       { timeout: 30_000, interval: 500, timeoutMsg: `任务进程 ${pid} 分类或退出状态未更新` },
@@ -149,7 +150,7 @@ async function expectTaskProcessResources(pid: number, running: boolean) {
     );
     for (const metric of ["cpu", "memory"] as const) {
       await activateResourceManagerTab(metric);
-      const group = $('[data-testid="resource-manager-group-task"]');
+      const group = $('[data-testid="resource-manager-group-base"]');
       await expect(group).toBeDisplayed();
       await browser.waitUntil(
         async () => (await group.getText()).split(/\s+/).includes(String(pid)) === running,
@@ -162,7 +163,7 @@ async function expectTaskProcessResources(pid: number, running: boolean) {
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
     }
     if (running) {
-      await $('[data-testid="resource-manager-group-task"]').scrollIntoView({ block: "center" });
+      await $('[data-testid="resource-manager-group-base"]').scrollIntoView({ block: "center" });
       await browser.saveScreenshot(
         join(process.env.RASPBERRYCODE_E2E_ARTIFACT_DIR!, "task-process-memory.png"),
       );
@@ -466,29 +467,31 @@ describe("后台 Bash 实时输出详情", () => {
         async () =>
           browser.execute(() => {
             const pane = document.querySelector('[role="tabpanel"][data-state="active"]');
-            // 浮层通过 Portal 展示；先从当前子会话触发，再在浮层内打开输出。
-            const button = document.querySelector<HTMLButtonElement>(
-              '[data-status-capsule-content="activity"] [data-testid="background-bash-open"]',
+            // 新面板把后台 Bash 放在 terminal 分区；先确保面板与分区都展开，再点输出入口。
+            const panel = pane?.querySelector<HTMLElement>('[data-testid="chat-summary-panel"]');
+            const trigger = panel?.querySelector<HTMLElement>(
+              '[data-status-section-trigger="terminal"]',
             );
-            if (button) {
-              button.click();
-              return true;
+            if (!trigger || trigger.getBoundingClientRect().width === 0) {
+              panel?.querySelector<HTMLElement>("[data-summary-panel-expand]")?.click();
+              return false;
             }
-            const trigger = pane?.querySelector<HTMLButtonElement>(
-              '[data-status-capsule="activity"]',
+            if (trigger.getAttribute("aria-expanded") !== "true") {
+              trigger.click();
+              return false;
+            }
+            const button = panel?.querySelector<HTMLButtonElement>(
+              '[data-status-section="terminal"] [data-testid="background-bash-open"]',
             );
-            if (trigger?.dataset.state !== "open") trigger?.click();
-            return false;
+            if (!button) return false;
+            button.click();
+            return true;
           }),
         { timeout: 15000, timeoutMsg: "子会话没有显示后台 Bash 入口" },
       );
     await openChildOutput();
     await details().waitForDisplayed();
-    // 子页 forceMount 隐藏时不会卸载；导航必须主动关闭 Portal，避免浮层跳到左上角。
-    await browser.waitUntil(
-      async () => !(await $('[data-status-capsule-content="activity"]').isDisplayed()),
-      { timeout: 5000, timeoutMsg: "后台输出已打开，但子会话 Activity 浮层仍残留" },
-    );
+    // 新面板是常驻分区，不再像旧浮层那样在打开输出后自动关闭。
     await contains("CHILD_STDERR_中文");
     const workId = await details().getAttribute("data-work-id");
     const outputTabId = await $(
@@ -525,11 +528,16 @@ describe("后台 Bash 实时输出详情", () => {
     await childSummary.scrollIntoView();
     await childSummary.waitForClickable();
     await childSummary.click();
-    const resumedMessage = `cold resume completed session=${childSessionId}`;
-    await browser.waitUntil(async () => (await readAgentLogs()).includes(resumedMessage), {
-      timeout: 15000,
-      timeoutMsg: "重新打开子会话未完成冷恢复",
-    });
+    // 冷恢复完成的可观察事实是 child 持久化历史重新出现在活动 tab；
+    // 旧实现依赖的 "cold resume completed" 日志已随协议重构移除。
+    await browser.waitUntil(
+      async () =>
+        browser.execute(() => {
+          const pane = document.querySelector('[role="tabpanel"][data-state="active"]');
+          return (pane?.innerText ?? "").includes("E2E_BGV_CHILD_WORK:");
+        }),
+      { timeout: 30000, timeoutMsg: "重新打开子会话未完成冷恢复" },
+    );
     // 冷恢复不新增历史后台任务目录；回到之前保留的输出 tab，验证它仍能查询原任务。
     await $(`[data-side-pane-tab-id="${outputTabId}"]`).click();
     await details().waitForDisplayed();
@@ -549,7 +557,6 @@ describe("后台 Bash 实时输出详情", () => {
           rootSessionId,
           workId,
           releasedMessage,
-          resumedMessage,
           requests,
           output: await text(),
         },

@@ -69,7 +69,8 @@ describe("conversation session plan directory and original tool order", () => {
       throw new Error(`ExitPlanMode block 缺少 toolCallId: ${JSON.stringify(planBlock)}`);
     }
 
-    expect(await $('[data-status-capsule="plan"]').isExisting()).toBe(false);
+    // 状态面板重构后 plan 分区入口是 data-status-section-trigger；审批对话框期间不应出现。
+    expect(await $('[data-status-section-trigger="plan"]').isExisting()).toBe(false);
     await waitForPlanApprovalDialog(60_000);
     await approvePlanWithoutFeedback();
     await waitForV4AssistantMessageContaining(CONTINUATION_MARKER);

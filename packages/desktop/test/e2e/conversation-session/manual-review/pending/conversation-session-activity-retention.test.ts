@@ -1,3 +1,7 @@
+// 退役说明：本用例验证旧 Activity 胶囊对已完成/已停止/失败结果的保留与计数。
+// 当前状态面板只渲染运行中的 terminal/workflow/agent 分区与已结束目录入口，
+// 不再保留已结束活动行，相关 data-activity-result / data-status-capsule 钩子已移除，
+// 故移入 manual-review/pending，默认 E2E 不再执行。
 import { BufferReader, BufferWriter, VSBuffer, deserialize, serialize } from "@raspberrycode/rpc";
 import { join } from "node:path";
 import { selectTaskById } from "#e2e/helpers/conversation-session";

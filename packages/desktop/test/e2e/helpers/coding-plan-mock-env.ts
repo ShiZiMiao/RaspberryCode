@@ -34,7 +34,6 @@ const CODING_PLAN_TEAM_SPEC_MARKERS = [
   "conversation-session-automation-run-title-stable.test.ts",
   "coding-plan-team-usage.test.ts",
   "coding-plan-entitlement-presentation.test.ts",
-  "provider-family-responsive.test.ts",
   "provider-builtin-refresh-failure.test.ts",
   // Bugfix：登录后刷新子代理 catalog 的 case 与套餐用量 case 共用 team mock。
   // 抽取 spec 判定时必须保留该入口，否则单跑时 worker 会在业务断言前缺少 mock。

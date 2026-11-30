@@ -1,3 +1,7 @@
+// 退役说明：本用例验证旧 Activity 胶囊对 workflow/terminal/agent 混合活动的计数与保留。
+// 当前状态面板只渲染运行中的分区与已结束目录入口，不再保留已结束活动行，
+// 相关 data-activity-result / data-status-capsule 钩子已移除，
+// 故移入 manual-review/pending，默认 E2E 不再执行。
 import { openStatusCapsule } from "#e2e/helpers/status-capsule";
 import { join } from "node:path";
 import { clearAppData } from "#e2e/helpers/desktop-app";

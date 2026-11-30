@@ -34,7 +34,7 @@ describe("资源管理器", () => {
     await closeResourceManagerWindow();
   });
 
-  it("从 Help 菜单打开后展示四类分组，Agent 进程会在 Host 采样后拿到真实内存", async function () {
+  it("从 Help 菜单打开后展示三类分组，Agent 进程会在 Host 采样后拿到真实内存", async function () {
     this.timeout(120_000);
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 30_000);
 
@@ -42,8 +42,9 @@ describe("资源管理器", () => {
     await switchToElectronRendererTarget(isResourceManagerUrl);
     await waitForResourceManagerReady();
 
-    // 默认 CPU tab：四类分组固定存在（空组也要显示），CPU 指标卡带 RaspberryCode / 整机两个读数。
-    for (const category of ["base", "task", "builtin-plugin", "community-plugin"]) {
+    // 默认 CPU tab：三类分组固定存在（空组也要显示），CPU 指标卡带 RaspberryCode / 整机两个读数。
+    // 进程分类已收敛为 base / builtin-plugin / community-plugin；Agent 后代统一归 base。
+    for (const category of ["base", "builtin-plugin", "community-plugin"]) {
       await expect($(`[data-testid="resource-manager-group-${category}"]`)).toBeDisplayed();
     }
     await expect($('[data-testid="resource-manager-cpu-app"]')).toBeDisplayed();
@@ -52,7 +53,7 @@ describe("资源管理器", () => {
     await activateResourceManagerTab("memory");
     await expect($('[data-testid="resource-manager-memory-system"]')).toBeDisplayed();
     await expect($('[data-testid="resource-manager-group-base"]')).toBeDisplayed();
-    await expect($('[data-testid="resource-manager-group-task"]')).toBeDisplayed();
+    await expect($('[data-testid="resource-manager-group-builtin-plugin"]')).toBeDisplayed();
     await activateResourceManagerTab("cpu");
     await expect($('[data-testid="resource-manager-cpu-app"]')).toBeDisplayed();
 
@@ -121,8 +122,8 @@ describe("资源管理器", () => {
     try {
       for (const theme of ["light", "dark"]) {
         for (const [width, locale, title] of [
-          [640, "zh-CN", "任务进程"],
-          [1200, "en-US", "Task processes"],
+          [640, "zh-CN", "基础服务"],
+          [1200, "en-US", "Base services"],
         ] as const) {
           await browser.electron.execute((electron, nextWidth) => {
             const window = electron.BrowserWindow.getAllWindows().find((candidate) =>
@@ -140,12 +141,12 @@ describe("资源管理器", () => {
           );
           await browser.refresh();
           await waitForResourceManagerReady();
-          const taskGroup = $('[data-testid="resource-manager-group-task"]');
-          await expect(taskGroup).toHaveText(expect.stringContaining(title));
+          const baseGroup = $('[data-testid="resource-manager-group-base"]');
+          await expect(baseGroup).toHaveText(expect.stringContaining(title));
           await $('[data-process-name="raspberrycode-main"]').waitForExist({ timeout: 10_000 });
           await browser.execute(() => {
             document
-              .querySelector('[data-testid="resource-manager-group-task"]')
+              .querySelector('[data-testid="resource-manager-group-base"]')
               ?.scrollIntoView({ block: "center", behavior: "instant" });
           });
           expect(

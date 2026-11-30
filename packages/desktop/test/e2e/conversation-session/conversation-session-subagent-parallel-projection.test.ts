@@ -51,7 +51,7 @@ describe("并行 subagent V4 权威投影 manual review", () => {
     // 故障探针：浮层缺一行时，胶囊属性仍是 7；交叉断言必须拒绝这个状态。
     await browser.execute(() => {
       const row = document.querySelector(
-        '[data-status-capsule-content="activity"] li[data-background-task-kind="agent"]',
+        '[data-status-section="agent"] li[data-background-task-kind="agent"]',
       );
       row?.setAttribute("data-background-task-kind", "e2e-removed-agent");
     });
@@ -124,7 +124,7 @@ async function readParallelSubagentCounts(): Promise<ParallelSubagentCounts> {
           .length,
       };
     },
-    '[data-status-capsule-content="activity"]',
+    '[data-status-section="agent"]',
     TID_V4_SUBAGENT_OPEN_SIDE_PANE,
   );
   return {

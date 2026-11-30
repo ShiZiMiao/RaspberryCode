@@ -1,3 +1,7 @@
+// 退役说明：本用例验证旧 Activity 胶囊对停止/完成 subagent 结果的保留与历史入口。
+// 当前状态面板只渲染运行中的 agent 分区与「已结束的智能体」目录入口，
+// 不再保留已结束活动行，相关 data-activity-result / data-status-capsule 钩子已移除，
+// 故移入 manual-review/pending，默认 E2E 不再执行。
 import { waitForUpstreamRequest } from "#e2e/helpers/conversation-session-network";
 import { join } from "node:path";
 import { selectTaskById } from "#e2e/helpers/conversation-session";

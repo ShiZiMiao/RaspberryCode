@@ -415,6 +415,7 @@ function GitStatusSection({
         <button
           type="button"
           disabled={!canOpenReview}
+          data-testid="status-git-view-all"
           className={cn(
             "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-ui-base text-[var(--color-foreground)] transition-colors",
             canOpenReview
@@ -1635,6 +1636,7 @@ function EndedSubagentDirectoryRow({
       icon={<CheckCircle2Icon className="size-4 shrink-0 text-[var(--color-foreground-subtle)]" />}
       label={intl.formatMessage({ id: "chat.statusPanel.endedAgents" })}
       separated={separated}
+      testId="activity-subagent-directory"
       onOpen={
         parentSessionId && onOpen
           ? () =>
@@ -1856,6 +1858,7 @@ function StatusSummaryRow({
       <button
         type="button"
         aria-label={expandLabel}
+        data-summary-panel-expand
         className="group inline-flex w-max max-w-full cursor-pointer flex-col items-stretch text-left text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-menu-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-input-border-focused)]"
         onClick={() => {
           // 展开后看到的不能比胶囊还少：胶囊显示着工作流，就连同「工作流」分区一起打开——

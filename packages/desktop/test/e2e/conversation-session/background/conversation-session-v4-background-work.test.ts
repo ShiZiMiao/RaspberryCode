@@ -62,7 +62,8 @@ describe("v4 M4 门禁：cancelBackgroundWork", () => {
     }
 
     // 窄屏按实际文字宽度收缩，不再固定隐藏单个 Activity 的文案。
-    await setV4ElectronWindowSize(480, 800);
+    // 桌面窗口最小宽度为 900（MIN_DESKTOP_WINDOW_WIDTH），480 会被 Electron 夹回 900。
+    await setV4ElectronWindowSize(900, 800);
     await browser.waitUntil(
       async () => {
         const counts = await getV4ComposerBackgroundWorkCounts();

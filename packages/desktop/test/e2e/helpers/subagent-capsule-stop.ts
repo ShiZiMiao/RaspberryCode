@@ -2,8 +2,8 @@ import { openStatusCapsule } from "#e2e/helpers/status-capsule";
 
 export interface RunningSubagentControl {
   childSessionId: string;
-  taskId: string;
-  executionId: string;
+  /** 后台 subagent 的 workId 即 agentId；新面板用它定位 Stop 按钮。 */
+  workId: string;
   title: string;
   stopVisible: boolean;
   stopDisabled: boolean;
@@ -11,15 +11,16 @@ export interface RunningSubagentControl {
 
 export function readRunningSubagentControls(): Promise<RunningSubagentControl[]> {
   return browser.execute(() => {
-    const panel = document.querySelector<HTMLElement>('[data-status-capsule-content="activity"]');
+    const panel = document.querySelector<HTMLElement>('[data-status-section="agent"]');
     return Array.from(
       panel?.querySelectorAll<HTMLElement>('li[data-background-task-kind="agent"]') ?? [],
     ).map((row) => {
-      const stop = row.querySelector<HTMLButtonElement>('[data-testid="v4-running-subagent-stop"]');
+      const stop = row.querySelector<HTMLButtonElement>(
+        '[data-testid^="v4-background-work-cancel-"]',
+      );
       return {
         childSessionId: row.dataset.childSessionId ?? "",
-        taskId: row.dataset.subagentTaskId ?? "",
-        executionId: row.dataset.subagentExecutionId ?? "",
+        workId: row.dataset.workId ?? "",
         title: row.innerText,
         stopVisible: Boolean(stop?.checkVisibility()),
         stopDisabled: Boolean(stop?.disabled),
@@ -34,7 +35,7 @@ export async function openRunningSubagentCapsule(timeout = 30000): Promise<void>
     async () => (await readRunningSubagentControls()).some((row) => row.stopVisible),
     {
       timeout,
-      timeoutMsg: "Activity 浮层没有可见的 running subagent Stop 控件",
+      timeoutMsg: "Activity 面板没有可见的 running subagent Stop 控件",
     },
   );
 }
@@ -44,14 +45,13 @@ export async function clickRunningSubagentStop(control: RunningSubagentControl):
   status: string;
   reasonCode?: string;
 }> {
-  if (!control.childSessionId || !control.taskId || !control.executionId) {
+  if (!control.childSessionId || !control.workId) {
     throw new Error(`Stop 缺少当前执行身份: ${JSON.stringify(control)}`);
   }
   const selector =
     `li[data-child-session-id="${control.childSessionId}"]` +
-    `[data-subagent-task-id="${control.taskId}"]` +
-    `[data-subagent-execution-id="${control.executionId}"]` +
-    ' [data-testid="v4-running-subagent-stop"]';
+    `[data-work-id="${control.workId}"]` +
+    ' [data-testid^="v4-background-work-cancel-"]';
   const button = $(selector);
   const scrollState = await browser.execute((targetSelector) => {
     const button = document.querySelector<HTMLButtonElement>(targetSelector);
@@ -74,12 +74,13 @@ export async function clickRunningSubagentStop(control: RunningSubagentControl):
   } catch (error) {
     throw new Error(`Stop 按钮无法点击: ${JSON.stringify(scrollState)}`, { cause: error });
   }
-  expect(await button.getAttribute("data-subagent-task-id")).toBe(control.taskId);
-  expect(await button.getAttribute("data-subagent-execution-id")).toBe(control.executionId);
+  expect(await button.getAttribute("data-testid")).toBe(
+    `v4-background-work-cancel-${control.workId}`,
+  );
   // 旧等待器只按类型找历史 ACK，会把上一项停止成功误算成本次成功。
   const start = await browser.execute(() => {
-    const host = window as Window & { __zcodeV4CommandAcksE2E?: unknown[] };
-    return host.__zcodeV4CommandAcksE2E?.length ?? 0;
+    const host = window as Window & { __raspberrycodeV4CommandAcksE2E?: unknown[] };
+    return host.__raspberrycodeV4CommandAcksE2E?.length ?? 0;
   });
   await button.click();
   let ack: { type: string; status: string; reasonCode?: string } | null = null;
@@ -89,18 +90,18 @@ export async function clickRunningSubagentStop(control: RunningSubagentControl):
         const entries =
           (
             window as Window & {
-              __zcodeV4CommandAcksE2E?: Array<{
+              __raspberrycodeV4CommandAcksE2E?: Array<{
                 type: string;
                 status: string;
                 reasonCode?: string;
               }>;
             }
-          ).__zcodeV4CommandAcksE2E ?? [];
-        return entries.slice(after).find((entry) => entry.type === "stopSubagent") ?? null;
+          ).__raspberrycodeV4CommandAcksE2E ?? [];
+        return entries.slice(after).find((entry) => entry.type === "cancelBackgroundWork") ?? null;
       }, start);
       return ack !== null;
     },
-    { timeout: 30000, timeoutMsg: "本次 capsule Stop 没有返回 stopSubagent ACK" },
+    { timeout: 30000, timeoutMsg: "本次面板 Stop 没有返回 cancelBackgroundWork ACK" },
   );
   return ack!;
 }

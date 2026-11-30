@@ -1,3 +1,6 @@
+// 退役说明：本用例验证上游套餐体系的团队连接模式（team-coding-plan）、Start 独立导航与
+// 团队选择持久化。本仓库已整体移除登录/套餐/预置供应商组，设置页只剩自定义供应商，
+// 相关 test id 不再渲染，故移入 manual-review/pending，默认 E2E 不再执行。
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -59,12 +62,10 @@ async function openProviderSettings() {
   await (await visible(TID_SETTINGS_PAGE)).waitForDisplayed();
   await (await visible(testId(TID_SETTINGS_SECTION_NAV, "modelProvider"))).click();
   // 当前家庭由隔离配置恢复；重新进入时不能再次点击导航，避免测试主动覆盖待验证的套餐选择。
-  // 等待应用的真实刷新状态结束，避免初次加载替换选项节点而产生 stale element。
-  await browser.waitUntil(
-    async () =>
-      (await $(`${sel(TID_SETTINGS_PAGE)} button[aria-busy]`).getAttribute("aria-busy")) ===
-      "false",
-    { timeout: 30000, timeoutMsg: "模型供应商初始刷新未结束" },
+  // 刷新按钮已不再暴露 aria-busy；以真实供应商导航项出现作为初始刷新结束信号，
+  // 避免初次加载替换选项节点而产生 stale element。
+  await visible(
+    testId(TID_MODEL_PROVIDER_NAV_ITEM, `preset:${BUILTIN_MODEL_PROVIDER_IDS.bigmodelStartPlan}`),
   );
 }
 
