@@ -2043,6 +2043,9 @@ export function SessionPane({
       : [];
     const planAction: AppSlashCommand = {
       value: "plan",
+      // 修复原因：合并上游 v4.0.0 时丢失了本地化 label，计划模式在 `/` 面板退回显示 `/plan`，
+      // 违反 docs/plan-slash-command.md；与上游 a4b44451 保持一致。
+      label: intl.formatMessage({ id: "chat.slash.app.plan.label" }),
       description: intl.formatMessage({ id: "chat.slash.app.plan.description" }),
       keywords: ["plan", "计划", "计划模式"],
       run: () => handleDraftSwitchMode("plan"),
