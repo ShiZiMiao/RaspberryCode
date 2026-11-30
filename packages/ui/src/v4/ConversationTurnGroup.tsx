@@ -3,7 +3,15 @@ import { useBotTopicInterruption } from "@/v4/botGroupDeliveryContext.js";
 import { ConnectedBotGroupDeliveryAction } from "@/v4/BotGroupDeliveryAction.js";
 /* eslint-disable max-lines -- turn group 需要在同一处维护普通 assistant 与后台结果的严格行序，拆分会重复 actions/preview/tail 协议。 */
 import { useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
-import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { ChevronRightIcon } from "lucide-react";
 import {
   raspberrycodeProviderRuntimeHeadersErrorCode,
@@ -33,6 +41,9 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible.js";
 import { ToolCallBlock } from "@/ToolCallBlocks.js";
+import { CollapsedChangeSummary } from "@/ToolCallBlocks/renderers.js";
+import { buildEditCodeViewerSource } from "@/ToolCallBlocks/renderers/edit.js";
+import { ConsecutiveSummaryGroup } from "@/ToolCallBlocks/ToolSummaryRow.js";
 import {
   CronCreateAutomationCard,
   isCronAutomationCardToolCall,
@@ -55,13 +66,15 @@ import { useAssistantPreviewCardsForAssistantTextRow } from "@/v4/useAssistantPr
 import { shouldShowTurnChatLoading } from "@/v4/chatLoadingVisibility.js";
 import {
   buildAssistantWorkRenderItems,
-  ENABLE_CHANGES_TOOL_CALL_GROUPING,
   ENABLE_CUA_TOOL_CALL_GROUPING,
-  ENABLE_EXPLORE_TOOL_CALL_GROUPING,
-  ENABLE_TERMINAL_TOOL_CALL_GROUPING,
+  formatAssistantSummaryStatistics,
+  getActiveAssistantSummaryItem,
+  getAssistantSummaryChangeFiles,
+  getAssistantSummaryIconItem,
+  getAssistantSummaryTailRowId,
+  groupConsecutiveAssistantSummaries,
   type ConversationAssistantWorkRenderItem,
 } from "@/v4/conversationAssistantWorkItems.js";
-import type { ConversationCuaGroupEvent } from "@/v4/conversationCuaGroups.js";
 import { ConversationAgentToolCallRow } from "@/v4/ConversationAgentToolCallRow.js";
 import { ConversationFileSummaryPanel } from "@/v4/ConversationFileSummaryPanel.js";
 import {
@@ -82,6 +95,7 @@ import type {
 } from "@/v4/ConversationRowView.js";
 import {
   isConversationReasoningRowVisible,
+  SummaryGroupBoundaryContext,
   type ConversationRowRenderContext,
 } from "@/v4/conversationRowContext.js";
 import type {
@@ -172,100 +186,6 @@ function TurnChatLoadingSlot({
   );
 }
 
-function ConversationExploreGroupRow({
-  item,
-  context,
-}: {
-  item: Extract<ConversationAssistantWorkRenderItem, { kind: "exploreGroup" }>;
-  context: ConversationRowRenderContext;
-}) {
-  // explore 分组行已经处在 turn 容器的统一边距内，单独再加 px-4
-  // 会让同一串工具调用有的内缩、有的不内缩。
-  return (
-    <div
-      data-row-id={item.rowId}
-      data-conversation-selectable="true"
-      data-testid={testId(TID_V4_ROW, String(item.rowId))}
-    >
-      <ToolCallBlock
-        toolCallNode={item.node}
-        workspacePath={context.workspacePath}
-        theme={context.theme}
-        codePreviewSettings={context.codePreviewSettings}
-        showTodoToolCalls={context.messageStreamShowTodos === true}
-        onOpenCodeViewer={context.onOpenCodeViewer}
-        onOpenFileLink={context.onOpenFileLink}
-        onOpenBrowserUrl={context.onOpenBrowserUrl}
-        onOpenAutomationsMain={context.onOpenAutomationsMain}
-      />
-    </div>
-  );
-}
-
-function ConversationToolGroupRow({
-  item,
-  context,
-}: {
-  item: Extract<
-    ConversationAssistantWorkRenderItem,
-    { kind: "cuaGroup" | "executeGroup" | "changesGroup" }
-  >;
-  context: ConversationRowRenderContext;
-}) {
-  const renderAssistantMessage = useCallback(
-    (event: Extract<ConversationCuaGroupEvent, { kind: "assistantMessage" }>) => (
-      <ConversationTurnRow
-        row={event.row}
-        context={context}
-        hideAssistantActions
-        assistantCodeCommentProjectionEnabled={false}
-      />
-    ),
-    [context],
-  );
-  const renderReasoning = useCallback(
-    (event: Extract<ConversationCuaGroupEvent, { kind: "reasoning" }>) => (
-      <ConversationTurnRow row={event.row} context={context} reasoningContentVariant="nested" />
-    ),
-    [context],
-  );
-  const visibleCuaEvents = useMemo(
-    () =>
-      item.kind === "cuaGroup"
-        ? item.events.filter(
-            (event) =>
-              event.kind !== "reasoning" ||
-              isConversationReasoningRowVisible(event.row.rowId, context),
-          )
-        : undefined,
-    [context, item],
-  );
-  return (
-    <div
-      data-row-id={item.rowId}
-      data-conversation-selectable="true"
-      data-testid={testId(TID_V4_ROW, String(item.rowId))}
-    >
-      <ToolCallBlock
-        toolCallNode={item.node}
-        workspacePath={context.workspacePath}
-        theme={context.theme}
-        codePreviewSettings={context.codePreviewSettings}
-        showTodoToolCalls={context.messageStreamShowTodos === true}
-        onOpenCodeViewer={context.onOpenCodeViewer}
-        onOpenFileLink={context.onOpenFileLink}
-        onOpenBrowserUrl={context.onOpenBrowserUrl}
-        onOpenAutomationsMain={context.onOpenAutomationsMain}
-        // history/background 兼容路径只传虚拟父节点时，已被分组投影消费的
-        // Assistant message / reasoning 没有交给 renderer，展开后会永久丢失。
-        cuaGroupEvents={visibleCuaEvents}
-        renderCuaAssistantMessage={item.kind === "cuaGroup" ? renderAssistantMessage : undefined}
-        renderCuaReasoning={item.kind === "cuaGroup" ? renderReasoning : undefined}
-      />
-    </div>
-  );
-}
-
 function ConversationCuaGroupRow({
   item,
   context,
@@ -322,31 +242,20 @@ function ConversationCuaGroupRow({
   );
 }
 
-function ConversationAssistantWorkItems({
-  rows,
-  context,
+function useConversationAssistantWorkItems(
+  rows: readonly AssistantWorkRow[],
+  context: ConversationRowRenderContext,
   stageTailIsRunning = false,
-  assistantCodeCommentProjectionEnabled = false,
-  historyContainer,
-}: {
-  rows: readonly AssistantWorkRow[];
-  context: ConversationRowRenderContext;
-  stageTailIsRunning?: boolean;
-  /** running turn 的正文可能暂时落在 history renderer，仍需隐藏特化协议原文。 */
-  assistantCodeCommentProjectionEnabled?: boolean;
-  historyContainer?: {
-    chunkKey: string;
-    open: boolean;
-  };
-}) {
+) {
   const showReasoning = context.messageStreamShowReasoning === true;
   const firstReasoningRowId = context.messageStreamFirstReasoningRowId;
-  const items = useMemo(
+  return useMemo(
     () =>
       buildAssistantWorkRenderItems(
         rows,
         {
           messageStreamShowReasoning: showReasoning,
+          messageStreamShowTodos: context.messageStreamShowTodos,
           ...(firstReasoningRowId !== undefined
             ? { messageStreamFirstReasoningRowId: firstReasoningRowId }
             : {}),
@@ -354,55 +263,138 @@ function ConversationAssistantWorkItems({
         {
           stageTailIsRunning,
           enableCuaGrouping: ENABLE_CUA_TOOL_CALL_GROUPING,
-          enableExploreGrouping:
-            context.toolGroupingExploreEnabled ?? ENABLE_EXPLORE_TOOL_CALL_GROUPING,
-          enableTerminalGrouping:
-            context.toolGroupingTerminalEnabled ?? ENABLE_TERMINAL_TOOL_CALL_GROUPING,
-          enableChangesGrouping:
-            context.toolGroupingChangesEnabled ?? ENABLE_CHANGES_TOOL_CALL_GROUPING,
         },
       ),
-    [
-      context.toolGroupingChangesEnabled,
-      context.toolGroupingExploreEnabled,
-      context.toolGroupingTerminalEnabled,
-      stageTailIsRunning,
-      firstReasoningRowId,
-      rows,
-      showReasoning,
-    ],
+    [firstReasoningRowId, rows, showReasoning, context.messageStreamShowTodos, stageTailIsRunning],
   );
+}
 
-  // history 外壳不能在这层投影前创建：当 CUA 消费原 message
-  // 或运行中 shell 被延迟分类时，会留下 pt-5 和空的 gap-4 容器。只有确认
-  // 内层存在可渲染项后才创建 CollapsibleContent，让外壳与内容一起消失。
-  if (items.length === 0) {
-    return null;
-  }
+function ConversationAssistantWorkItems({
+  rows,
+  stageTailIsRunning = false,
+  ...props
+}: {
+  rows: readonly AssistantWorkRow[];
+  stageTailIsRunning?: boolean;
+} & Omit<React.ComponentProps<typeof ConversationAssistantWorkContent>, "items">) {
+  const items = useConversationAssistantWorkItems(rows, props.context, stageTailIsRunning);
+  return <ConversationAssistantWorkContent items={items} {...props} />;
+}
 
-  // 连续工作项（工具/explore/reasoning）统一 gap-4 组容器（对齐旧版 tool-call-group），
-  // 取代继承父级 gap-5/gap-2 + 每行 py-2 的双重且不一致的间距。
-  const content = (
-    <div className="flex flex-col gap-4">
-      {items.map((item) =>
-        item.kind === "row" ? (
-          <ConversationTurnRow
-            key={item.key}
-            row={item.row}
-            context={context}
-            hideAssistantActions={item.row.kind === "assistantText"}
-            assistantCodeCommentProjectionEnabled={assistantCodeCommentProjectionEnabled}
-          />
-        ) : item.kind === "agentToolCall" ? (
-          <ConversationAgentToolCallRow key={item.key} item={item} context={context} />
-        ) : item.kind === "exploreGroup" ? (
-          <ConversationExploreGroupRow key={item.key} item={item} context={context} />
-        ) : (
-          <ConversationToolGroupRow key={item.key} item={item} context={context} />
-        ),
-      )}
-    </div>
-  );
+function ConversationAssistantWorkContent({
+  items,
+  context,
+  assistantCodeCommentProjectionEnabled = false,
+  historyContainer,
+}: {
+  items: readonly ConversationAssistantWorkRenderItem[];
+  context: ConversationRowRenderContext;
+  /** running turn 的正文可能暂时落在 history renderer，仍需隐藏特化协议原文。 */
+  assistantCodeCommentProjectionEnabled?: boolean;
+  historyContainer?: {
+    chunkKey: string;
+    open: boolean;
+  };
+}) {
+  const { intl } = useRaspberryCodeIntl();
+  const summaryBoundary = useContext(SummaryGroupBoundaryContext);
+  const groups = useMemo(() => groupConsecutiveAssistantSummaries(items), [items]);
+  const groupKeys = useContinuousGroupKeys(groups, (group) => ({
+    kind: "summary",
+    rowIds: group.items.flatMap((item) =>
+      item.kind === "cuaGroup" ? item.rows.map((row) => row.rowId) : [item.row.rowId],
+    ),
+    key: group.items.length < 2 ? group.items[0]!.key : undefined,
+  }));
+  // 身份对账会在 render 中安排同轮重渲染；展示派生必须复用，否则每个流式更新
+  // 都会两次遍历历史组、构造统计与子项。key 和展开状态仍由原身份对账/分组持有。
+  const content = useMemo(() => {
+    const renderItem = (item: ConversationAssistantWorkRenderItem) =>
+      item.kind === "row" ? (
+        <ConversationTurnRow
+          key={item.key}
+          row={item.row}
+          context={context}
+          hideAssistantActions={item.row.kind === "assistantText"}
+          assistantCodeCommentProjectionEnabled={assistantCodeCommentProjectionEnabled}
+        />
+      ) : item.kind === "agentToolCall" ? (
+        <ConversationAgentToolCallRow key={item.key} item={item} context={context} />
+      ) : (
+        <ConversationCuaGroupRow key={item.key} item={item} context={context} />
+      );
+    return (
+      <div className="flex flex-col gap-1" data-conversation-work-items>
+        {groups.map((group, index) => {
+          if (group.items.length < 2) return renderItem(group.items[0]!);
+          const last = group.items.at(-1)!;
+          // 摘要组只包含 row 项；CUA 分组与 Agent 行都是边界，不会进入 length >= 2 的组。
+          if (last.kind === "cuaGroup") return renderItem(last);
+          const active = getActiveAssistantSummaryItem(group.items);
+          const current = active ?? last;
+          const iconItem = getAssistantSummaryIconItem(group.items);
+          // 文案与组头共用结构闭合条件，不能以子工具是否运行判断完成。
+          const completed = !(
+            summaryBoundary.taskRunning && summaryBoundary.tailRowId === last.row.rowId
+          );
+          const statistics = formatAssistantSummaryStatistics(
+            group.items,
+            intl,
+            context.workspacePath,
+            completed,
+          );
+          const changes = getAssistantSummaryChangeFiles(group.items, context.workspacePath);
+          return (
+            <ConsecutiveSummaryGroup
+              key={groupKeys[index]}
+              statistics={statistics}
+              collapsedStatistics={
+                changes ? (
+                  <CollapsedChangeSummary
+                    files={changes.files}
+                    label={
+                      changes.files.length === 1 && changes.unresolved === 0
+                        ? intl.formatMessage({
+                            id: completed
+                              ? "chat.summaryGroup.change.completed.label"
+                              : "chat.summaryGroup.change.label",
+                          })
+                        : statistics
+                    }
+                    basePath={context.workspacePath}
+                    onOpenFile={
+                      context.onOpenCodeViewer
+                        ? (file) => context.onOpenCodeViewer?.(buildEditCodeViewerSource(file))
+                        : undefined
+                    }
+                  />
+                ) : undefined
+              }
+              lastRowId={last.row.rowId}
+              hasActiveItem={active !== undefined}
+              contentKey={current.key}
+              refreshVersion={current.row}
+              statisticsIcon={iconItem ? renderItem(iconItem) : undefined}
+              summary={renderItem(current)}
+            >
+              {group.items.map(renderItem)}
+            </ConsecutiveSummaryGroup>
+          );
+        })}
+      </div>
+    );
+  }, [
+    groups,
+    groupKeys,
+    context,
+    assistantCodeCommentProjectionEnabled,
+    intl,
+    summaryBoundary.taskRunning,
+    summaryBoundary.tailRowId,
+  ]);
+
+  // 没有可见工作项时不挂载 history 外壳，避免留下 pt-5 和空 gap。
+  if (items.length === 0) return null;
 
   if (!historyContainer) {
     return content;
@@ -410,6 +402,8 @@ function ConversationAssistantWorkItems({
 
   return (
     <CollapsibleContent
+      // 运行时确认此处 overflow-hidden 裁掉外叠徽标；扩展绘制边界并抵消位移，保留折叠裁切。
+      className="-mx-1 -mb-1 px-1 pb-1"
       data-testid={testId(TID_CHAT_ASSISTANT_HISTORY_CONTENT, historyContainer.chunkKey)}
       data-history-open={String(historyContainer.open)}
     >
@@ -565,6 +559,48 @@ function AssistantHistoryStatus({
   );
 }
 
+interface GroupIdentity<T> {
+  items: readonly T[];
+  keys: string[];
+  nextId: number;
+}
+
+function useContinuousGroupKeys<T>(
+  items: readonly T[],
+  describe: (item: T) => { kind: string; rowIds: readonly number[]; key?: string },
+): string[] {
+  const reconcile = (previous?: GroupIdentity<T>): GroupIdentity<T> => {
+    const previousRows = new Map<number, { kind: string; key: string }>();
+    previous?.items.forEach((item, index) => {
+      const group = describe(item);
+      // 独立行没有分组组件；不能让新增的分组误继承独立行身份。
+      if (group.key !== undefined) return;
+      const identity = { kind: group.kind, key: previous.keys[index]! };
+      for (const rowId of group.rowIds) previousRows.set(rowId, identity);
+    });
+    const usedKeys = new Set<string>();
+    let nextId = previous?.nextId ?? 0;
+    const keys = items.map((item) => {
+      const group = describe(item);
+      if (group.key !== undefined) return group.key;
+      const inherited = group.rowIds
+        .map((rowId) => previousRows.get(rowId))
+        .find((identity) => identity?.kind === group.kind && !usedKeys.has(identity.key));
+      const key = inherited?.key ?? `${group.kind}:${group.rowIds[0]}:${nextId++}`;
+      usedKeys.add(key);
+      return key;
+    });
+    return { items, keys, nextId };
+  };
+  const [previous, setIdentity] = useState(() => reconcile());
+  const identity = previous.items === items ? previous : reconcile(previous);
+  // 首行会随补页变化，右边界会随追加变化。工作段和内层摘要都按共有行延续身份；
+  // 拆分时原 key 仅复用一次。条件式 render state 让 React 一起提交/丢弃投影与身份，
+  // 避免 effect 闪帧及 ref 并发污染；各列表只持有上一版身份，随列表卸载释放。
+  if (identity !== previous) setIdentity(identity);
+  return identity.keys;
+}
+
 function ConversationWorkSegmentFlow({
   segment,
   turnRunning,
@@ -603,6 +639,11 @@ function ConversationWorkSegmentFlow({
   canRetryLatestAssistant: boolean;
 }) {
   const [historyOpen, setHistoryOpen] = useState(segment.assistantHistoryDefaultOpen);
+  const flowItemKeys = useContinuousGroupKeys(segment.flowItems, (item) =>
+    item.kind === "userInput" || item.kind === "assistantText"
+      ? { kind: item.kind, rowIds: [item.row.rowId], key: `${item.kind}:${item.row.rowId}` }
+      : { kind: item.kind, rowIds: item.rows.map((row) => row.rowId) },
+  );
   useEffect(() => {
     setHistoryOpen(segment.assistantHistoryDefaultOpen);
   }, [segment.assistantHistoryDefaultOpen, segment.key]);
@@ -630,10 +671,7 @@ function ConversationWorkSegmentFlow({
           index === segment.flowItems.length - 1 &&
           (item.kind === "assistantHistory" || item.kind === "assistantWork");
         const showHistoryStatus = shouldShowHistoryStatus && index === firstAssistantFlowItemIndex;
-        const itemKey =
-          item.kind === "userInput" || item.kind === "assistantText"
-            ? `${item.kind}:${item.row.rowId}`
-            : `${item.kind}:${item.rows[0]?.rowId ?? index}`;
+        const itemKey = flowItemKeys[index]!;
         let content: React.ReactNode;
 
         if (item.kind === "userInput") {
@@ -1129,9 +1167,7 @@ function ConversationTurnGroupImpl({
   nextInputPrediction = null,
 }: ConversationTurnGroupProps) {
   const isOfficeMode = useIsOfficeMode();
-  const { intl } = useRaspberryCodeIntl();
   const visibleUserRows = useMemo(() => unit.visibleUserInputs, [unit.visibleUserInputs]);
-  const sourceCommandId = unit.header?.sourceCommandId ?? visibleUserRows[0]?.sourceCommandId;
   const firstReasoningRowId = useMemo(
     () => unit.assistantWorkRows.find((row) => row.kind === "reasoning")?.rowId,
     [unit.assistantWorkRows],
@@ -1280,15 +1316,27 @@ function ConversationTurnGroupImpl({
   const startsWithoutUserBubble =
     startsWithWorkflowNotificationCard || unit.workflowLaunch !== undefined;
 
+  // 性能：context 变更会绕过下游所有 memo bailout，所以 provider 的 value 必须保持引用稳定。
+  // tailRowId 是 rowId 原始值、taskRunning 是布尔，语义不变时 value 身份就不变。
+  const summaryTailRowId = useMemo(
+    () => getAssistantSummaryTailRowId(unit.renderRows, assistantRowContext),
+    [unit.renderRows, assistantRowContext],
+  );
+  const summaryGroupBoundary = useMemo(
+    () => ({ taskRunning: unit.isRunning, tailRowId: summaryTailRowId }),
+    [unit.isRunning, summaryTailRowId],
+  );
+
   return (
-    <section
-      data-turn-id={unit.turnId}
-      data-turn-key={unit.key}
-      className={cn(
-        "relative mx-auto flex w-full flex-col gap-5 px-4 @md/conversation:px-6 pb-5",
-        startsWithoutUserBubble || topClearedByTimeline ? "pt-0" : "pt-14",
-      )}
-    >
+    <SummaryGroupBoundaryContext.Provider value={summaryGroupBoundary}>
+      <section
+        data-turn-id={unit.turnId}
+        data-turn-key={unit.key}
+        className={cn(
+          "relative mx-auto flex w-full flex-col gap-5 px-4 @md/conversation:px-6 pb-5",
+          startsWithoutUserBubble || topClearedByTimeline ? "pt-0" : "pt-14",
+        )}
+      >
       {unit.leadingBoundaryRows.map((row) => (
         <ConversationTurnRow
           key={`${row.rowId}:${row.entityId ?? ""}`}
@@ -1474,7 +1522,8 @@ function ConversationTurnGroupImpl({
       {unit.topicPreparations?.length ? (
         <BotTopicPreparation items={unit.topicPreparations} />
       ) : null}
-    </section>
+      </section>
+    </SummaryGroupBoundaryContext.Provider>
   );
 }
 

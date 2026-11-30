@@ -4,10 +4,9 @@
 
 ## 发布状态
 
-功能已实现且用户设置默认关闭。Settings 中的“分组文件更改”持久化为应用级
-`toolGroupingChangesEnabled`；缺失时由 `ENABLE_CHANGES_TOOL_CALL_GROUPING=false` 兜底。关闭时生产 UI
-保留连续的 Write/Edit/ApplyPatch 原始工具行。Changes renderer、响应式 summary 与 focused tests 继续
-保留，不新增 session、协议或 runtime 状态。
+已移除。Settings 中的“分组文件更改”开关、`toolGroupingChangesEnabled` 字段与
+`ENABLE_CHANGES_TOOL_CALL_GROUPING` 常量均已删除；连续 Write/Edit/ApplyPatch 改由跨类型连续摘要分组展示。
+Changes renderer、响应式 summary 与 focused tests 不再保留，不新增 session、协议或 runtime 状态。
 
 ## 目标
 

@@ -1,10 +1,12 @@
+> 已退役：会话工具同类聚合能力已移除（含三个设置开关）。当前行为见 [Tool Display Rendering](../ui/tool-display-rendering.md) 的“跨类型连续摘要分组”。下文仅保留设计历史。
+
 # Explore 工具分组阶段状态
 
 ## 发布状态
 
-功能当前用户设置默认开启。Settings 中的“分组探索工具”持久化为应用级
-`toolGroupingExploreEnabled`；缺失时由 `ENABLE_EXPLORE_TOOL_CALL_GROUPING=true` 兜底。关闭时
-Read/Search 及只读 Shell 保持原始独立工具行，工具分类、生命周期、协议和 session 持久化均不改变。
+已移除。Settings 中的“分组探索工具”开关、`toolGroupingExploreEnabled` 字段与
+`ENABLE_EXPLORE_TOOL_CALL_GROUPING` 常量均已删除；连续只读工具改由跨类型连续摘要分组展示。
+Read/Search 及只读 Shell 的工具分类、生命周期、协议和 session 持久化不变。
 
 ## Feature Summary
 

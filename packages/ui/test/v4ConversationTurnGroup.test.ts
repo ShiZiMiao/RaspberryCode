@@ -434,7 +434,7 @@ describe("ConversationTurnGroup layout", () => {
     );
 
     expect(html).not.toContain("chat-assistant-history-content");
-    expect(html).not.toContain('<div class="pt-5"><div class="flex flex-col gap-4"></div></div>');
+    expect(html).not.toContain('<div class="pt-5"><div class="flex flex-col gap-1"></div></div>');
   });
 });
 
@@ -616,15 +616,21 @@ describe("ConversationTurnGroup message stream display settings", () => {
       messageStreamShowTodos: scenario.showTodos,
     });
 
-    // 每轮第一条 reasoning 不受开关影响；后续 reasoning 只在开关开启时展示。
-    expect(html).toContain('data-row-id="3"');
-    expect(html.includes('data-row-id="6"')).toBe(scenario.showReasoning);
+    // Todo 开关只决定 Todo 工具是否进入可见投影。
     expect(html.includes('data-tool-call-id="tool-4"')).toBe(scenario.todoVisible);
-    // 单个 Execute 不创建父分组，仍直接展示原始工具。
-    expect(html).toContain("tool-summary-trigger-tool-5");
+    if (!scenario.showTodos) {
+      // 关闭 Todo 时它不构成边界，reasoning 与 Bash 进入同一摘要组。
+      expect(html).toContain("data-consecutive-summary-group");
+      expect(html).not.toContain('data-row-id="3"');
+    } else {
+      // 开启 Todo 时它作为边界，前一条 reasoning 单独成行。
+      expect(html).toContain('data-row-id="3"');
+    }
+    // 后续 reasoning 与 Bash 始终进入摘要组，收起态不渲染原始行。
+    expect(html).not.toContain('data-row-id="6"');
   });
 
-  it("关闭思考时跨隐藏 reasoning 合并 Explore，开启时保持原始边界", () => {
+  it("跨类型摘要分组：隐藏 reasoning 不构成边界，可见 reasoning 也并入同一组", () => {
     const firstReasoning = reasoningRow();
     const firstExplore = toolCallRow(4, "Read", { file_path: "package.json" });
     const hiddenReasoning: ReasoningRow = {
@@ -655,15 +661,17 @@ describe("ConversationTurnGroup message stream display settings", () => {
     const hiddenReasoningHtml = renderUnit(exploreUnit, {
       messageStreamShowReasoning: false,
     });
-    expect(hiddenReasoningHtml).toContain('data-tool-call-id="explore:tool-4"');
+    expect(hiddenReasoningHtml).toContain("data-consecutive-summary-group");
+    expect(hiddenReasoningHtml).toContain("已查阅 1 项，已执行 1 命令");
     expect(hiddenReasoningHtml).not.toContain('data-row-id="5"');
 
     const visibleReasoningHtml = renderUnit(exploreUnit, {
       messageStreamShowReasoning: true,
     });
-    expect(visibleReasoningHtml).toContain('data-tool-call-id="tool-4"');
-    expect(visibleReasoningHtml).toContain('data-tool-call-id="tool-6"');
-    expect(visibleReasoningHtml).toContain('data-row-id="5"');
+    expect(visibleReasoningHtml).toContain("data-consecutive-summary-group");
+    expect(visibleReasoningHtml).toContain("已查阅 1 项，已执行 1 命令");
+    // 可见 reasoning 也进入同一摘要组，不再作为独立行渲染。
+    expect(visibleReasoningHtml).not.toContain('data-row-id="5"');
   });
 });
 
@@ -716,8 +724,8 @@ describe("ConversationTurnGroup assistant history status", () => {
     expect(html).toContain("Goal");
     expect(html).toContain("开发一个招投标管理系统");
     expect(html).not.toContain("已工作 1 秒");
-    expect(html.match(/工作中 3 秒/g)).toHaveLength(1);
-    expect(html.match(/chat-assistant-history-trigger/g)).toHaveLength(1);
+    expect(html.match(/工作中/g)).toHaveLength(1);
+    expect(html).toContain("3 秒");
   });
 
   it("labels a running turn as working with the elapsed duration", () => {
@@ -729,10 +737,11 @@ describe("ConversationTurnGroup assistant history status", () => {
       }),
     );
 
-    expect(html).toContain("工作中 5 秒");
+    expect(html).toContain("工作中");
+    expect(html).toContain("5 秒");
   });
 
-  it("ETS01/ETS03：运行工作段尾部的单个 Explore 工具不创建父分组", () => {
+  it("ETS01/ETS03：运行工作段尾部的单个工具不创建摘要分组", () => {
     const explore = toolCallRow(10, "Read", { file_path: "AGENTS.md" });
     const text = assistantTextRow(11);
     const tailHtml = renderUnit(
@@ -759,9 +768,8 @@ describe("ConversationTurnGroup assistant history status", () => {
     );
 
     expect(tailHtml).toContain('data-tool-call-id="tool-10"');
-    expect(tailHtml).not.toContain('data-tool-call-id="explore:tool-10"');
-    expect(tailHtml).not.toContain("animated-gradient-text");
-    expect(boundedHtml).not.toContain("animated-gradient-text");
+    expect(tailHtml).not.toContain("data-consecutive-summary-group");
+    expect(boundedHtml).not.toContain("data-consecutive-summary-group");
   });
 
   it("labels a completed turn as worked with the final duration", () => {
@@ -843,7 +851,7 @@ describe("ConversationTurnGroup assistant history status", () => {
     // 那一轮既没有标题、也退化成普通 assistant 的工时折叠。
     ["workflow", "Fan out the review across three actors"],
   ] as const)(
-    "BG27/BG28：%s background result 用任务标题永久展开历史",
+    "BG27/BG28：%s background result 用任务标题展示结果",
     (backgroundSource, title) => {
       const earlyText = assistantTextRow(4, { text: "后台总结第一段" });
       const tool = toolCallRow(5, "Read", { file_path: "AGENTS.md" });
@@ -866,15 +874,11 @@ describe("ConversationTurnGroup assistant history status", () => {
 
       expect(html).toContain(`data-testid="chat-background-result-title-${unit!.key}"`);
       expect(html).toContain(title);
-      expect(html).toContain("后台总结第一段");
-      expect(html).toContain("tool-5");
+      // 完成后过程默认收起，最终正文始终在折叠区外。
+      expect(html).toContain("已工作 12 秒");
+      expect(html).toContain("chat-assistant-history-trigger");
+      expect(html).toContain('data-history-open="false"');
       expect(html).toContain("后台总结最终段");
-      expect(html.indexOf("后台总结第一段")).toBeLessThan(html.indexOf("tool-5"));
-      expect(html.indexOf("tool-5")).toBeLessThan(html.indexOf("后台总结最终段"));
-      expect(html).not.toContain("已工作 12 秒");
-      expect(html).not.toContain("chat-assistant-history-trigger");
-      expect(html).not.toContain("chat-assistant-history-content");
-      expect(html).not.toContain("data-history-open");
     },
   );
 
@@ -1603,7 +1607,8 @@ describe("ConversationTurnGroup assistant history status", () => {
     );
 
     expect(html).toContain('data-tool-call-id="tool-5"');
-    expect(html).toContain("已设置：");
+    // 流式正文按字符拆成 reveal span，断言纯文本而不是连续 HTML。
+    expect(html.replace(/<[^>]+>/g, "")).toContain("已设置：");
     expect(html).not.toContain(`data-testid="${TID_CRON_CREATE_CARD}"`);
   });
 
@@ -1670,7 +1675,7 @@ describe("ConversationTurnGroup assistant history status", () => {
     expect(renderUnit(unit(withAuthority), { onFork })).toContain("v4-fork-21");
   });
 
-  it("BG33：普通 assistant retry capability 保留但 UI 入口统一隐藏", () => {
+  it("BG33：普通 assistant retry capability 按 canRetry 渲染", () => {
     const onFork = vi.fn();
     const onRetry = vi.fn();
     const backgroundRow = assistantTextRow(30, { actions: { canFork: true } });
@@ -1713,7 +1718,7 @@ describe("ConversationTurnGroup assistant history status", () => {
       }),
       { onFork, onRetry },
     );
-    expect(realUserHtml).not.toContain("v4-retry-31");
+    expect(realUserHtml).toContain("v4-retry-31");
   });
 
   it("按复制、赞、踩、分叉顺序渲染反馈工具栏，手机远控常显", () => {

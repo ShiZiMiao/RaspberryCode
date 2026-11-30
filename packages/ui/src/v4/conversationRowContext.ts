@@ -1,6 +1,7 @@
 // v4 行渲染上下文（ai-elements / ToolCallBlocks 回接所需的宿主注入面）。
 // 注入模式对齐 PermissionDialog（store 耦合剥离）：展示组件不自取 store，
 // theme / codePreviewSettings 在宿主（SessionPane）处取，向下走稳定 props。
+import { createContext } from "react";
 import type { CodePreviewSettings } from "@/lib/codePreviewSettings.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import type { AssistantPreviewCardsAutoOpenRequest } from "@/lib/assistantPreviewCards.js";
@@ -73,12 +74,6 @@ export interface ConversationRowRenderContext {
   messageStreamFirstReasoningRowId?: number;
   /** 常规设置：是否在对话消息流中渲染 Todo 工具卡片。 */
   messageStreamShowTodos?: boolean;
-  /** 常规设置：是否聚合连续的 Explore-compatible 工具。 */
-  toolGroupingExploreEnabled?: boolean;
-  /** 常规设置：是否聚合连续的非只读 Shell 工具。 */
-  toolGroupingTerminalEnabled?: boolean;
-  /** 常规设置：是否聚合连续的文件写入工具。 */
-  toolGroupingChangesEnabled?: boolean;
   /**
    * Tier 1 fork 跳转：把当前 pane 切到目标会话（forkNotice → 父会话，复用 onSessionCreated
    * 原地切换）。rowId 预留 Tier 2 精确滚动——当前 forkNotice.parentRowId 恒为 0 占位、暂忽略。
@@ -240,3 +235,12 @@ export function isConversationReasoningRowVisible(
     visibility.messageStreamFirstReasoningRowId === rowId
   );
 }
+
+// Context 独立于组件热更新边界，避免提供方和已挂载工具消费方持有不同实例，
+// 将整条工具摘要误渲染到统计组头的图标槽。
+export const SummaryIconOnlyContext = createContext(false);
+export const SummaryPreviewContext = createContext(false);
+export const SummaryGroupBoundaryContext = createContext<{
+  taskRunning: boolean;
+  tailRowId?: number;
+}>({ taskRunning: false });

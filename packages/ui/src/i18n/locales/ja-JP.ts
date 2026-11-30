@@ -3240,15 +3240,6 @@ const jaJP: Record<string, string> = {
   "settings.messageStreamShowTodos": "ToDo を表示",
   "settings.messageStreamShowTodosDescription":
     "メッセージストリームに ToDo ツールのカードを表示します。",
-  "settings.toolGroupingExplore": "探索ツールをグループ化",
-  "settings.toolGroupingExploreDescription":
-    "連続する読み取りと検索を「探索」セクションにまとめます。",
-  "settings.toolGroupingTerminal": "ターミナルコマンドをグループ化",
-  "settings.toolGroupingTerminalDescription":
-    "連続する読み取り専用ではないシェルコマンドを「ターミナル」セクションにまとめます。",
-  "settings.toolGroupingChanges": "ファイル変更をグループ化",
-  "settings.toolGroupingChangesDescription":
-    "連続する Write、Edit、ApplyPatch の呼び出しを「変更」セクションにまとめます。",
   "settings.raspberrycodeInteractionBehavior": "操作の動作",
   "settings.raspberrycodeInteractionBehaviorDescription":
     "RaspberryCode の実行中に追加した操作を、キューに入れるか、軌道修正として次のツール呼び出しの後に反映します。",
@@ -5535,20 +5526,10 @@ const jaJP: Record<string, string> = {
   "chat.toolCall.execute.running": "実行中",
   "chat.toolCall.execute.ran": "実行完了",
   "chat.toolCall.execute.execute": "実行",
-  "chat.toolCall.executeGroup.label": "ターミナル",
-  "chat.toolCall.changesGroup.label": "変更",
-  "chat.toolCall.changesGroup.file.one": "{count} 個のファイル",
-  "chat.toolCall.changesGroup.file.other": "{count} 個のファイル",
-  "chat.toolCall.changesGroup.tool.one": "{count} 個のツール",
-  "chat.toolCall.changesGroup.tool.other": "{count} 個のツール",
   "chat.toolCall.execute.terminal": "ターミナル",
   "chat.toolCall.execute.expandCommand": "コマンド全体を表示",
   "chat.toolCall.execute.collapseCommand": "折りたたむ",
   "chat.toolCall.execute.noOutput": "出力はありません。",
-  "chat.toolCall.executeGroup.command.one": "{count} 件のコマンド",
-  "chat.toolCall.executeGroup.command.other": "{count} 件のコマンド",
-  "chat.toolCall.executeGroup.failed": "{count} 件が失敗",
-  "chat.toolCall.executeGroup.stopped": "{count} 件が停止",
   "chat.toolCall.nodeRepl.processing": "作業中",
   "chat.toolCall.nodeRepl.completed": "完了",
   "chat.toolCall.nodeRepl.finished": "操作が完了しました",

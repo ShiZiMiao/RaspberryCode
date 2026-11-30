@@ -3221,15 +3221,6 @@ const ruRU: Record<string, string> = {
   "settings.messageStreamShowTodos": "Показывать задачи Todo",
   "settings.messageStreamShowTodosDescription":
     "Показывать карточки инструмента Todo в ленте сообщений. ",
-  "settings.toolGroupingExplore": "Группировать инструменты исследования",
-  "settings.toolGroupingExploreDescription":
-    "Объединять последовательные чтения и поиски в раздел «Исследование».",
-  "settings.toolGroupingTerminal": "Группировать команды терминала",
-  "settings.toolGroupingTerminalDescription":
-    "Объединять последовательные shell-команды, изменяющие состояние, в раздел «Терминал».",
-  "settings.toolGroupingChanges": "Группировать изменения файлов",
-  "settings.toolGroupingChangesDescription":
-    "Объединять последовательные вызовы Write, Edit и ApplyPatch в раздел «Изменения».",
   "settings.raspberrycodeInteractionBehavior": "Поведение взаимодействия",
   "settings.raspberrycodeInteractionBehaviorDescription":
     "Пока RaspberryCode работает, добавлять последующие действия в очередь или направлять их на выполнение после следующего вызова инструмента.",
@@ -5510,20 +5501,10 @@ const ruRU: Record<string, string> = {
   "chat.toolCall.execute.running": "Выполняется",
   "chat.toolCall.execute.ran": "Выполнено",
   "chat.toolCall.execute.execute": "Выполнить",
-  "chat.toolCall.executeGroup.label": "Терминал",
-  "chat.toolCall.changesGroup.label": "Изменения",
-  "chat.toolCall.changesGroup.file.one": "Файлов: {count}",
-  "chat.toolCall.changesGroup.file.other": "Файлов: {count}",
-  "chat.toolCall.changesGroup.tool.one": "Инструментов: {count}",
-  "chat.toolCall.changesGroup.tool.other": "Инструментов: {count}",
   "chat.toolCall.execute.terminal": "Терминал",
   "chat.toolCall.execute.expandCommand": "Показать команду полностью",
   "chat.toolCall.execute.collapseCommand": "Свернуть",
   "chat.toolCall.execute.noOutput": "Нет вывода.",
-  "chat.toolCall.executeGroup.command.one": "Команд: {count}",
-  "chat.toolCall.executeGroup.command.other": "Команд: {count}",
-  "chat.toolCall.executeGroup.failed": "Ошибок: {count}",
-  "chat.toolCall.executeGroup.stopped": "Остановлено: {count}",
   "chat.toolCall.nodeRepl.processing": "Работаю",
   "chat.toolCall.nodeRepl.completed": "Завершено",
   "chat.toolCall.nodeRepl.finished": "Операция завершена",

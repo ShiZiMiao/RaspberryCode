@@ -4,9 +4,9 @@
 
 ## 发布状态
 
-功能当前用户设置默认开启。Settings 中的“分组终端命令”持久化为应用级
-`toolGroupingTerminalEnabled`；缺失时由 `ENABLE_TERMINAL_TOOL_CALL_GROUPING=true` 兜底。关闭时非只读
-Shell 保持原始独立工具行，分类、command、output/error、协议和 session 持久化均不改变。
+已移除。Settings 中的“分组终端命令”开关、`toolGroupingTerminalEnabled` 字段与
+`ENABLE_TERMINAL_TOOL_CALL_GROUPING` 常量均已删除；连续 Shell 改由跨类型连续摘要分组展示。
+Shell 的分类、command、output/error、协议和 session 持久化不变。
 
 ## Feature Summary
 
