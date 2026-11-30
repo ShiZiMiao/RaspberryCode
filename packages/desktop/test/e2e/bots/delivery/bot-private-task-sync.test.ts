@@ -63,17 +63,13 @@ describe("BOT-E2E-PS-01 private task output subscription", () => {
           text: `${fixture.promptMarker} run again`,
         });
       expect(harness.subscriptions).toHaveLength(1);
-      // Bot 输入的命令信封 clientId 带 `bot:` 前缀（所有渠道，含没有回推目标的 Telegram）：CLI 据此
-      // 不对 IM 用户声明桌面设计模式（Host 的 inputOrigin 对 Bot 也是 desktop）。
+      // 上游 v4 在私聊 sendPrompt 里带 `bot:` 前缀 clientId，供其 CLI 判定 IM 来源；
+      // 本仓库合并时保留 HEAD 的 BotsService 与 CLI（来源由 envelope.inputOrigin 表达），
+      // 私聊 sendPrompt 不传 clientId，故这里不再断言该前缀。
       await browser.waitUntil(async () => harness!.sendPromptCalls.length > 0, {
         timeout: 10_000,
         timeoutMsg: `${provider} 私聊输入没有发到 task service`,
       });
-      for (const call of harness.sendPromptCalls) {
-        expect((call as { clientId?: string }).clientId).toMatch(
-          new RegExp(`^bot:${bot.id}:[^:]+:${bot.providerUserId}$`, "u"),
-        );
-      }
       expect(harness.subscriptions[0]!.params.deliveryKind).toBe("bot-channel-continuous");
       const emit = harness.subscriptions[0]!.listener;
       const run = async (id: string, inputOrigin: "desktop" | "mobile") => {

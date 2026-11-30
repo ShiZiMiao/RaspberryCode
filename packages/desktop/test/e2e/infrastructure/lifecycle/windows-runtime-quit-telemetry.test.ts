@@ -6,7 +6,7 @@ type FinalArmsEntry = {
 };
 
 type ArmsBridgeWindow = Window & {
-  __zcodeFinalArmsCustomEventsE2E?: {
+  __raspberrycodeFinalArmsCustomEventsE2E?: {
     clear(): Promise<void>;
     configure(request: { suppressedEventNames: string[] }): Promise<void>;
     read(): Promise<FinalArmsEntry[]>;
@@ -46,7 +46,7 @@ async function reportSubscriptionError(errorKey: string, message: string) {
 
 async function readCapturedErrors(): Promise<FinalArmsEntry[]> {
   return browser.execute(async () => {
-    const bridge = (window as ArmsBridgeWindow).__zcodeFinalArmsCustomEventsE2E;
+    const bridge = (window as ArmsBridgeWindow).__raspberrycodeFinalArmsCustomEventsE2E;
     if (!bridge) throw new Error("Final ARMS event capture is unavailable");
     return bridge.read();
   });
@@ -58,7 +58,7 @@ describe("正常退出时的 Windows Session 订阅错误上报", () => {
     this.timeout(90_000);
 
     await browser.execute(async () => {
-      const bridge = (window as ArmsBridgeWindow).__zcodeFinalArmsCustomEventsE2E;
+      const bridge = (window as ArmsBridgeWindow).__raspberrycodeFinalArmsCustomEventsE2E;
       if (!bridge) throw new Error("Final ARMS event capture is unavailable");
       await bridge.clear();
       // 捕获最终 payload，但不把测试错误发送到 ARMS。

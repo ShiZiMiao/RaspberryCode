@@ -49,7 +49,7 @@ import { getToastMessages, waitForToastContaining } from "#e2e/helpers/conversat
 // 规格：docs/chat/composer-voice-input.md。麦克风由 wdio appArgs 的 Chromium 假设备提供（持续正弦音）。
 
 type LexicalInputE2EElement = HTMLElement & {
-  __zcodeLexicalInputE2E?: {
+  __raspberrycodeLexicalInputE2E?: {
     getText: () => string;
     focus: () => void;
     setText: (text: string) => void;
@@ -96,7 +96,7 @@ async function waitForVoiceState(state: string, timeoutMsg: string) {
 async function editorText(): Promise<string> {
   return browser.execute((id) => {
     const root = document.querySelector<LexicalInputE2EElement>(`[data-testid="${id}"]`);
-    return root?.__zcodeLexicalInputE2E?.getText() ?? "";
+    return root?.__raspberrycodeLexicalInputE2E?.getText() ?? "";
   }, TID_V4_COMPOSER_INPUT);
 }
 
@@ -106,7 +106,7 @@ async function resetEditor() {
     (id, text) => {
       const bridge = document.querySelector<LexicalInputE2EElement>(
         `[data-testid="${id}"]`,
-      )?.__zcodeLexicalInputE2E;
+      )?.__raspberrycodeLexicalInputE2E;
       bridge?.setText(text);
       bridge?.focus();
     },

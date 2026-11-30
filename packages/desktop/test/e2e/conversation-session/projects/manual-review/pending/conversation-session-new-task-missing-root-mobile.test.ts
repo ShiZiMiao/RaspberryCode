@@ -1,3 +1,6 @@
+// 退役说明：本用例验证手机远控页面在项目根缺失时新建任务。
+// 手机远控 / Web Remote Control 业务已下线，seedMobileFixtureLogin 与远控弹窗入口均已移除，
+// 用例无法再加载（模块导入即失败），故移入 manual-review/pending，默认 E2E 不再执行。
 import { once } from "node:events";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -15,8 +18,8 @@ import { selectNativeProjectDirectories } from "#e2e/helpers/project-sidebar";
 type TestWindow = Window & {
   __testActions?: { setLocale(locale: "zh-CN" | "en-US"): void; setTheme(theme: string): void };
   __restoreRoot03Clipboard?: () => void;
-  __zcodeTabStoreE2E?: { getState(): { activeWorkspacePath: string | null; tabs: unknown[] } };
-  __zcodeSessionStoreE2E?: {
+  __raspberrycodeTabStoreE2E?: { getState(): { activeWorkspacePath: string | null; tabs: unknown[] } };
+  __raspberrycodeSessionStoreE2E?: {
     getState(): {
       getWorkspaceState(path: string): {
         activeTaskId: string | null;
@@ -48,7 +51,7 @@ describe("手机新建任务的目录失效反馈", () => {
     await $(selector).waitForDisplayed();
     const projectId = await $(selector).getAttribute("data-project-id");
     const desktopTabs = await browser.execute(
-      () => (window as TestWindow).__zcodeTabStoreE2E!.getState().tabs.length,
+      () => (window as TestWindow).__raspberrycodeTabStoreE2E!.getState().tabs.length,
     );
 
     // 配对材料只经内存与 loopback 传递，不写 WebDriver 日志。
@@ -128,8 +131,8 @@ describe("手机新建任务的目录失效反馈", () => {
       const readDraft = () =>
         page!.evaluate(() => {
           const target = window as TestWindow;
-          const path = target.__zcodeTabStoreE2E!.getState().activeWorkspacePath!;
-          const state = target.__zcodeSessionStoreE2E!.getState().getWorkspaceState(path);
+          const path = target.__raspberrycodeTabStoreE2E!.getState().activeWorkspacePath!;
+          const state = target.__raspberrycodeSessionStoreE2E!.getState().getWorkspaceState(path);
           return {
             path,
             projectId: state.draftProjectId,
@@ -233,7 +236,7 @@ describe("手机新建任务的目录失效反馈", () => {
       expect(restored.taskId).toBeNull();
       expect(
         await browser.execute(
-          () => (window as TestWindow).__zcodeTabStoreE2E!.getState().tabs.length,
+          () => (window as TestWindow).__raspberrycodeTabStoreE2E!.getState().tabs.length,
         ),
       ).toBe(desktopTabs);
       await page.screenshot({

@@ -1,3 +1,6 @@
+// 退役说明：本用例验证团队版闲时任务的创建与卡片。
+// 闲时任务 / 加速卡业务已下线，TID_OFFPEAK_* 与 OffPeak 工具面均已移除，
+// 用例无法再加载（模块导入即失败），故移入 manual-review/pending，默认 E2E 不再执行。
 import { BUILTIN_MODEL_PROVIDER_IDS, ServiceChannels } from "@raspberrycode/shared";
 import {
   installHandoffRpcProbe,

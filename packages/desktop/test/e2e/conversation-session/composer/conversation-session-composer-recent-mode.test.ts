@@ -17,7 +17,7 @@ import {
 } from "#e2e/helpers/upstream-provider";
 import { skipOccupationOnboardingIfPresent } from "#e2e/helpers/occupation-onboarding";
 import { leaveProjectRowHover, startDraftFromProject } from "#e2e/helpers/project-sidebar";
-import { clearAppData, DEFAULT_WORKSPACE } from "#e2e/helpers/desktop-app";
+import { clearAppData, DEFAULT_WORKSPACE, readSettings } from "#e2e/helpers/desktop-app";
 import { resolveE2ERuntimePath, resolveE2EToolPath } from "#e2e/helpers/e2e-runtime-paths";
 import { getLatestUpstreamToolResultByToolCallId } from "#e2e/helpers/conversation-session-network";
 import { getV4ComposerDraftScopeSnapshot } from "#e2e/helpers/conversation-session-store";
@@ -348,6 +348,12 @@ describe("Composer Recent 权限继承", () => {
         (await getV4ComposerDraftScopeSnapshot(DEFAULT_WORKSPACE, null)).text ===
         "unsent text persistence",
     );
+    // 刷新恢复依赖 setting.json 的 lastActiveWorkspace；tab 持久化有 300ms 防抖，
+    // 必须等它落盘再刷新，否则恢复的是上一个活动目录而不是当前项目草稿。
+    await browser.waitUntil(
+      async () => (await readSettings()).lastActiveWorkspace?.workspacePath === DEFAULT_WORKSPACE,
+      { timeout: 15_000, timeoutMsg: "lastActiveWorkspace 没有落盘为当前项目" },
+    );
     await browser.refresh();
     try {
       await waitForV4ComposerText("unsent text persistence", "刷新没有恢复文字草稿");
@@ -363,6 +369,9 @@ describe("Composer Recent 权限继承", () => {
         done({
           body: document.body.innerText,
           moduleError,
+          navigationType:
+            (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)
+              ?.type ?? "unavailable",
           url: location.href,
           storage: Object.entries(localStorage).filter(([key]) => key.includes("composer-")),
         });

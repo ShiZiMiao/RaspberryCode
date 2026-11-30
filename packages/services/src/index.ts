@@ -115,8 +115,11 @@ export {
 } from "./raspberrycode-agent/raspberrycodeAgent.js";
 export {
   isRaspberryCodeAgentMcpStatusModeUnsupportedError,
+  isRaspberryCodeAgentModelSelectionBasisUnsupportedError,
   RASPBERRYCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED_ERROR_CODE,
+  RASPBERRYCODE_AGENT_MODEL_SELECTION_BASIS_UNSUPPORTED_ERROR_CODE,
   RaspberryCodeAgentMcpStatusModeUnsupportedError,
+  RaspberryCodeAgentModelSelectionBasisUnsupportedError,
 } from "./raspberrycode-agent/raspberrycodeAgentErrors.js";
 export {
   createRaspberryCodeAgentConnectionScope,

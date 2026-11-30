@@ -7,7 +7,7 @@ import {
   buildServerRemoteWorkspaceIdentity,
   type BotsConfigFile,
 } from "@raspberrycode/shared";
-import { createBotProjectRuntime } from "../../../../../services/src/bot-project-runtime/index.js";
+import { createBotProjectRuntime } from "../../../../services/src/bot-project-runtime/index.js";
 import { SourceServerDirectory } from "#src/host/sourceServerDirectory.js";
 import { resolveBotRemoteWorkspace } from "#src/host/botRemoteWorkspaceResolver.js";
 import { createWindowRemoteConnectionRegistry } from "#src/host/windowRemoteConnectionRegistry.js";

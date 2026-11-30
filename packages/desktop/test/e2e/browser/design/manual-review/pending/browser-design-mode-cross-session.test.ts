@@ -1,3 +1,7 @@
+// 退役说明：本用例验证设计模式点选元素在输入框正文里生成 inline 元素 token（含截图附件）。
+// 上游 v4 的 inline token 链路（ElementMentionSyncPlugin + useContextImageAttachments）未随合并移植，
+// 本仓库保留 HEAD 的 composer：点选仍会写入网页上下文，但正文不出现 [data-mention-category="elements"] token，
+// 用例无法通过，故移入 manual-review/pending，默认 E2E 不再执行。
 import type { Server } from "node:http";
 import { TID_BROWSER_DESIGN_TOOLBAR, TID_TASK_ITEM, testId } from "@raspberrycode/shared/test-ids";
 import { clearAppData, clickTestIdByDom } from "#e2e/helpers/desktop-app";

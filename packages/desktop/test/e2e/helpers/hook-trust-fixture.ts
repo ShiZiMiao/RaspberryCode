@@ -18,6 +18,9 @@ export const E2E_HOOK_TRUST_LABELS = {
   promptSubmit: "hook-trust-prompt-submit",
 } as const;
 
+/** HK18：入口脚本不存在的声明，没有可审核的内容，不能信任也不会执行（D24）。 */
+export const E2E_HOOK_TRUST_SCRIPT_MISSING_LABEL = "hook-trust-script-missing";
+
 const WORKSPACE_RASPBERRYCODE_DIR = join(DEFAULT_WORKSPACE, ".raspberrycode");
 const CONFIG_PATH = join(WORKSPACE_RASPBERRYCODE_DIR, "config.json");
 const RECORDER_PATH = join(WORKSPACE_RASPBERRYCODE_DIR, "hook-trust-e2e-recorder.mjs");

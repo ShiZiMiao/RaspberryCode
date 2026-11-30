@@ -1,3 +1,6 @@
+// 退役说明：本用例验证手机推送开关与事件推送。
+// 手机远控 / 移动推送业务已下线，mobilePushEnabled 设置与相关链路均已移除，
+// 用例无法再通过，故移入 manual-review/pending，默认 E2E 不再执行。
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {

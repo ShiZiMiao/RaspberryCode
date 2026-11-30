@@ -103,6 +103,18 @@ export function useRootPlatformEffects({
       return;
     }
     if (initialWorkspaceAbsPath) {
+      // 刷新时持久化恢复已经决定了活动 tab；启动参数里的 initialWorkspace 只是窗口入口，
+      // 不能再 addTab/startDraft 抢焦点，否则项目草稿会被无项目首页覆盖（TD01/03/04）。
+      const keepRestoredActiveTab =
+        isRendererReloadNavigation() &&
+        !initialTaskId &&
+        !initialTaskDraft &&
+        Boolean(activeWorkspacePath) &&
+        activeWorkspacePath !== initialWorkspaceAbsPath;
+      if (keepRestoredActiveTab) {
+        setIsBootstrappingInitialWorkspace(false);
+        return;
+      }
       const savedScope = readComposerWorkspaceScope(
         initialWorkspaceAbsPath,
         initialWorkspaceIdentity,
@@ -153,6 +165,7 @@ export function useRootPlatformEffects({
     initialWorkspaceAbsPath,
     initialWorkspaceIdentity,
     initialWorkspacePurpose,
+    activeWorkspacePath,
     setIsBootstrappingInitialWorkspace,
     startDraftInWorkspace,
   ]);

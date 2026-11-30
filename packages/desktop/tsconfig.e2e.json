@@ -18,6 +18,9 @@
     "src/host/windowRemoteConnectionRegistry.ts",
     "src/host/windowHostAttachmentRpcPolicy.ts"
   ],
+  "exclude": [
+    "test/e2e/**/manual-review/**"
+  ],
   "references": [
     { "path": "../shared" },
     { "path": "../ui" },

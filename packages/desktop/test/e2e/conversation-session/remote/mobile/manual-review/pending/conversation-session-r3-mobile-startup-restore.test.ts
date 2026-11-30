@@ -1,3 +1,6 @@
+// 退役说明：本用例验证手机远控页面启动后的会话恢复。
+// 手机远控 / Web Remote Control 业务已下线，WebRemoteControlStatus 与 seedMobileFixtureLogin 均已移除，
+// 用例无法再加载（模块导入即失败），故移入 manual-review/pending，默认 E2E 不再执行。
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { type WebRemoteControlStatus } from "@raspberrycode/shared";

@@ -1,5 +1,9 @@
+// 退役说明：本用例验证上游 v4 的私聊重投幂等：同一条 providerMessageId 重投时复用同一个
+// commandId，由 CLI 命令账本返回 duplicate。本仓库合并时保留 HEAD 的 BotsService，
+// 私聊 traceId 仍按每次入站生成，未实现按 providerMessageId 派生 commandId，
+// 用例无法通过，故移入 manual-review/pending，默认 E2E 不再执行。
 import assert from "node:assert/strict";
-import type { IZCodeTaskService } from "@raspberrycode/services";
+import type { IRaspberryCodeTaskService } from "@raspberrycode/services";
 import type { BotProvider, RaspberryCodeStreamEvent } from "@raspberrycode/shared";
 import {
   createBotModelSelectionView,
@@ -10,7 +14,7 @@ import {
   type RecordedRequest,
 } from "#e2e/bots/helpers/bots-service-harness";
 
-type Prompt = Parameters<IZCodeTaskService["sendPrompt"]>[0];
+type Prompt = Parameters<IRaspberryCodeTaskService["sendPrompt"]>[0];
 type Harness = ReturnType<typeof createBotsServiceHarness>;
 type InboundAttachments = Parameters<Harness["service"]["handleInboundMessage"]>[0]["attachments"];
 

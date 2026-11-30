@@ -1,3 +1,6 @@
+// 退役说明：本用例验证闲时任务子代理的模型继承。
+// 闲时任务 / 加速卡业务已下线，TID_OFFPEAK_* 与 OffPeak 工具面均已移除，
+// 用例无法再加载（模块导入即失败），故移入 manual-review/pending，默认 E2E 不再执行。
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -496,6 +496,11 @@ const configuredE2EWorkerNetworkEnv = {
 const upstreamProviderSpecRequested = process.argv
   .concat(requestedE2ESpecs)
   .some((arg) => arg.includes("upstream-provider.test.ts"));
+// 权限确认条用例依赖 getUserMedia 触发 Chromium 权限请求；无摄像头机器上
+// Chromium 会先返回 NotFoundError 而不弹权限请求，必须注入虚拟摄像头设备。
+const browserPermissionPromptSpecRequested = process.argv
+  .concat(requestedE2ESpecs)
+  .some((arg) => arg.includes("browser-permission-prompt.test.ts"));
 const manualReviewSpecRequested = process.argv
   .concat(requestedE2ESpecs)
   .some((arg) => arg.replaceAll("\\", "/").includes("/manual-review/"));
@@ -4666,6 +4671,7 @@ export const config: WebdriverIO.Config = {
         appArgs: [
           ...(E2E_PACKAGED_APP_BINARY_PATH ? [] : [`--app=${E2E_APP_ENTRY_POINT}`]),
           "--no-sandbox",
+          ...(browserPermissionPromptSpecRequested ? ["--use-fake-device-for-media-stream"] : []),
           // 修复原因：环境变量不会出现在进程命令行；同时传 runId 与 HOME identity，
           // 让跨平台清理优先命中当前 run，并为 Windows shard 保留路径级兜底。
           buildE2ERunIdArg(E2E_RUN_ID),

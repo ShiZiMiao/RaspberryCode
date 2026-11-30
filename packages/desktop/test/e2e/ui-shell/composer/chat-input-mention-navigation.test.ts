@@ -23,7 +23,7 @@ type LexicalInputE2EBridge = {
 };
 
 type LexicalInputE2EElement = HTMLElement & {
-  __zcodeLexicalInputE2E?: LexicalInputE2EBridge;
+  __raspberrycodeLexicalInputE2E?: LexicalInputE2EBridge;
 };
 
 const FILE_MENTION_LABEL = "option-right-repro.ts";
@@ -380,7 +380,7 @@ async function finishPluginOptionStabilityProbe() {
 function getComposerText() {
   return browser.execute((inputTestId) => {
     const input = document.querySelector<LexicalInputE2EElement>(`[data-testid="${inputTestId}"]`);
-    return input?.__zcodeLexicalInputE2E?.getText() ?? "";
+    return input?.__raspberrycodeLexicalInputE2E?.getText() ?? "";
   }, TID_V4_COMPOSER_INPUT);
 }
 
@@ -391,7 +391,7 @@ async function setChatInputFileMentionState() {
         const input = document.querySelector<LexicalInputE2EElement>(
           `[data-testid="${inputTestId}"]`,
         );
-        return Boolean(input?.__zcodeLexicalInputE2E);
+        return Boolean(input?.__raspberrycodeLexicalInputE2E);
       }, TID_V4_COMPOSER_INPUT),
     {
       timeout: 15000,
@@ -456,7 +456,7 @@ async function setChatInputFileMentionState() {
       const input = document.querySelector<LexicalInputE2EElement>(
         `[data-testid="${inputTestId}"]`,
       );
-      const bridge = input?.__zcodeLexicalInputE2E;
+      const bridge = input?.__raspberrycodeLexicalInputE2E;
       if (!input || !bridge) {
         return { ok: false, reason: "bridge-missing" };
       }
@@ -531,7 +531,7 @@ function getMentionNavigationSnapshot() {
     const input = document.querySelector<LexicalInputE2EElement>(`[data-testid="${inputTestId}"]`);
     const selection = window.getSelection();
     return {
-      bridgeText: input?.__zcodeLexicalInputE2E?.getText() ?? "",
+      bridgeText: input?.__raspberrycodeLexicalInputE2E?.getText() ?? "",
       domText: input?.innerText ?? input?.textContent ?? "",
       mentionCount: input?.querySelectorAll("[data-mention-id]").length ?? 0,
       selection: {

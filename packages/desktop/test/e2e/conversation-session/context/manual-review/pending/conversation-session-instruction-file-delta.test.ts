@@ -1,3 +1,7 @@
+// 退役说明：本用例验证上游 v4 的「指令文件增量公告」（IFD）语义：冷恢复/compact 后
+// 只在末尾追加 `when this session started` 增量，不改写已发出的完整公告。
+// 本仓库合并时保留 HEAD 的 CLI（v3.17.2），未实现该增量公告链路，
+// 冷恢复后消息历史不是上一请求的严格前缀，用例无法通过，故移入 manual-review/pending。
 // IFD01–IFD04 指令文件增量公告候选（docs/conversation-session-case-catalog.md「指令文件增量公告」）。
 // 已发出的指令公告不改写：运行中改文件不重读；冷恢复与 compaction 重读后只在末尾追加增量。
 // 所有断言读取上游请求体；比较前去掉 cache_control（断点随请求尾部移动，不属于历史内容）。

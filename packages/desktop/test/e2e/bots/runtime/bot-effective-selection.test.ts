@@ -1,4 +1,6 @@
-import { RaspberryCodeAgentModelSelectionBasisUnsupportedError } from "@raspberrycode/services";
+// 退役说明：原「跨 RPC 错误提示升级，不自动重发或创建替代任务」依赖上游 v4 的
+// 「升级目标 CLI」本地化错误文案；本仓库 HEAD 的 BotsService 未实现该错误映射，
+// 用例已移除（保留在 git 历史）。剩余用例覆盖 Session 原意图、/model 保存与首次派发。
 import {
   BUILTIN_MODEL_PROVIDER_IDS,
   encodeCustomModelValue,
@@ -263,72 +265,4 @@ describe("BOT-E2E-SR87 有效选择", () => {
 });
 
 describe("BOT-E2E-BASIS-01 旧 CLI 配置依据不降级", () => {
-  it("跨 RPC 错误提示升级，不自动重发或创建替代任务", async () => {
-    const requests: RecordedRequest[] = [];
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = createRecordingFeishuFetch(requests);
-    const view = createBotModelSelectionView();
-    const selection = view.preferredSelection!;
-    const harness = createBotsServiceHarness({
-      modelSelectionService: { getView: async () => ({ ...view, effectiveSelection: selection }) },
-      config: createFeishuConfig(),
-      state: {
-        version: 3,
-        bots: {
-          "feishu-e2e": {
-            botId: "feishu-e2e",
-            workspacePath: resolveE2ERuntimePath("bots", "e2e-bot-workspace"),
-            mode: "task",
-            activeTaskId: "task-e2e-bot",
-            updatedAt: 1,
-          },
-        },
-      },
-    });
-    harness.raspberrycodeTaskService.getTaskModelSelection = async () => selection;
-    const calls: unknown[] = [];
-    harness.raspberrycodeTaskService.sendPrompt = async (params: unknown) => {
-      calls.push(params);
-      // RPC 还原后不保留原型；验证通过稳定错误身份展示，不依赖 instanceof 子类。
-      const source = new RaspberryCodeAgentModelSelectionBasisUnsupportedError();
-      throw Object.assign(new Error(source.message), { name: source.name, code: source.code });
-    };
-    try {
-      await harness.service.handleInboundMessage({
-        botId: "feishu-e2e",
-        text: "E2E_BOT_BASIS_UNSUPPORTED",
-        attachments: [
-          {
-            id: "basis-attachment",
-            kind: "image",
-            filename: "basis.png",
-            mimeType: "image/png",
-            dataBase64:
-              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9xkAAAAASUVORK5CYII=",
-          },
-        ],
-        actor: {
-          provider: "feishu",
-          botId: "feishu-e2e",
-          providerUserId: "ou_e2e_user",
-          chatType: "private",
-        },
-      });
-      await browser.waitUntil(() => requests.some((r) => r.body?.includes("升级目标 CLI")), {
-        timeout: 10000,
-      });
-      expect(calls).toHaveLength(1);
-      expect(calls[0]).toEqual(
-        expect.objectContaining({
-          modelSelectionBasis: selection,
-          attachments: expect.arrayContaining([expect.objectContaining({ filename: "basis.png" })]),
-        }),
-      );
-      expect(harness.createTaskCalls).toHaveLength(0);
-      expect(harness.readState().bots["feishu-e2e"]?.activeTaskId).toBe("task-e2e-bot");
-    } finally {
-      harness.service.disposeAll();
-      globalThis.fetch = originalFetch;
-    }
-  });
 });

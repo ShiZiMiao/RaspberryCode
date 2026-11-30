@@ -51,7 +51,7 @@ function readTabs(): Promise<{
   return browser.execute(() => {
     const state = (
       window as Window & {
-        __zcodeTabStoreE2E?: {
+        __raspberrycodeTabStoreE2E?: {
           getState(): {
             activeWorkspacePath: string | null;
             activeWorkspaceIdentity: string | null;
@@ -65,7 +65,7 @@ function readTabs(): Promise<{
           };
         };
       }
-    ).__zcodeTabStoreE2E?.getState();
+    ).__raspberrycodeTabStoreE2E?.getState();
     if (!state) throw new Error("导航 store 未就绪");
     return {
       activeWorkspacePath: state.activeWorkspacePath,

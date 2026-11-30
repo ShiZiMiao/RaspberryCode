@@ -1,3 +1,6 @@
+// 退役说明：本用例验证闲时任务票据失效时的错误提示。
+// 闲时任务 / 加速卡业务已下线，TID_OFFPEAK_* 与 OffPeak 工具面均已移除，
+// 用例无法再加载（模块导入即失败），故移入 manual-review/pending，默认 E2E 不再执行。
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import {

@@ -1,3 +1,6 @@
+// 退役说明：本用例验证会话内 OffPeakCreate 闲时任务卡片与直达编辑。
+// 闲时任务 / 加速卡业务已下线，OFF_PEAK_PROVIDER_IDS 与 OffPeak 工具面、卡片 test id 均已移除，
+// 用例无法再加载（模块导入即失败），故移入 manual-review/pending，默认 E2E 不再执行。
 import { join, resolve } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
