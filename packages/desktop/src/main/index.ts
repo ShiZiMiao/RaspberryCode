@@ -2006,6 +2006,7 @@ app.whenReady().then(async () => {
       acknowledgeBrowserTabSuspend: (payload) => browserGuestManager.acknowledgeSuspend(payload),
       ensureBrowserTabResident: (payload) =>
         browserGuestManager.ensureResidentFromRenderer(payload),
+      promoteDraftBrowserTabs: (payload) => browserGuestManager.promoteDraftTabs(payload),
       restoreBrowserTabs: (payload) => browserGuestManager.restoreTabs(payload),
     },
     applyApplicationLocale: async (locale) => {

@@ -14,6 +14,7 @@ import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import { sidePaneTerminalSessionRegistry } from "@/terminal/sidePaneTerminalSessionRegistry.js";
 import {
   buildTaskSidePaneMemoryKey,
+  adoptDraftTaskSidePaneFullView,
   getSidePaneCollapsedPreference,
   readTaskSidePaneMemoryState,
   saveTaskSidePaneCollapsedPreference,
@@ -60,6 +61,7 @@ import {
   markBrowserUseSidePaneTabOperation,
   reorderSidePaneTab,
   resolveSidePaneScopeState,
+  adoptDraftSidePaneTabs,
   restoreSidePaneTab,
   setActiveSidePaneTab,
   syncSubagentSessionSidePaneTabs,
@@ -169,6 +171,7 @@ export function useAppPanels(options: {
     | "onBrowserViewRestore"
     | "browserViewCloseTab"
     | "browserViewEnsureResident"
+    | "browserViewPromoteDraftTabs"
   >;
 }) {
   const {
@@ -235,6 +238,8 @@ export function useAppPanels(options: {
   const lastActiveSubagentTabByRootRef = useRef<Map<string, string>>(new Map());
   const sidePaneOwnerIdRef = useRef(sidePaneOwnerId);
   sidePaneOwnerIdRef.current = sidePaneOwnerId;
+  // 草稿首发检测：owner 从 null 换成新 session 时迁移草稿侧栏 tab 与偏好。
+  const previousSidePaneOwnerIdRef = useRef(sidePaneOwnerId);
   const activeWorkspaceKeyRef = useRef(activeWorkspaceKey);
   activeWorkspaceKeyRef.current = activeWorkspaceKey;
   const activeTabByOwnerRef = useRef<Map<string, string>>(new Map());
@@ -372,7 +377,49 @@ export function useAppPanels(options: {
   }, [commitSidePaneState, sidePaneMemoryKey]);
 
   useEffect(() => {
+    const previousOwnerId = previousSidePaneOwnerIdRef.current;
+    previousSidePaneOwnerIdRef.current = sidePaneOwnerId;
+    // 修复原因：草稿首发后 activeTaskId 从 null 换成新 session，侧栏 tab 可见性按
+    // ownerTaskId 收窄；不迁移的话用户刚在草稿打开的 Browser/文件 tab 会在发送瞬间消失。
+    // 折叠偏好与完整视图记录同样按 owner 存，必须一起交给新任务。
+    const promotedSessionId =
+      previousOwnerId === null && sidePaneOwnerId !== null ? sidePaneOwnerId : null;
+    if (promotedSessionId) {
+      const memory = readTaskSidePaneMemoryState(activeSidePaneMemoryKeyRef.current);
+      const draftCollapsed = getSidePaneCollapsedPreference(memory, null);
+      if (draftCollapsed !== undefined) {
+        saveTaskSidePaneCollapsedPreference(
+          activeSidePaneMemoryKeyRef.current,
+          promotedSessionId,
+          draftCollapsed,
+        );
+      }
+      adoptDraftTaskSidePaneFullView(activeSidePaneMemoryKeyRef.current, promotedSessionId);
+      // main 侧 human tab 的 owner 在 attach 时冻结为草稿哨兵；不同步升级会让后续
+      // attach/residency/close 全部 session-mismatch（tab 关不掉、AI 也认领不到）。
+      const draftBrowserTabs = (latestSidePaneMemoryRef.current.sidePaneState?.tabs ?? []).filter(
+        (tab): tab is Extract<WorkspaceSidePaneTab, { type: "browser" }> =>
+          tab.type === "browser" && sidePaneOwnerKey(tab.ownerTaskId) === sidePaneOwnerKey(null),
+      );
+      const workspaceKey = activeWorkspaceKeyRef.current;
+      if (draftBrowserTabs.length > 0 && workspaceKey && platform?.browserViewPromoteDraftTabs) {
+        const remoteSessionId = draftBrowserTabs.find((tab) => tab.remoteSessionId)?.remoteSessionId;
+        void platform
+          .browserViewPromoteDraftTabs({
+            tabIds: draftBrowserTabs.map((tab) => tab.id),
+            workspaceKey,
+            ...(remoteSessionId ? { remoteSessionId } : {}),
+            sessionId: promotedSessionId,
+          })
+          .catch((error: unknown) => {
+            logger.warn("[App] 草稿 Browser tab owner 升级失败", error);
+          });
+      }
+    }
     commitSidePaneState((current) => {
+      const scoped = promotedSessionId
+        ? adoptDraftSidePaneTabs(current, promotedSessionId)
+        : current;
       const scopeKey = `${activeWorkspaceKey}::${sidePaneOwnerId ?? "__draft__"}`;
       const preferredTabId =
         activeTabByOwnerRef.current.get(scopeKey) ??
@@ -382,7 +429,7 @@ export function useAppPanels(options: {
         sidePaneOwnerId,
       );
       const resolved = resolveSidePaneScopeState(
-        current,
+        scoped,
         {
           workspaceKey: activeWorkspaceKey,
           ownerTaskId: sidePaneOwnerId,
@@ -406,6 +453,7 @@ export function useAppPanels(options: {
     activeTaskId,
     activeWorkspaceKey,
     commitSidePaneState,
+    platform,
     sidePaneOwnerId,
     pluginUiTarget.sessionId,
     pluginUiWorkspaceKey,

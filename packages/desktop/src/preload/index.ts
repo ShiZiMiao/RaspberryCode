@@ -44,6 +44,7 @@ import type {
   BrowserViewViewportChangedPayload,
   BrowserViewCloseTabNotification,
   BrowserViewCloseTabRequest,
+  BrowserViewPromoteDraftTabsRequest,
   BrowserViewResidencyReportPayload,
   BrowserViewResidencyTransitionPayload,
   BrowserViewRestoredTabShell,
@@ -691,6 +692,11 @@ contextBridge.exposeInMainWorld("raspberrycode", {
     ipcRenderer.invoke(PlatformChannels.BrowserViewSuspendReady, payload),
   browserViewEnsureResident: (payload: BrowserViewCloseTabRequest): Promise<void> =>
     ipcRenderer.invoke(PlatformChannels.BrowserViewEnsureResident, payload),
+  /** 草稿首发后把 human tab 的 main owner 从草稿哨兵升级到新 session。 */
+  browserViewPromoteDraftTabs: (
+    payload: BrowserViewPromoteDraftTabsRequest,
+  ): Promise<string[]> =>
+    ipcRenderer.invoke(PlatformChannels.BrowserViewPromoteDraftTabs, payload),
   browserViewRestoreTabs: (
     payload: BrowserViewRestoreTabsRequest,
   ): Promise<BrowserViewRestoredTabShell[]> =>

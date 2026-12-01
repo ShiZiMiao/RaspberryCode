@@ -1273,6 +1273,34 @@ export function restoreSidePaneTab(
   });
 }
 
+/**
+ * 草稿首发成新任务时，把草稿 owner 的侧栏 tab 交给新任务。
+ *
+ * 修复原因：tab 可见性按 ownerTaskId 收窄，草稿 tab 的 owner 是 null；首发后
+ * activeTaskId 换成新 session，若不改 owner，用户刚打开的 Browser/文件等 tab 会
+ * 在发送瞬间消失。new-tab 是草稿空面板的占位，不迁移（新任务应保持无 tab）。
+ * 原地改 owner 保留 tabId 与页面实例，避免 Browser 重载。
+ */
+export function adoptDraftSidePaneTabs(
+  state: WorkspaceSidePaneState | null,
+  sessionId: string,
+): WorkspaceSidePaneState | null {
+  if (!state) return state;
+  let changed = false;
+  const tabs = state.tabs.flatMap((tab): WorkspaceSidePaneTab[] => {
+    if (sidePaneOwnerKey(tab.ownerTaskId) !== sidePaneOwnerKey(null)) return [tab];
+    if (tab.type === "new-tab") {
+      changed = true;
+      return [];
+    }
+    changed = true;
+    return [{ ...tab, ownerTaskId: sessionId }];
+  });
+  if (!changed) return state;
+  const activeTabId = tabs.some((tab) => tab.id === state.activeTabId) ? state.activeTabId : "";
+  return { ...state, tabs, activeTabId };
+}
+
 export function activateBrowserSidePane(
   current: WorkspaceSidePaneState | null,
   options?: {

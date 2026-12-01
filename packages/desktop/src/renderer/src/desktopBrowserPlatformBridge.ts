@@ -17,6 +17,7 @@ type DesktopBrowserPlatformBridge = Pick<
   | "browserViewReportResidency"
   | "browserViewSuspendReady"
   | "browserViewEnsureResident"
+  | "browserViewPromoteDraftTabs"
   | "browserViewRestoreTabs"
   | "browserViewUpdateViewport"
   | "importChromeBrowserData"
@@ -65,6 +66,8 @@ export const desktopBrowserPlatformBridge = {
     window.raspberrycode.browserViewSuspendReady?.(payload) ?? Promise.resolve(),
   browserViewEnsureResident: (payload) =>
     window.raspberrycode.browserViewEnsureResident?.(payload) ?? Promise.resolve(),
+  browserViewPromoteDraftTabs: (payload) =>
+    window.raspberrycode.browserViewPromoteDraftTabs?.(payload) ?? Promise.resolve([]),
   browserViewRestoreTabs: (payload) =>
     window.raspberrycode.browserViewRestoreTabs?.(payload) ?? Promise.resolve([]),
   browserViewUpdateViewport: (payload) =>
