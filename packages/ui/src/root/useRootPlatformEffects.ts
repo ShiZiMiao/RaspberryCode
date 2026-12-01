@@ -142,10 +142,11 @@ export function useRootPlatformEffects({
         useRaspberryCodeSessionStore
           .getState()
           .setActiveTaskId(initialWorkspaceAbsPath, initialTaskId, initialWorkspaceIdentity);
-      } else if (draftIntent || !isRendererReloadNavigation()) {
+      } else if (!isRendererReloadNavigation()) {
         // 修复原因：main 注入 initial workspace 只表达工作区入口；没有显式 taskId
         // 的 app 冷启动必须进入草稿，不能让 renderer-local last-session/group/pane
-        // 抢回历史会话；同一 renderer reload 则保留当前 session 续流资格。
+        // 抢回历史会话。renderer reload 时持久化恢复已经决定了活动 tab（草稿或会话），
+        // 这里不能再 startDraft，否则会把正在续流的 session 覆盖成草稿。
         startDraftInWorkspace(initialWorkspaceAbsPath, initialWorkspaceIdentity, draftIntent);
       }
     }

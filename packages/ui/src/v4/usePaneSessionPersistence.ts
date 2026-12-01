@@ -137,19 +137,26 @@ export function usePaneSessionPersistence({
       restoringSession.sessionId === activeSessionId;
     if (!lookupSession || !activeSessionId || (!attachmentChanged && !restoringSelection)) return;
     let cancelled = false;
-    void lookupSession(activeSessionId)
-      .then((exists) => {
+    void (async () => {
+      try {
+        // 修复原因：启动恢复时 task-index 可能尚未落盘（新任务 ACK 先于索引写入），
+        // 单次查空会把正在续流的 session 误判为已删除并退回草稿。短暂重试后再判定缺失。
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          if (cancelled) return;
+          if (await lookupSession(activeSessionId)) return;
+          if (attempt < 5) await new Promise((resolve) => setTimeout(resolve, 500));
+        }
         // 切项目、会话、草稿或 attachment 换代后，旧查询无权清除新的选择。
-        if (cancelled || exists) return;
+        if (cancelled) return;
         pendingRestoreRef.current = null;
         persistPaneSession(workspaceKey, null);
         onSessionMissingRef.current?.();
-      })
-      .catch((error: unknown) => {
+      } catch (error) {
         // 断线、超时不等于 task 已删除；保留目标交给原连接恢复流程处理。
         if (!cancelled)
           logger.warn("[usePaneSessionPersistence] 验证恢复会话失败", { workspaceKey, error });
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
@@ -161,17 +168,22 @@ export function usePaneSessionPersistence({
     restoredKeysRef.current.add(workspaceKey);
     const startupRestoreAvailable = startupRestoreAvailableRef.current;
     startupRestoreAvailableRef.current = false;
+    const rendererReload = isRendererReloadNavigation();
     if (
       !shouldRestorePersistedPaneSession({
         activeSessionId,
         draftFocusVersion,
         enabled,
-        rendererReload: startupRestoreAvailable && isRendererReloadNavigation(),
+        // 修复原因：reload 时首页 shell 可能先挂载并消费 startupRestoreAvailable，
+        // 随后项目 workspace 挂载时不再恢复。reload 恢复应按 workspace 自己的持久化键判断，
+        // 不能只允许首个挂载的 workspace。
+        rendererReload,
         restoreOnStartup: startupRestoreAvailable && restoreOnStartup,
       })
     ) {
-      // 显式 workspace-only 或新任务意图不能被上次运行留下的会话选择覆盖。
-      if (activeSessionId === null) {
+      // 显式 workspace-only 或新任务意图不能被上次运行留下的会话选择覆盖；
+      // reload 时非首个 workspace 的挂载不能清掉恢复键（它属于稍后激活的 tab）。
+      if (activeSessionId === null && (draftFocusVersion > 0 || (!rendererReload && !restoreOnStartup))) {
         persistPaneSession(workspaceKey, null);
       }
       return;
@@ -189,7 +201,9 @@ export function usePaneSessionPersistence({
   useEffect(() => {
     if (!enabled) return;
     // 恢复完成前不要把初始 null 写进去（会覆盖掉待恢复的值）。
-    if (!restoredKeysRef.current.has(workspaceKey)) return;
+    // 修复原因：draft promotion 会让 pane 重挂载，session 选择可能先于恢复 effect 写入；
+    // 非 null 的选择必须立即持久化，否则刷新时没有可恢复的 session。
+    if (activeSessionId === null && !restoredKeysRef.current.has(workspaceKey)) return;
     const pendingRestore = pendingRestoreRef.current;
     if (pendingRestore?.workspaceKey === workspaceKey) {
       if (activeSessionId === null) {
@@ -199,6 +213,9 @@ export function usePaneSessionPersistence({
       // 读到恢复前的 null。等选择态真正回填后再允许写，避免先删掉 reload 恢复键。
       pendingRestoreRef.current = null;
     }
+    // 修复原因：reload 后初始 activeSessionId 为 null，若直接写入会清掉待恢复的
+    // session 键；只有显式新任务（draftFocusVersion > 0）才允许用 null 覆盖。
+    if (activeSessionId === null && draftFocusVersion === 0) return;
     persistPaneSession(workspaceKey, activeSessionId);
-  }, [activeSessionId, enabled, workspaceKey]);
+  }, [activeSessionId, draftFocusVersion, enabled, workspaceKey]);
 }

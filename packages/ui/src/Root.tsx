@@ -33,6 +33,7 @@ import {
   readV4ComposerDraft,
   V4_DRAFT_SCOPE_ROOT,
 } from "@/v4/composer/composerDraftStore.js";
+import { readPersistedPaneSession } from "@/v4/usePaneSessionPersistence.js";
 import {
   useDynamicWorkflowAvailabilityLoader,
   useDynamicWorkflowUserModeSync,
@@ -749,6 +750,15 @@ function RootInner({
         // 再打开首屏门禁，避免 Composer 按未归类范围读取并预热同目录的项目草稿。
         for (const tab of tabStoreApi.getState().tabs) {
           if (!isWorkspaceTab(tab)) continue;
+          // 修复原因：活动 tab 有待恢复的 pane session 时，startDraft 会递增 draftFocusVersion，
+          // 让 usePaneSessionPersistence 误判为显式新任务并清掉恢复键，刷新后会话丢失。
+          // 草稿归属只服务于真正展示草稿的 tab，恢复会话的 tab 交给 pane 持久化恢复。
+          if (
+            tab.restorePaneSession &&
+            readPersistedPaneSession(tab.workspaceIdentity?.trim() || tab.workspacePath)
+          ) {
+            continue;
+          }
           const workspace = useRaspberryCodeSessionStore
             .getState()
             .getWorkspaceState(tab.workspacePath, tab.workspaceIdentity);
