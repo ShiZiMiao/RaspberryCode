@@ -1439,9 +1439,26 @@ export async function switchV4Model(provider: string, model: string, thought: st
 
 /** Radix Select 通用驱动：真实点击 trigger 展开，item 需要完整 pointer 手势才会确认。 */
 async function selectRadixOption(triggerTestId: string, itemTestId: string, timeoutMsg: string) {
-  const trigger = $(sel(triggerTestId));
-  await trigger.waitForClickable({ timeout: 30000 });
-  await trigger.click();
+  // 修复原因：Composer 工具条会在 hydration 时重建触发器，WebDriver 的 clickable 轮询
+  // 会命中 stale 节点；同时 Radix DropdownMenu 在 pointerdown 打开、Select 在 click 打开。
+  // 这里按 aria-haspopup 分派对应事件，并在同一次 DOM 查询内完成命中与触发。
+  await browser.waitUntil(
+    async () =>
+      browser.execute((selector) => {
+        const element = document.querySelector<HTMLElement>(selector);
+        if (!element) return false;
+        if (element.getAttribute("aria-expanded") === "true") return true;
+        if (element.getAttribute("aria-haspopup") === "menu") {
+          element.dispatchEvent(
+            new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }),
+          );
+        } else {
+          element.click();
+        }
+        return false;
+      }, sel(triggerTestId)),
+    { timeout: 30000, timeoutMsg },
+  );
   const item = $(sel(itemTestId));
   try {
     await item.waitForClickable({ timeout: 15000 });
