@@ -101,6 +101,12 @@ export const errorAttributionSchema = z
     statusCode: z.number().int().min(100).max(599).optional(),
     providerErrorCode: z.string().min(1).max(160).optional(),
     retryable: z.boolean().optional(),
+    // 高速卡（highspeed）归因：CLI 在 TurnError 上发布 string/null，用于区分普通轮与
+    // 旧 Agent 缺字段；无处可退时再发布 highspeedFallbackUnavailable。
+    // 修复原因：本 schema 是 strict，缺这两个键会让整帧 snapshot 被拒收，
+    // 429 后订阅直接落到 fault.subscription.contentRejected。
+    highspeedCardId: z.string().min(1).max(160).nullable().optional(),
+    highspeedFallbackUnavailable: z.boolean().optional(),
   })
   .strict();
 export type ErrorAttribution = z.infer<typeof errorAttributionSchema>;
