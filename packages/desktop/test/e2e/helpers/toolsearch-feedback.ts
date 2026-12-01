@@ -78,7 +78,9 @@ export async function saveSearchEvidence(
   await mkdir(directory, { recursive: true });
   const modelIoDirectory = join(directory, label, "model-io");
   await mkdir(modelIoDirectory, { recursive: true });
-  const debugDirectory = join(fixture.root, "storage", "cli", "debug");
+  // 修复原因：storage profile 回滚后 CLI 的 model-io 目录回到 homedir()/.raspberrycode/cli/debug，
+  // 不再跟随 RASPBERRYCODE_DATA_BASE_DIR 的 storage 根；fixture 的 HOME 就是 root。
+  const debugDirectory = join(fixture.root, ".raspberrycode", "cli", "debug");
   const logs = (await readdir(debugDirectory)).filter(
     (name) => name.startsWith("model-io-") && name.endsWith(".jsonl"),
   );

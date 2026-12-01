@@ -64,6 +64,11 @@
           "commit": "902e957af7e8d8cd46419e7d6a1b393dcc6143bf",
           "source": "packages/services/src/telemetry/telemetryCore.ts",
           "document": "docs/monitoring/business-monitoring.md"
+        },
+        "error_code": {
+          "commit": "a4b4445141eb7d3b3e99eada9292775383bfc44e",
+          "source": "packages/shared/src/conversation-telemetry/messageTelemetry.ts",
+          "document": "docs/monitoring/business-monitoring.md"
         }
       }
     },

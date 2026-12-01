@@ -147,7 +147,6 @@ export async function createToolSearchCliFixture(
         [
           join(repoRoot, "apps/raspberrycode-cli/packages/cli/dist/raspberrycode.cjs"),
           ...args,
-          "--no-browser",
           "--output-format",
           outputFormat,
         ],

@@ -41,7 +41,7 @@ export function startToolSearchTerminal(
   const tsx = pathToFileURL(createRequire(join(process.cwd(), "package.json")).resolve("tsx")).href;
   const terminal = spawn(
     process.execPath,
-    ["--import", tsx, fixture.cliPath, "tui", ...args, "--no-browser", "--locale", "en-US"],
+    ["--import", tsx, fixture.cliPath, "tui", ...args, "--locale", "en-US"],
     {
       name: "xterm-256color",
       // 系统 ConPTY 会先关输出管道再回传退出码；使用 node-pty 自带版本保证退出事件完整。
