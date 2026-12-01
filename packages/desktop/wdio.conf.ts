@@ -4671,6 +4671,12 @@ export const config: WebdriverIO.Config = {
         appArgs: [
           ...(E2E_PACKAGED_APP_BINARY_PATH ? [] : [`--app=${E2E_APP_ENTRY_POINT}`]),
           "--no-sandbox",
+          // 修复原因：E2E 窗口被其他应用遮挡或不在前台时，Chromium 会暂停 rAF/定时器，
+          // WebDriverIO 的 isStable 永远等不到两帧稳定，表现为「元素存在但不可点击」。
+          // 关闭后台节流，保证并发分片或用户开着其他窗口时用例仍可交互。
+          "--disable-background-timer-throttling",
+          "--disable-backgrounding-occluded-windows",
+          "--disable-renderer-backgrounding",
           ...(browserPermissionPromptSpecRequested ? ["--use-fake-device-for-media-stream"] : []),
           // 修复原因：环境变量不会出现在进程命令行；同时传 runId 与 HOME identity，
           // 让跨平台清理优先命中当前 run，并为 Windows shard 保留路径级兜底。

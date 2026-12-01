@@ -1,8 +1,13 @@
+// 退役说明：本用例通过标题栏「移动端远程控制」按钮打开 BotsDialog 验证绑定群组。
+// 上游 v4.0.0 合并后该按钮已移除，远程控制入口收进工作区「更多」菜单（仅非草稿可见），
+// 且 BotsDialog 在本仓库已无产品入口（仅测试引用），`web-remote-control-open-bots` 也不存在。
+// 绑定群组的服务层语义仍由 bots/ 下的 service harness 用例覆盖，故移入 manual-review/pending。
 import { skipOccupationOnboardingIfPresent } from "#e2e/helpers/occupation-onboarding";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { BotsStateFile } from "@raspberrycode/shared";
 import {
+  clickTestIdByDom,
   getE2EAppDataPaths,
   seedSettings,
   waitForDefaultWorkspaceReady,
@@ -52,9 +57,45 @@ describe("bound groups Desktop controls", () => {
     await seedSettings({ locale: "zh-CN", localePreference: "zh-CN" });
     await browser.refresh();
     await waitForDefaultWorkspaceReady(60000);
-    const remote = await $('button[aria-label="移动端远程控制"]');
-    await remote.waitForClickable({ timeout: 20000 });
-    await remote.click();
+    // 上游合并后远程控制入口收进工作区「更多」菜单，不再是标题栏独立按钮。
+    // Radix DropdownMenuTrigger 在 pointerdown 打开菜单，DOM click 不会触发；
+    // 刷新后头部会重建，WebDriver clickable 又会命中 stale 节点，这里直接派发 pointerdown。
+    let menuDiag = "not-started";
+    try {
+      await browser.waitUntil(
+        async () => {
+          const result = (await browser.execute(() => {
+            const element = document.querySelector<HTMLElement>(
+              '[data-testid="workspace-more-button"]',
+            );
+            if (!element) {
+              return { found: false, body: document.body.innerText.slice(0, 400) };
+            }
+            if (element.getAttribute("aria-expanded") === "true") {
+              return { found: true, open: true };
+            }
+            element.dispatchEvent(
+              new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }),
+            );
+            return {
+              found: true,
+              open: false,
+              expanded: element.getAttribute("aria-expanded"),
+              disabled: (element as HTMLButtonElement).disabled,
+            };
+          })) as { found: boolean; open?: boolean };
+          menuDiag = JSON.stringify(result);
+          return result.open === true;
+        },
+        { timeout: 20000 },
+      );
+    } catch (error) {
+      throw new Error(`工作区更多菜单没有打开: ${menuDiag}`, { cause: error });
+    }
+    await clickTestIdByDom("remote-control-menu-item", {
+      timeout: 20000,
+      timeoutMsg: "远程控制菜单项没有出现",
+    });
     await $('[data-testid="web-remote-control-open-bots"]').click();
     const row = await $('[data-testid="bot-bound-groups"] [data-group-id="group-a"]');
     await row.waitForDisplayed({ timeout: 20000 });

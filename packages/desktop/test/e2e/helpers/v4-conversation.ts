@@ -1,4 +1,4 @@
-import { openStatusCapsule, openStatusSection } from "#e2e/helpers/status-capsule";
+import { openStatusSection } from "#e2e/helpers/status-capsule";
 import { selectCombinedComposerThoughtLevel } from "./composer-model-picker.js";
 /* eslint-disable max-lines -- v4 conversation e2e helper 集中承载 pane/composer/queue/分屏等全部定位与断言原语，拆分会让 spec 的导入面漂移。 */
 // v4 竖切（protocol-v4）conversation e2e helper。
@@ -673,7 +673,9 @@ export async function setV4ComposerText(text: string) {
   });
 }
 
-export async function waitForV4ComposerText(expected: string, timeoutMsg: string, timeout = 10000) {
+// 修复原因：composer 只在权威 ACK 后清空输入；冷启动/官方插件 seed 期间 ACK 可能超过 10s，
+// 旧默认值会把正常的慢 ACK 误判成“发送后输入框没有清空”。放宽到 30s，仍能捕获真实未清空。
+export async function waitForV4ComposerText(expected: string, timeoutMsg: string, timeout = 30000) {
   await browser.waitUntil(async () => (await getV4ComposerText()) === expected, {
     timeout,
     timeoutMsg,

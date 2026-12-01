@@ -614,15 +614,26 @@ export async function selectRegistryProviderModelById(
   const providerGroupTestIds = [testId(TID_CHAT_MODEL_SELECT_GROUP, providerGroupKey)];
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const trigger = $(sel(TID_CHAT_MODEL_SELECT_TRIGGER));
-    await trigger.waitForClickable({ timeout: 30000 });
     if (
       !(await isUpstreamModelSelected(modelId, {
         includePlainModelFallback,
         providerId,
       }))
     ) {
-      await trigger.click();
+      // 修复原因：Composer 在模型/档位 hydration 时会重建触发器节点，WebDriver 的
+      // waitForClickable 会轮询到 stale 节点并超时；DOM click 在同一次查询内完成
+      // 命中与点击，仍触发 React onClick。只在菜单未展开时点击，避免把已打开的菜单关掉。
+      await browser.waitUntil(
+        async () =>
+          browser.execute((selector) => {
+            const element = document.querySelector<HTMLElement>(selector);
+            if (!element) return false;
+            if (element.getAttribute("aria-expanded") === "true") return true;
+            element.click();
+            return false;
+          }, sel(TID_CHAT_MODEL_SELECT_TRIGGER)),
+        { timeout: 30000, timeoutMsg: `模型选择器没有变为可点击: ${modelId}` },
+      );
       try {
         await browser.waitUntil(
           async () =>
@@ -685,9 +696,10 @@ export async function selectRegistryProviderModelById(
         includePlainModelFallback,
         providerId,
       });
+      const currentTrigger = await $(sel(TID_CHAT_MODEL_SELECT_TRIGGER));
       if (
-        (await trigger.getAttribute("data-composer-combined-model")) === "true" &&
-        (await trigger.getAttribute("aria-expanded")) === "true"
+        (await currentTrigger.getAttribute("data-composer-combined-model")) === "true" &&
+        (await currentTrigger.getAttribute("aria-expanded")) === "true"
       )
         await browser.keys("Escape");
     }

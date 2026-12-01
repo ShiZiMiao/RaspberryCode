@@ -5,13 +5,28 @@ const MODEL_CONFIG_SELECTOR = `[data-testid="${TID_V4_MODEL_CONFIG}"]`;
 
 /** 合并入口与开关由真实点击驱动，滑杆由键盘驱动，不用 DOM 值覆盖伪造 React 状态。 */
 export async function selectCombinedComposerThoughtLevel(value: string): Promise<boolean> {
+  // 修复原因：Composer 在模型/档位 hydration 时会重建触发器节点，WebDriver 的
+  // waitForClickable 会轮询到 stale 节点并超时；DOM click 在同一次查询内完成
+  // 命中与点击，仍触发 React onClick。只在菜单未展开时点击，避免把已打开的菜单关掉。
+  const ensureMenuOpen = async () => {
+    await browser.waitUntil(
+      async () =>
+        browser.execute((selector) => {
+          const element = document.querySelector<HTMLElement>(selector);
+          if (!element) return false;
+          if (element.getAttribute("aria-expanded") === "true") return true;
+          element.click();
+          return false;
+        }, COMBINED_TRIGGER_SELECTOR),
+      { timeout: 30000, timeoutMsg: "合并模型菜单没有打开" },
+    );
+  };
   // 工作区切换或 agent 冷启动会让旧 composer 卸载，刚打开的菜单随之消失。
   // 这不是“模型没有思考档位”：等新 composer 的配置锚点出现后重开一次菜单即可。
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const trigger = $(COMBINED_TRIGGER_SELECTOR);
     if (!(await trigger.isExisting())) return false;
-    await trigger.waitForClickable({ timeout: 30000 });
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
+    await ensureMenuOpen();
     // 配置锚点随 composer 挂载，是“当前 pane 已可操作”的稳定信号；先等它再读档位，
     // 避免在 pane 切换的空窗期把整个 composer 的卸载误判成控件缺失。
     const configAnchor = $(MODEL_CONFIG_SELECTOR);
@@ -76,13 +91,13 @@ export async function selectCombinedComposerThoughtLevel(value: string): Promise
             (await $(MODEL_CONFIG_SELECTOR).getAttribute("data-thought")) === levels[expected],
           { timeout: 15000 },
         );
-        await trigger.waitForClickable({ timeout: 30000 });
+        await ensureMenuOpen();
       };
       await browser.keys(index === levels.length - 1 ? "End" : "Home");
       await waitForLevel(index === levels.length - 1 ? index : 0);
       if (index !== levels.length - 1) {
         for (let step = 0; step < index; step++) {
-          if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
+          await ensureMenuOpen();
           await browser.execute(() =>
             document
               .querySelector<HTMLInputElement>('[data-testid="composer-thought-slider"]')

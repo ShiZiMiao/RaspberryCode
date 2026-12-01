@@ -24,6 +24,9 @@ packages/desktop/.e2e-home-*/
 packages/desktop/.e2e-artifacts/
 packages/desktop/.e2e-cache/
 packages/desktop/.e2e-network-capture/
+# 本地全量/定向 E2E 与类型检查的临时日志，不属于源码。
+.e2e-*.log
+.typecheck-e2e.log
 *.tsbuildinfo
 .DS_Store
 coverage/

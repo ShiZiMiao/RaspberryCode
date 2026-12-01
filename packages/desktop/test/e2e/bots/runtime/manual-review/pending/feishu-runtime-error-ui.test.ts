@@ -1,3 +1,6 @@
+// 退役说明：本用例通过标题栏「移动端远程控制」按钮打开 BotsDialog 验证运行时错误展示。
+// 上游 v4.0.0 合并后该按钮已移除，BotsDialog 在本仓库已无产品入口（仅测试引用），
+// `web-remote-control-open-bots` 也不存在；运行时错误语义仍由 bots/runtime 的 service 用例覆盖。
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
