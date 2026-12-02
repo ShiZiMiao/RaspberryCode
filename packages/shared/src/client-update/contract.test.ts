@@ -29,12 +29,10 @@ describe("client-update-contract", () => {
     expect(state.kind).toBe("idle");
   });
 
-  it("偏好载荷包含自动下载、跳过版本与 GitHub 源字段", () => {
+  it("偏好载荷包含自动下载与跳过版本字段", () => {
     const preferences: AutoUpdatePreferences = {
       autoDownloadAndInstallUpdates: false,
       skippedUpdateVersion: null,
-      updateFeedGithubOwner: "",
-      updateFeedGithubRepo: "",
     };
     expect(preferences.skippedUpdateVersion).toBeNull();
   });

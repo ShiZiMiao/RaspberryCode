@@ -17,10 +17,9 @@
 ## 产品规则
 
 1. **更新源**：自建 Cloudflare Worker 镜像（默认 `https://ghm.shizimiao.cc.cd/`），
-   GitHub Releases 继续发布并作为直连兜底。默认仓库 `ShiZiMiao/RaspberryCode`；
-   设置页可改 owner/repo（仅支持公开仓库；留空恢复默认值）。只消费正式 release，
-   忽略 draft 与 prerelease。镜像只覆盖默认仓库的发布；改 owner/repo 后镜像路径不存在时
-   自动降级到 GitHub 直连。
+   GitHub Releases 继续发布并作为直连兜底。更新源仓库固定为 `ShiZiMiao/RaspberryCode`，
+   设置页不提供 owner/repo 修改入口（2026-12-02 取消自定义更新源）。只消费正式 release，
+   忽略 draft 与 prerelease。镜像路径不存在时自动降级到 GitHub 直连。
 2. **启用条件**：仅打包态（`app.isPackaged`）启用检查与下载。开发态更新器不初始化：
    静默检查不执行，手动检查返回「开发环境不检查更新」。
 3. **状态机**（main 进程单一所有者）：
@@ -132,7 +131,7 @@
 | 状态 | 唯一所有者 | 其他层的访问方式 |
 | --- | --- | --- |
 | 更新状态机（idle/checking/available/progress/downloaded） | `packages/desktop/src/main/autoUpdate/autoUpdateService.ts` | IPC 只读快照 + `UpdateStateChanged` 广播 |
-| 偏好（autoDownloadAndInstallUpdates / skippedElectronUpdateVersions / updateFeedGithub*） | SettingService（setting.json） | 经 autoUpdateService 读写，IPC 命令转发 |
+| 偏好（autoDownloadAndInstallUpdates / skippedElectronUpdateVersions） | SettingService（setting.json） | 经 autoUpdateService 读写，IPC 命令转发 |
 | renderer 更新快照 | `useAppChromeState`（订阅缓存） | 派发给 `WorkspaceShellLayout` → `UpdateStatusButton` |
 | 弹窗交互锁（下载/取消/跳过/重启 in-flight） | `UpdateStatusDialogController` 组件内 | 不外溢；按 `updateState.kind` 收口 |
 
@@ -142,19 +141,19 @@
   `UpdateStatePayload`、`UpdateCheckResultPayload`、`PostUpdateReleaseNotesPayload`、
   `AutoUpdatePreferences`。`download-progress` 携带 `progress`(0-100) 与可选
   `transferredBytes`/`totalBytes`。
-- **设置字段**（AppSettings）：新增 `updateFeedGithubOwner?`、`updateFeedGithubRepo?`
-  （空/缺省 → 默认 `ShiZiMiao/RaspberryCode`）；复用 `autoDownloadAndInstallUpdates`、
-  `skippedElectronUpdateVersions`。`receivePreviewUpdates`、`pendingPostUpdateReleaseNotes`
+- **设置字段**（AppSettings）：复用 `autoDownloadAndInstallUpdates`、
+  `skippedElectronUpdateVersions`；更新源仓库固定为 `ShiZiMiao/RaspberryCode`，不提供
+  `updateFeedGithub*` 字段。`receivePreviewUpdates`、`pendingPostUpdateReleaseNotes`
   保留为磁盘兼容字段，无生产读写路径。
 - **IPC（PlatformChannels）**：
   `GetUpdateState`（invoke→UpdateStatePayload）、`DownloadUpdate`、`CancelUpdateDownload`、
   `QuitAndInstallUpdate`、`SkipUpdateVersion`（version）、`GetAutoUpdatePreferences`、
-  `SetAutoDownloadAndInstallUpdates`（boolean）、`SetUpdateFeedGithub`（owner/repo）、
+  `SetAutoDownloadAndInstallUpdates`（boolean）、
   `UpdateStateChanged` / `UpdateCheckResult`（main→renderer 推送）。
 - **IPlatformService（可选方法，仅 Desktop 实现）**：
   `getUpdateState`、`onUpdateStateChanged`、`onUpdateCheckResult`、`downloadUpdate`、
   `cancelUpdateDownload`、`skipUpdateVersion`、`quitAndInstallUpdate`、
-  `getAutoUpdatePreferences`、`setAutoDownloadAndInstallUpdates`、`setUpdateFeedGithub`。
+  `getAutoUpdatePreferences`、`setAutoDownloadAndInstallUpdates`。
 - **桌面命令**：`DesktopCommandIds.CheckForUpdates`（菜单与设置页共用；结果走
   `UpdateCheckResult` 推送，不与启动静默检查混用）。
 
@@ -170,8 +169,8 @@
    跳过在自动模式下同样生效（该版本不再静默下载）。
 5. 手动检查的六种结果 toast 正确（已是最新/发现新版本/正在下载/已就绪/开发态/失败）。
 6. 开发态：无静默检查、无更新入口；手动检查 toast「开发环境不检查更新」。
-7. 设置页修改 owner/repo 后检查走新仓库；镜像上没有该仓库路径时自动降级 GitHub 直连；
-   非法输入（空格、URL、超长）被校验拒绝；「恢复默认」回到 `ShiZiMiao/RaspberryCode`。
+7. 设置页不提供更新源仓库修改入口；检查与下载固定走 `ShiZiMiao/RaspberryCode`
+   （镜像路径不存在时自动降级 GitHub 直连）。
 8. Release 资产含 `.blockmap` 时走单 Range 差量（日志可见 differential download）；
    缺失时回退整包下载。
 9. 断网/镜像与 GitHub 都不可用/仓库无 release/版本号不可比：更新状态回 idle，日志有 warn，

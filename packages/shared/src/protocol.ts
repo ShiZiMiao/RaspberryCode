@@ -445,10 +445,6 @@ export interface AppSettings {
   autoDownloadAndInstallUpdates?: boolean;
   /** 用户跳过的 Electron 自动更新版本；按通道隔离，避免 stable / preview 互相遮挡。 */
   skippedElectronUpdateVersions?: Partial<Record<ElectronReleaseChannel, string>>;
-  /** GitHub 更新源 owner；空/缺省使用默认仓库（spec：specs/client-github-self-update.md）。 */
-  updateFeedGithubOwner?: string;
-  /** GitHub 更新源 repo；空/缺省使用默认仓库。 */
-  updateFeedGithubRepo?: string;
   /**
    * 更新分发源前缀（spec：specs/client-github-self-update.md 产品规则 10）。
    *
@@ -459,6 +455,9 @@ export interface AppSettings {
   updateMirrorPrefix?: string;
   /** 首次启动设置同步提示是否已消费；只表示弹窗不再出现，不代表导入成功。 */
   settingsSyncFirstRunPromptHandled?: boolean;
-  /** 设置页里的临时 endpoint override；正式/测试默认 base url 由 RASPBERRYCODE_BASE_URL env 管理。 */
+  /**
+   * 仅测试/开发构建读取的内部 endpoint 覆盖（E2E 直接写 setting.json 指向 mock server）。
+   * 产品已取消自定义服务端点：设置页无入口，patch schema 不接受该字段；生产构建忽略此值。
+   */
   raspberrycodeEndpointOrigin?: string;
 }

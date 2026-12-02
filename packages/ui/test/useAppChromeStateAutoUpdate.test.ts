@@ -237,8 +237,6 @@ describe("更新入口不再被静默模式掩蔽", () => {
         getAutoUpdatePreferences: vi.fn(async () => ({
           autoDownloadAndInstallUpdates: autoEnabled,
           skippedUpdateVersion: null,
-          updateFeedGithubOwner: "",
-          updateFeedGithubRepo: "",
         })),
         onSettingsChanged: vi.fn(() => () => {}),
         getUpdateState: vi.fn(async () => ({

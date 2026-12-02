@@ -81,7 +81,7 @@
 - **API Key 管理**：设置页录入 / 显隐 / 删除 Key，跳转供应商 Key 管理页。
 - **两类访问模式**：`api-key`、`metered-api-key`（计量 Key）；旧值 `zhipu-coding-plan-api-key` 读入自愈归一。
 - **内置供应商模板 20 个**：zai-api / zai-standard-api / bigmodel(-standard)-api / moonshot-kimi / minimax / deepseek / qwen-alibaba-model-studio-cn/intl / xiaomi-mimo(-token-plan) / openai / anthropic / xai / openrouter / opencode 六档，各带内置模型清单。
-- **自定义 Base URL / 端点**：供应商卡片可编辑 baseUrl（归一化保存、端点建议）；全局「服务端点」设置行（`raspberrycodeEndpointOrigin`）。
+- **自定义 Base URL / 端点**：供应商卡片可编辑 baseUrl（归一化保存、端点建议）；全局服务端点设置已取消（2026-12-02），端点固定由构建/运行环境决定。
 - **供应商 CRUD + 连通性测试**；模型元数据编辑（名称/模态/推理等级/排序）。
 - 会话内模型选择器：按供应商分组、徽标（Key 类型、视觉能力）、自定义模型值。
 

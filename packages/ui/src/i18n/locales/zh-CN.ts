@@ -3692,13 +3692,6 @@ const zhCN: Record<string, string> = {
   "settings.askUserQuestionAutoResolution": "提问自动继续",
   "settings.askUserQuestionAutoResolutionDescription":
     "开启后，Agent 提问 5 分钟未回答会自动继续；关闭后，当前和后续提问会一直等待你的回答。",
-  "settings.endpointOrigin": "服务端点",
-  "settings.endpointOriginDescription":
-    "RaspberryCode 服务端点来源（http/https origin）。留空或恢复默认即使用内置默认域；保存后立即生效，部分能力可能需要重启后生效。",
-  "settings.endpointOrigin.reset": "恢复默认",
-  "settings.endpointOrigin.invalid":
-    "端点无效，请输入 http 或 https 的 origin，例如 https://your-server.example",
-  "settings.endpointOrigin.saveError": "保存服务端点失败",
   "settings.dynamicWorkflow": "动态工作流",
   "settings.dynamicWorkflowDescription":
     "让模型用脚本编排大量子代理并行工作，处理复杂任务、交付专业结果。",
@@ -6990,10 +6983,6 @@ const zhCN: Record<string, string> = {
   "settings.update.skippedVersion": "已跳过的版本",
   "settings.update.skippedVersionDescription": "v{version} 的更新提醒已跳过，恢复后将重新提示",
   "settings.update.restoreVersion": "恢复提醒",
-  "settings.update.githubFeed": "更新源仓库",
-  "settings.update.githubFeedDescription": "从 GitHub Releases 拉取更新的仓库，默认 {owner}/{repo}",
-  "settings.update.feedReset": "恢复默认",
-  "settings.update.feedInvalid": "仓库名称仅支持字母、数字、. _ -",
   "settings.update.saveError": "保存更新设置失败",
   // ---- 客户端 GitHub 自更新（spec：specs/client-github-self-update.md）----
   ...requestSecurityMessagesZhCN,

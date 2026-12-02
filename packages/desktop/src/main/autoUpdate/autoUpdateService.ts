@@ -3,8 +3,8 @@
  *
  * 更新状态机（idle → checking → update-available → download-progress → update-downloaded）
  * 的唯一所有者：renderer 只消费 `UpdateStatePayload` 快照广播并下发命令，不派生第二份事实。
- * 更新源为 GitHub Releases（electron-updater 内置 github provider），默认仓库
- * ShiZiMiao/RaspberryCode，用户可在设置页覆盖 owner/repo。
+ * 更新源为 GitHub Releases（electron-updater 内置 github provider），更新源仓库固定为
+ * ShiZiMiao/RaspberryCode，设置页不提供 owner/repo 修改入口。
  */
 import { app } from "electron";
 import { createRequire } from "node:module";
@@ -195,15 +195,12 @@ async function syncUpdateSessionProxy(route: UpdateDownloadRoute): Promise<void>
 // 纯函数（可单测）
 // ---------------------------------------------------------------------------
 
-/** 解析 GitHub 更新源：空值回退默认仓库，只消费正式 release，差量走单 Range。 */
-export function resolveGithubFeedOptions(
-  owner?: string,
-  repo?: string,
-): GithubFeedOptions {
+/** 解析 GitHub 更新源：固定默认仓库，只消费正式 release，差量走单 Range。 */
+export function resolveGithubFeedOptions(): GithubFeedOptions {
   return {
     provider: "github",
-    owner: owner?.trim() || DEFAULT_UPDATE_FEED_GITHUB.owner,
-    repo: repo?.trim() || DEFAULT_UPDATE_FEED_GITHUB.repo,
+    owner: DEFAULT_UPDATE_FEED_GITHUB.owner,
+    repo: DEFAULT_UPDATE_FEED_GITHUB.repo,
     releaseType: "release",
     useMultipleRangeRequest: false,
   };
@@ -248,9 +245,6 @@ function releaseUpdateTargetLockForFailure(): void {
 async function readPreferences(): Promise<{
   autoDownloadAndInstallUpdates: boolean;
   skippedVersion: string | null;
-  owner: string;
-  repo: string;
-  mirrorPrefix: string;
 }> {
   const settings = (await settingService?.get()) ?? ({} as AppSettings);
   // 偏好事实的唯一所有者是 setting.json；这里顺带刷新同步缓存供菜单投影使用。
@@ -263,14 +257,11 @@ async function readPreferences(): Promise<{
   return {
     autoDownloadAndInstallUpdates: autoUpdateMode,
     skippedVersion: settings.skippedElectronUpdateVersions?.[SKIP_VERSION_CHANNEL]?.trim() ?? null,
-    owner: settings.updateFeedGithubOwner ?? "",
-    repo: settings.updateFeedGithubRepo ?? "",
-    mirrorPrefix,
   };
 }
 
-function applyFeed(owner: string, repo: string): void {
-  const feed = resolveGithubFeedOptions(owner, repo);
+function applyFeed(): void {
+  const feed = resolveGithubFeedOptions();
   updater?.setFeedURL(feed);
   // 记录当前仓库：下载回退到 manual 时要用它拼 release 页面地址。
   feedOwner = feed.owner;
@@ -468,8 +459,8 @@ async function runCheck(reason: "startup" | "manual"): Promise<void> {
     logger.info(`[auto-update] skip ${reason} check: state=${state.kind}`);
     return;
   }
-  const preferences = await readPreferences();
-  applyFeed(preferences.owner, preferences.repo);
+  await readPreferences();
+  applyFeed();
   // 一次全新的检查（非降级重试）开始前清空上一轮的失败记录，
   // 否则上次失败原因会残留，让本次成功的检查被误判为失败。
   if (!checkRetryInFlight) {
@@ -792,8 +783,6 @@ export async function getAutoUpdatePreferences(): Promise<AutoUpdatePreferences>
   return {
     autoDownloadAndInstallUpdates: preferences.autoDownloadAndInstallUpdates,
     skippedUpdateVersion: preferences.skippedVersion,
-    updateFeedGithubOwner: preferences.owner,
-    updateFeedGithubRepo: preferences.repo,
   };
 }
 
@@ -807,17 +796,4 @@ export async function setAutoDownloadAndInstallUpdates(enabled: boolean): Promis
     // 用户开启自动更新时期望当前版本立即进入静默流程；是否下载、缓存命中与状态广播仍由本服务裁决。
     downloadAvailableUpdate("auto-preference");
   }
-}
-
-export async function setUpdateFeedGithub(payload: {
-  owner: string;
-  repo: string;
-}): Promise<void> {
-  if (!settingService) return;
-  await settingService.update({
-    updateFeedGithubOwner: payload.owner.trim(),
-    updateFeedGithubRepo: payload.repo.trim(),
-  });
-  const feed = resolveGithubFeedOptions(payload.owner, payload.repo);
-  logger.info(`[auto-update] github feed updated owner=${feed.owner} repo=${feed.repo}`);
 }

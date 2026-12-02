@@ -20,6 +20,7 @@ import {
   TID_MODEL_PROVIDER_TEMPLATE_ITEM,
   TID_MODEL_PROVIDER_TEMPLATE_PICKER,
   TID_SETTINGS_PAGE,
+  TID_SETTINGS_SECTION_NAV,
   TID_TASK_SETTINGS_BUTTON,
   testId,
 } from "@raspberrycode/shared/test-ids";
@@ -142,6 +143,23 @@ describe("设置页 UI polish E2E", () => {
         };
       }),
     ).toEqual({ right: "6px", bottom: "6px", top: 6 });
+  });
+
+  it("UP-00B: 设置页不再提供自定义服务端点与更新源仓库", async () => {
+    await clickTestIdByDom(TID_TASK_SETTINGS_BUTTON, { timeout: 15000 });
+    await $(sel(TID_SETTINGS_PAGE)).waitForDisplayed({ timeout: 15000 });
+    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "general"), { timeout: 15000 });
+
+    // 服务端点行已移除：不再有占位域输入框。
+    expect(await $('input[placeholder="https://your-server.example"]').isExisting()).toBe(false);
+    // 更新源仓库行已移除：不再有 owner/repo 输入框。
+    expect(await $('input[aria-label="GitHub owner"]').isExisting()).toBe(false);
+    expect(await $('input[aria-label="GitHub repo"]').isExisting()).toBe(false);
+
+    // 更新区块其余能力仍在：自动更新开关可见。
+    await $('[data-settings-search-id="settings.autoDownloadAndInstallUpdates"]').waitForDisplayed({
+      timeout: 15000,
+    });
   });
 
   it("UP-01: 头像菜单按 language、theme、zoom 顺序展示偏好入口", async function () {

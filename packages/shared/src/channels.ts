@@ -512,8 +512,6 @@ export const PlatformChannels = {
   GetAutoUpdatePreferences: "raspberrycode:get-auto-update-preferences",
   /** Renderer → Main：写入“自动下载并安装更新”偏好 */
   SetAutoDownloadAndInstallUpdates: "raspberrycode:set-auto-download-and-install-updates",
-  /** Renderer → Main：写入 GitHub 更新源 owner/repo（空值恢复默认仓库） */
-  SetUpdateFeedGithub: "raspberrycode:set-update-feed-github",
 } as const;
 
 export type PlatformChannelName = (typeof PlatformChannels)[keyof typeof PlatformChannels];
@@ -1317,10 +1315,6 @@ export interface PlatformChannelMap {
   };
   [PlatformChannels.SetAutoDownloadAndInstallUpdates]: {
     request: boolean;
-    response: void;
-  };
-  [PlatformChannels.SetUpdateFeedGithub]: {
-    request: { owner: string; repo: string };
     response: void;
   };
 }

@@ -71,14 +71,6 @@ const skippedElectronUpdateVersionsSchema = z
   .partialRecord(electronReleaseChannelSchema, nonEmptyStringSchema)
   .default({});
 
-// GitHub 更新源 slug（owner/repo）：仅允许仓库名片段，空串/缺省表示回退默认仓库。
-const updateFeedGithubSlugSchema = z
-  .string()
-  .trim()
-  .max(100)
-  .regex(/^[A-Za-z0-9._-]*$/)
-  .optional();
-
 /**
  * 更新分发源前缀（沿用 `updateMirrorPrefix` 字段名）：必须是不含路径的 http(s) origin，
  * 末尾斜杠可有可无（写入时统一补全）。
@@ -627,12 +619,12 @@ const appSettingsObjectSchema = z.object({
   // 默认开启——启动检查、后台静默差量下载、退出静默安装，用户下次启动即新版本。
   autoDownloadAndInstallUpdates: z.boolean().default(true),
   skippedElectronUpdateVersions: skippedElectronUpdateVersionsSchema,
-  updateFeedGithubOwner: updateFeedGithubSlugSchema,
-  updateFeedGithubRepo: updateFeedGithubSlugSchema,
   // 更新镜像前缀（spec：specs/client-github-self-update.md 产品规则 10）。
   // 第三方公益镜像不稳定，必须可配置；空串 = 禁用镜像只走直连。
   updateMirrorPrefix: updateMirrorPrefixSchema,
   settingsSyncFirstRunPromptHandled: z.boolean().optional(),
+  // 仅测试/开发构建读取的内部覆盖（E2E 直接写 setting.json 指向 mock server）；
+  // 产品已取消自定义服务端点，patch schema 不再接受该字段。
   raspberrycodeEndpointOrigin: raspberrycodeEndpointOriginSchema.optional(),
 });
 
@@ -750,9 +742,6 @@ export const appSettingsPatchSchema = z.object({
   skippedElectronUpdateVersions: z
     .partialRecord(electronReleaseChannelSchema, nonEmptyStringSchema)
     .optional(),
-  updateFeedGithubOwner: updateFeedGithubSlugSchema,
-  updateFeedGithubRepo: updateFeedGithubSlugSchema,
   updateMirrorPrefix: updateMirrorPrefixSchema,
   settingsSyncFirstRunPromptHandled: z.boolean().optional(),
-  raspberrycodeEndpointOrigin: raspberrycodeEndpointOriginSchema.optional(),
 });

@@ -1330,8 +1330,8 @@ export default {
   },
   detectUpdateChannel: false,
   // 更新分发源为自建 Cloudflare Worker 镜像（spec：specs/client-github-self-update.md 产品规则 10）。
-  // GitHub Releases 继续发布并作为直连兜底；运行时 autoUpdateService 仍按设置页
-  // updateFeedGithub* setFeedURL 覆盖此处默认仓库，再由 webRequest 把 github.com
+  // GitHub Releases 继续发布并作为直连兜底；运行时 autoUpdateService 固定使用此处默认仓库
+  // （设置页不提供 owner/repo 修改入口），再由 webRequest 把 github.com
   // 重写到镜像同构路径。发布时需把安装包、.blockmap、latest*.yml 一并上传到 Release
   // （差量更新依赖 blockmap）。R2 同步为后续备选，当前不需要执行。
   // 差量的单 Range 策略由运行时 patchSingleRangeDifferential 强制（github provider 的

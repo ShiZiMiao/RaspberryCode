@@ -140,14 +140,14 @@ describe("raspberrycodeEndpoint", () => {
     expect(() => normalizeRaspberryCodeEndpointOrigin("file:///tmp/raspberrycode")).toThrow(/http or https/);
   });
 
-  it("persists optional endpoint override in app settings", () => {
+  it("reads legacy endpoint override from app settings but rejects patch writes", () => {
     expect(
       appSettingsSchema.parse({ raspberrycodeEndpointOrigin: "https://raspberrycode.example.com/path" })
         .raspberrycodeEndpointOrigin,
     ).toBe("https://raspberrycode.example.com");
+    // 产品已取消自定义服务端点：patch schema 不再接受该字段（写入被静默剥离）。
     expect(
-      appSettingsPatchSchema.parse({ raspberrycodeEndpointOrigin: "http://localhost:3030/foo" })
-        .raspberrycodeEndpointOrigin,
-    ).toBe("http://localhost:3030");
+      appSettingsPatchSchema.parse({ raspberrycodeEndpointOrigin: "http://localhost:3030/foo" }),
+    ).not.toHaveProperty("raspberrycodeEndpointOrigin");
   });
 });

@@ -14,7 +14,7 @@ describe("client-update-runtime contract", () => {
   });
 
   it("feed 解析经公共入口可用", () => {
-    expect(resolveGithubFeedOptions("", "").owner).toBe("ShiZiMiao");
+    expect(resolveGithubFeedOptions().owner).toBe("ShiZiMiao");
     expect(typeof vi.fn).toBe("function");
   });
 });

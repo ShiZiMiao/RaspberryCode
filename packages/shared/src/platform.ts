@@ -1245,8 +1245,6 @@ export interface IPlatformService {
   getAutoUpdatePreferences?(): Promise<AutoUpdatePreferences>;
   /** 写入“自动下载并安装更新”偏好。 */
   setAutoDownloadAndInstallUpdates?(enabled: boolean): Promise<void>;
-  /** 写入 GitHub 更新源 owner/repo；空值恢复默认仓库。 */
-  setUpdateFeedGithub?(payload: { owner: string; repo: string }): Promise<void>;
 
   /** 开发环境 stdio tap proxy 开关状态；非桌面平台可不实现 */
   getRaspberryCodeStdioTapDevState?(): Promise<RaspberryCodeStdioTapDevState>;

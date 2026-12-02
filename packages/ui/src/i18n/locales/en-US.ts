@@ -3936,13 +3936,6 @@ const enUS: Record<string, string> = {
   "settings.askUserQuestionAutoResolution": "Automatically continue questions",
   "settings.askUserQuestionAutoResolutionDescription":
     "When enabled, Agent questions automatically continue after 5 minutes without an answer. When disabled, current and future questions wait for your response.",
-  "settings.endpointOrigin": "Service endpoint",
-  "settings.endpointOriginDescription":
-    "RaspberryCode service endpoint origin (http/https). Leave empty or reset to use the built-in default; changes apply immediately, though some capabilities may require a restart.",
-  "settings.endpointOrigin.reset": "Reset",
-  "settings.endpointOrigin.invalid":
-    "Invalid endpoint. Use an http or https origin, for example https://your-server.example",
-  "settings.endpointOrigin.saveError": "Failed to save the service endpoint",
   "settings.dynamicWorkflow": "Dynamic workflows",
   "settings.dynamicWorkflowDescription":
     "Let the model orchestrate many subagents working in parallel, so it can take on complex tasks and deliver polished results.",
@@ -7396,11 +7389,6 @@ const enUS: Record<string, string> = {
   "settings.update.skippedVersionDescription":
     "Update reminders for v{version} are skipped; restore to be reminded again",
   "settings.update.restoreVersion": "Restore reminders",
-  "settings.update.githubFeed": "Update source repository",
-  "settings.update.githubFeedDescription":
-    "GitHub Releases repository used for updates, defaults to {owner}/{repo}",
-  "settings.update.feedReset": "Reset to default",
-  "settings.update.feedInvalid": "Repository names may only contain letters, digits, . _ -",
   "settings.update.saveError": "Failed to save update settings",
   // ---- Client GitHub self-update (spec: specs/client-github-self-update.md) ----
   ...requestSecurityMessagesEnUS,

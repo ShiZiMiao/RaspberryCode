@@ -54,7 +54,6 @@ import {
   quitAndInstallUpdate,
   resolveGithubFeedOptions,
   setAutoDownloadAndInstallUpdates,
-  setUpdateFeedGithub,
   skipAvailableUpdateVersion,
   type AutoUpdaterLike,
   type GithubFeedOptions,
@@ -122,28 +121,11 @@ async function flushAsync() {
 }
 
 describe("resolveGithubFeedOptions", () => {
-  it("空值回退默认仓库，只消费正式 release，差量恒走单 Range", () => {
-    expect(resolveGithubFeedOptions(undefined, undefined)).toEqual({
+  it("固定默认仓库，只消费正式 release，差量恒走单 Range", () => {
+    expect(resolveGithubFeedOptions()).toEqual({
       provider: "github",
       owner: "ShiZiMiao",
       repo: "RaspberryCode",
-      releaseType: "release",
-      useMultipleRangeRequest: false,
-    });
-    expect(resolveGithubFeedOptions("  ", "")).toEqual({
-      provider: "github",
-      owner: "ShiZiMiao",
-      repo: "RaspberryCode",
-      releaseType: "release",
-      useMultipleRangeRequest: false,
-    });
-  });
-
-  it("自定义 owner/repo 去空白后生效", () => {
-    expect(resolveGithubFeedOptions(" foo ", "bar")).toEqual({
-      provider: "github",
-      owner: "foo",
-      repo: "bar",
       releaseType: "release",
       useMultipleRangeRequest: false,
     });
@@ -375,33 +357,24 @@ describe("autoUpdateService 状态机", () => {
     }
   });
 
-  it("手动检查无更新返回 up-to-date；feed 与偏好读写走设置", async () => {
+  it("手动检查无更新返回 up-to-date；feed 固定默认仓库，偏好读写走设置", async () => {
     fakeUpdater.checkForUpdates.mockImplementation(async () => {
       fakeUpdater.emit("update-not-available", fakeInfo);
     });
     expect(await checkForUpdateManually()).toEqual({ kind: "up-to-date", currentVersion: "1.0.0" });
 
-    await setUpdateFeedGithub({ owner: " foo ", repo: "bar" });
-    expect(fakeSettings.settings.updateFeedGithubOwner).toBe("foo");
-    expect(fakeSettings.settings.updateFeedGithubRepo).toBe("bar");
-
     const preferences = await getAutoUpdatePreferences();
-    expect(preferences).toMatchObject({
+    // 精确断言载荷形状：更新源仓库已固定，不再暴露 owner/repo 字段。
+    expect(preferences).toEqual({
       autoDownloadAndInstallUpdates: false,
       skippedUpdateVersion: null,
-      updateFeedGithubOwner: "foo",
-      updateFeedGithubRepo: "bar",
     });
 
-    // 下次检查应用新的 feed
-    fakeUpdater.checkForUpdates.mockImplementation(async () => {
-      fakeUpdater.emit("update-not-available", fakeInfo);
-    });
-    await checkForUpdateManually();
+    // 设置页不提供 owner/repo 修改入口：检查固定应用默认 feed。
     expect(fakeUpdater.setFeedURL).toHaveBeenLastCalledWith({
       provider: "github",
-      owner: "foo",
-      repo: "bar",
+      owner: "ShiZiMiao",
+      repo: "RaspberryCode",
       releaseType: "release",
       useMultipleRangeRequest: false,
     } satisfies GithubFeedOptions);

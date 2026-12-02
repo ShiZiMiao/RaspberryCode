@@ -9,7 +9,8 @@
 - `UpdateStatusDialog` 为纯展示组件；`UpdateStatusDialogController` 持有弹窗交互锁
   （下载/取消/跳过/重启 in-flight），命令一律经 `IPlatformService` 可选更新 API 下发，
   状态收口完全跟随 main 的 `UpdateStateChanged` 广播，不作乐观切换。
-- `UpdateSettingsSection` 是设置页「更新」区块（检查更新/自动下载偏好/跳过版本/更新源仓库），
-  偏好写入 setting.json（唯一持久化所有者），桌面限定渲染。
+- `UpdateSettingsSection` 是设置页「更新」区块（检查更新/自动下载偏好/跳过版本），
+  偏好写入 setting.json（唯一持久化所有者），桌面限定渲染；更新源仓库固定为默认值，
+  不提供修改入口。
 - 入口/弹窗文案键在 i18n locales 的 `update.*` / `updateReady.*` / `updateDialog.*` /
   `settings.update.*` 命名空间。

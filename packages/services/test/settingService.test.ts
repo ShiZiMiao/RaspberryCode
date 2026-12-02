@@ -802,17 +802,12 @@ describe("settingService", () => {
     });
   });
 
-  it("支持清空非生产 RaspberryCode endpoint override", async () => {
+  it("不再接受 RaspberryCode endpoint override 写入（产品已取消自定义服务端点）", async () => {
     const home = makeTempHome();
     const settingsFile = join(home, ".raspberrycode", "v2", "setting.json");
     const service = await createSettingServiceInHome(home);
 
     await service.update({ raspberrycodeEndpointOrigin: "https://raspberrycode.example.com/path" });
-    await expect(service.get()).resolves.toMatchObject({
-      raspberrycodeEndpointOrigin: "https://raspberrycode.example.com",
-    });
-
-    await service.update({ raspberrycodeEndpointOrigin: "" });
 
     await expect(service.get()).resolves.not.toHaveProperty("raspberrycodeEndpointOrigin");
     expect(JSON.parse(readFileSync(settingsFile, "utf-8"))).not.toHaveProperty(

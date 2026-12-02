@@ -366,8 +366,6 @@ declare global {
       getAutoUpdatePreferences?(): Promise<import("@raspberrycode/shared").AutoUpdatePreferences>;
       /** 写入“自动下载并安装更新”偏好 */
       setAutoDownloadAndInstallUpdates?(enabled: boolean): Promise<void>;
-      /** 写入 GitHub 更新源 owner/repo（空值恢复默认仓库） */
-      setUpdateFeedGithub?(payload: { owner: string; repo: string }): Promise<void>;
       /** ---- 以下为 preload bridge 已有但历史上漏声明的方法（renderer 纳入 typecheck 后补齐）---- */
       /** 读取宿主 CLI MCP 用户目录配置 */
       loadMcpFromUserDirectory(

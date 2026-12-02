@@ -10,8 +10,8 @@
   读写面（SettingServiceLike）；生产由 index.ts 组装注入，测试注入假实现。
 - 更新源：自建 Cloudflare Worker 镜像（默认 `https://ghm.shizimiao.cc.cd/`），
   GitHub Releases 继续发布并作为直连兜底。electron-updater 仍用 github provider，
-  默认仓库 ShiZiMiao/RaspberryCode，设置字段 `updateFeedGithubOwner/Repo` 可覆盖，
-  空值回退默认。镜像只覆盖默认仓库；改 owner/repo 后镜像路径不存在时自动降级直连。
+  更新源仓库固定为 `ShiZiMiao/RaspberryCode`，设置页不提供 owner/repo 修改入口。
+  镜像路径不存在时自动降级直连。
 - 仅打包态（app.isPackaged）启用；开发态降级为 enabled=false，手动检查返回 dev-skipped。
 - 退出安装顺序固定：锁安装目标 → onBeforeQuitAndInstall（稳定性标记 + 退出屏障 +
   win32 资源锁清理）→ autoUpdater.quitAndInstall()；退出准备失败不得启动安装器。

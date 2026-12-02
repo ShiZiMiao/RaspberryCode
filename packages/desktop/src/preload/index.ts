@@ -757,9 +757,6 @@ contextBridge.exposeInMainWorld("raspberrycode", {
   /** 写入“自动下载并安装更新”偏好 */
   setAutoDownloadAndInstallUpdates: (enabled: boolean) =>
     ipcRenderer.invoke(PlatformChannels.SetAutoDownloadAndInstallUpdates, enabled),
-  /** 写入 GitHub 更新源 owner/repo（空值恢复默认仓库） */
-  setUpdateFeedGithub: (payload: { owner: string; repo: string }) =>
-    ipcRenderer.invoke(PlatformChannels.SetUpdateFeedGithub, payload),
   /** 获取已安装的编辑器/终端列表（含图标） */
   getInstalledEditors: (filePath?: string) =>
     ipcRenderer.invoke(PlatformChannels.GetInstalledEditors, filePath),

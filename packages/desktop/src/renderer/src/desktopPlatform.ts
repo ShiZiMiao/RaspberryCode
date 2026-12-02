@@ -164,13 +164,9 @@ export function createDesktopPlatform(options: {
       Promise.resolve({
         autoDownloadAndInstallUpdates: false,
         skippedUpdateVersion: null,
-        updateFeedGithubOwner: "",
-        updateFeedGithubRepo: "",
       }),
     setAutoDownloadAndInstallUpdates: (enabled) =>
       window.raspberrycode.setAutoDownloadAndInstallUpdates?.(enabled) ?? Promise.resolve(),
-    setUpdateFeedGithub: (payload) =>
-      window.raspberrycode.setUpdateFeedGithub?.(payload) ?? Promise.resolve(),
     getRaspberryCodeStdioTapDevState: () =>
       window.raspberrycode.getRaspberryCodeStdioTapDevState?.() ??
       Promise.resolve({ enabled: false, visible: false, logDir: "", statePath: "" }),

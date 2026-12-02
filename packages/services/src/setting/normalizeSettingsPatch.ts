@@ -69,16 +69,6 @@ export function normalizeSettingsPatch(patch: Partial<AppSettings>): Partial<App
   }
 
   if (
-    "raspberrycodeEndpointOrigin" in normalizedPatch &&
-    typeof normalizedPatch.raspberrycodeEndpointOrigin === "string"
-  ) {
-    // 非生产 endpoint override 需要支持 Reset 清空；RPC/JSON 对 undefined 不稳定时，用空串也能回到默认生产域。
-    const trimmedRaspberryCodeEndpointOrigin = normalizedPatch.raspberrycodeEndpointOrigin.trim();
-    normalizedPatch.raspberrycodeEndpointOrigin =
-      trimmedRaspberryCodeEndpointOrigin.length > 0 ? trimmedRaspberryCodeEndpointOrigin : undefined;
-  }
-
-  if (
     "providerFamilyDomain" in normalizedPatch &&
     typeof normalizedPatch.providerFamilyDomain === "string"
   ) {

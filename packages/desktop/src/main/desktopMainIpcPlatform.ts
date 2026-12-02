@@ -35,7 +35,6 @@ import {
   getUpdateState,
   quitAndInstallUpdate,
   setAutoDownloadAndInstallUpdates,
-  setUpdateFeedGithub,
   skipAvailableUpdateVersion,
 } from "./autoUpdate/index.js";
 import { exportLogs } from "./exportLogs.js";
@@ -388,17 +387,6 @@ export function registerPlatformIpcHandlers(options: {
       await setAutoDownloadAndInstallUpdates(enabled);
     },
   );
-  ipcMain.handle(PlatformChannels.SetUpdateFeedGithub, async (_event, payload: unknown) => {
-    const candidate = payload as { owner?: unknown; repo?: unknown } | null;
-    if (
-      !candidate ||
-      typeof candidate.owner !== "string" ||
-      typeof candidate.repo !== "string"
-    ) {
-      return;
-    }
-    await setUpdateFeedGithub({ owner: candidate.owner, repo: candidate.repo });
-  });
   ipcMain.handle(PlatformChannels.GetDesktopZoomLevel, (event) => {
     const senderWindow = BrowserWindow.fromWebContents(event.sender);
     if (!senderWindow || senderWindow.isDestroyed()) {

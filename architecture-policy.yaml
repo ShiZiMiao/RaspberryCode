@@ -2643,10 +2643,9 @@ exceptions:
       - apps/raspberrycode-cli/packages/core/src/runtime/methods/sample-model.ts
       - apps/raspberrycode-cli/packages/core/src/runtime/methods/turn-tool-visibility.ts
       - packages/desktop/src/main/resourceManagerNetwork.ts
-      - packages/ui/src/settings/EndpointOriginSetting.tsx
       - packages/ui/src/sidebar-activity/SidebarBottomActivity.tsx
       - packages/ui/src/v4/conversationTurnRenderUnitTypes.ts
-    reason: "Modified for RaspberryCode: admitted unmanaged files created or reworked by the standalone CodingAgent transformation (endpoint setting row, account-chain removal, model selection rework); adopting the surrounding unmanaged directories needs a separate module boundary refactor."
+    reason: "Modified for RaspberryCode: admitted unmanaged files created or reworked by the standalone CodingAgent transformation (account-chain removal, model selection rework); adopting the surrounding unmanaged directories needs a separate module boundary refactor."
   - id: raspberrycode-provider-neutrality-unmanaged-edit
     rule: unmanaged-new-file
     paths:

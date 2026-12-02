@@ -7,8 +7,8 @@
   auto-update 运行时模块，renderer 只持有订阅副本。
 - `UpdateCheckResultPayload` 仅供手动「检查更新」的结果 toast，不与静默检查混用。
 - `AutoUpdatePreferences` 是偏好读写载荷；持久化事实由 SettingService（setting.json）持有。
-- `DEFAULT_UPDATE_FEED_GITHUB` 是默认更新源仓库，与设置字段 `updateFeedGithub*` 的
-  空值回退语义一致。
+- `DEFAULT_UPDATE_FEED_GITHUB` 是固定更新源仓库（`ShiZiMiao/RaspberryCode`），
+  设置页不提供 owner/repo 修改入口。
 - `DEFAULT_UPDATE_MIRROR_PREFIX` 是默认镜像（自建 Worker
   `https://ghm.shizimiao.cc.cd/`），客户端自更新与远程资产下载共用；GitHub Releases
   继续发布并作为直连兜底。R2 作为后续备选，`scripts/publish-r2.mjs` 已预留但当前未启用。

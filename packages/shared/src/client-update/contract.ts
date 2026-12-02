@@ -75,12 +75,9 @@ export interface AutoUpdatePreferences {
   autoDownloadAndInstallUpdates: boolean;
   /** 用户「跳过此版本」记录的版本号（单通道语义）。 */
   skippedUpdateVersion: string | null;
-  /** GitHub 更新源；空字符串表示使用默认仓库。 */
-  updateFeedGithubOwner: string;
-  updateFeedGithubRepo: string;
 }
 
-/** 默认 GitHub 更新源仓库（spec 产品规则 1）。 */
+/** 固定 GitHub 更新源仓库（spec 产品规则 1）；设置页不提供修改入口。 */
 export const DEFAULT_UPDATE_FEED_GITHUB = {
   owner: "ShiZiMiao",
   repo: "RaspberryCode",
