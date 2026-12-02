@@ -40,8 +40,9 @@
       .startup-logo-shell {
         position: relative;
         display: flex;
-        width: 96px;
-        height: 96px;
+        /* 尺寸由 Vite 注入共享常量 STARTUP_LOGO_SIZE_PX，与 React 启动页保持一致。 */
+        width: __STARTUP_LOGO_SIZE_PX__px;
+        height: __STARTUP_LOGO_SIZE_PX__px;
         align-items: center;
         justify-content: center;
         border-radius: 24px;
@@ -55,8 +56,8 @@
 
       .startup-logo {
         /* 1:1 透明标记：宽度即内容宽度，高度随宽度等比。 */
-        width: 52.4px;
-        height: auto;
+        width: __STARTUP_LOGO_SIZE_PX__px;
+        height: __STARTUP_LOGO_SIZE_PX__px;
       }
 
       @keyframes startup-logo-pop {

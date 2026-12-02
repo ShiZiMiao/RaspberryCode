@@ -7,6 +7,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { resolveRaspberryCodeEndpointOrigin } from "@raspberrycode/shared/raspberrycodeEndpoint";
 import { pdfJsCMapsPlugin } from "../ui/vite/pdfJsCMapsPlugin.js";
+import { STARTUP_LOGO_SIZE_PX } from "../ui/src/lib/rootStartupGate.js";
 import { getBuildMetadata } from "./scripts/build-metadata.mjs";
 import { resolveDesktopProductFlavor } from "./scripts/desktop-product-identity.mjs";
 
@@ -166,6 +167,17 @@ function createReactScanDevPlugin(): Plugin {
   };
 }
 
+function createStartupLogoSizePlugin(): Plugin {
+  return {
+    name: "raspberrycode:startup-logo-size",
+    transformIndexHtml(html) {
+      // HTML 启动壳在 React 挂载前就要渲染，无法 import TS 常量；
+      // 这里把共享常量注入静态 HTML，避免与 React 启动页的 logo 尺寸漂移。
+      return html.replaceAll("__STARTUP_LOGO_SIZE_PX__", String(STARTUP_LOGO_SIZE_PX));
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => {
   // `.env*` 只提供链接常量；当前产品环境由启动脚本或 CI 注入 RASPBERRYCODE_ENV。
   const env = loadEnv(mode, "../..", "");
@@ -194,6 +206,7 @@ export default defineConfig(({ command, mode }) => {
       ? [createReactScanDevPlugin()]
       : []),
     ...(e2eCoverageEnabled ? [createE2EUIRendererCoveragePlugin(repoRoot)] : []),
+    createStartupLogoSizePlugin(),
     pdfJsCMapsPlugin(),
     react(),
     tailwindcss(),

@@ -5,6 +5,13 @@ interface RootStartupGateState {
   isBootstrappingInitialWorkspace: boolean;
 }
 
+/**
+ * 启动 logo 显示边长（px）。
+ * HTML 启动壳（desktop renderer index.html）与 React 启动页共用同一常量：
+ * 前者在 React 挂载前渲染，无法 import TS，由 Vite 构建期注入；后者直接 import。
+ */
+export const STARTUP_LOGO_SIZE_PX = 128;
+
 interface RootStartupLoadingVisibilityState extends RootStartupGateState {
   isDesktop: boolean | undefined;
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/components/lib/utils.js";
 import { RaspberryCodeAboutLogo } from "@/components/ui/RaspberryCodeAboutLogo.js";
+import { STARTUP_LOGO_SIZE_PX } from "@/lib/rootStartupGate.js";
 import titlebarMarkUrl from "@/assets/app-logo.svg";
 
 interface RootStartupLoadingProps {
@@ -55,14 +56,15 @@ export function RaspberryCodeStartupLogoBadge({
     );
   }
 
-  // 启动动画：同样是透明粉彩，但保留 96px 容器尺寸与脉冲动画。
+  // 启动动画：同样是透明粉彩，尺寸与 HTML 启动壳共用 STARTUP_LOGO_SIZE_PX。
   if (bare) {
     return (
       <span
         data-desktop-logo-badge="true"
-        className="relative flex size-24 items-center justify-center"
+        className="relative flex items-center justify-center"
+        style={{ width: STARTUP_LOGO_SIZE_PX, height: STARTUP_LOGO_SIZE_PX }}
       >
-        <RaspberryCodeTitlebarLogo className="h-auto w-14" animated={animated} />
+        <RaspberryCodeTitlebarLogo className="h-auto w-full" animated={animated} />
       </span>
     );
   }
