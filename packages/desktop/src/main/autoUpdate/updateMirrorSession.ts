@@ -13,7 +13,7 @@
  * - 直连阶段不注册任何重定向（行为回到改造前）。
  * - 该监听器全局生效于传入的 session，故必须在应用启动时只安装一次。
  * - 镜像前缀**动态读取**（getMirrorPrefix），不在此处固化：
- *   第三方公益镜像失效时可通过配置切换而无需重新发版。
+ *   镜像失效时可通过配置切换而无需重新发版。
  */
 import type { Session } from "electron";
 import { logger } from "../logger.js";
@@ -76,7 +76,7 @@ export function installUpdateMirrorRedirect(options: UpdateMirrorInstallOptions)
     options.getMirrorPrefix?.() ?? options.mirrorPrefix ?? DEFAULT_UPDATE_MIRROR_PREFIX;
   const session = options.session ?? resolveSession?.();
   if (!session) {
-    throw new Error("[auto-update] update mirror requires a session or resolveSession");
+    throw new Error("[auto-update] update source redirect requires a session or resolveSession");
   }
   const { webRequest } = session;
 
@@ -115,14 +115,14 @@ export function installUpdateMirrorRedirect(options: UpdateMirrorInstallOptions)
       return;
     }
     logger.info(
-      `[auto-update] mirror redirect route=${route} url=${shorten(details.url)} -> ${shorten(target)}`,
+      `[auto-update] source redirect route=${route} url=${shorten(details.url)} -> ${shorten(target)}`,
     );
     callback({ redirectURL: target });
   };
 
   webRequest.onBeforeRequest({ urls: ["https://github.com/*"] }, listener);
   logger.info(
-    `[auto-update] mirror redirect installed: partition=${session.storagePath ?? "n/a"} prefix=${readMirrorPrefix() || "(direct only)"}`,
+    `[auto-update] source redirect installed: partition=${session.storagePath ?? "n/a"} prefix=${readMirrorPrefix() || "(direct only)"}`,
   );
 
   return () => {

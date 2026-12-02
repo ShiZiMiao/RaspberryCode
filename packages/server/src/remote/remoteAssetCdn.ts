@@ -47,17 +47,17 @@ export function buildReleaseBaseCandidates(remoteCdnBaseUrls: string[], version:
 }
 
 /**
- * GitHub 下载镜像前缀的默认值——**与应用自更新共用同一份事实源**。
+ * 更新分发源前缀的默认值——**与应用自更新共用同一份事实源**。
  *
  * 取值来自 `@raspberrycode/shared/client-update` 的 `DEFAULT_UPDATE_MIRROR_PREFIX`
- * （2026-11-26 实测通过 atom / Range / latest.yml 三项判据）。
+ * （当前为自建 Worker 镜像 `https://ghm.shizimiao.cc.cd/`）。
  *
  * 为什么共用而不是各自维护：远程 Source Server 包约 90MB/平台，直连 GitHub 实测 390KB/s
  * （整包约 8 分钟），经镜像 835KB/s（约 2 分钟）；网络差的时段直连可掉到 50KB/s 以下，
- * 一次远端升级要等十几分钟。**这与应用更新遇到的是同一个网络问题、同一批镜像**。
- * 若两边各写一份，必然出现「客户端已切到新镜像、远程资产还在用旧镜像」的错位。
+ * 一次远端升级要等十几分钟。**这与应用更新遇到的是同一个网络问题、同一批源**。
+ * 若两边各写一份，必然出现「客户端已切到新源、远程资产还在用旧源」的错位。
  *
- * 镜像形态是「路径式」：保留 GitHub 的 `/<owner>/<repo>/releases/download/` 路径，
+ * 形态是「路径式」：保留 GitHub 的 `/<owner>/<repo>/releases/download/` 路径，
  * 只替换源站（`https://<mirror>/<owner>/<repo>/...`）。只对 GitHub 的 release 资产
  * 下载有效，因此仅当 URL 落在 github.com 的 `/<owner>/<repo>/releases/download/`
  * 路径下才追加候选。自建 CDN/OSS 不加。

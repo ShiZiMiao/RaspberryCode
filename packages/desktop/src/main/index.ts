@@ -1881,12 +1881,12 @@ app.whenReady().then(async () => {
         session: updaterSession,
         getRoute: getUpdateDownloadRoute,
         // 前缀不在这里写死：从 setting.json 读，运行期可切换。
-        // 第三方公益镜像不稳定（ghfast.top 已对 atom 返回 403），
+        // 默认源是自建 Worker 镜像，但镜像生命周期与网络可达性不受客户端控制，
         // 写死会导致镜像失效时必须发版才能修。
         getMirrorPrefix: getUpdateMirrorPrefix,
       });
     } catch (mirrorError) {
-      logger.warn("[startup] update mirror redirect install failed (fallback to direct):", mirrorError);
+      logger.warn("[startup] update source redirect install failed (fallback to direct):", mirrorError);
     }
     initAutoUpdateService({
     settingService: mainSettingService,

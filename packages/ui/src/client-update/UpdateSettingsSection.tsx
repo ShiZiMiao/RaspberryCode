@@ -15,7 +15,8 @@ const GITHUB_SLUG_PATTERN = /^[A-Za-z0-9._-]*$/;
 /**
  * 客户端更新设置区块（spec：specs/client-github-self-update.md）。
  * - 检查更新：走 DesktopCommandIds.CheckForUpdates，结果 toast 由 useAppChromeState 统一展示；
- * - 自动下载并安装更新 / 跳过版本 / GitHub 更新源：写入 setting.json（唯一持久化所有者），
+ * - 自动下载并安装更新 / 跳过版本 / GitHub 更新源仓库（镜像路径与直连兜底）：
+ *   写入 setting.json（唯一持久化所有者），
  *   并经平台桥同步 main 侧更新器即时偏好（autoInstallOnAppQuit）。
  */
 export function UpdateSettingsSection({ isDesktop }: { isDesktop?: boolean }) {

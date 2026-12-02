@@ -1,6 +1,6 @@
 # client-update-ui
 
-客户端 GitHub 自更新的 UI 层（spec：specs/client-github-self-update.md）。
+客户端自更新的 UI 层（spec：specs/client-github-self-update.md）。
 
 - `contract.ts` 是纯视图模型契约：把 `UpdateStatePayload` 折算为弹窗阶段、版本显示、
   进度文案与可跳过版本；不持有状态事实，不发 IPC。

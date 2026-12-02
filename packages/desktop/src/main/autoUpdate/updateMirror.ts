@@ -16,10 +16,12 @@
  *  2. 镜像失败 → 直连（空前缀，行为与改造前一致）
  *  3. 直连也失败 → 进入 manual-required，UI 提供「手动下载」把 release 页交给浏览器
  *
- * 默认镜像固定为自建 `https://ghm.shizimiao.cc.cd/`（2026-11-27 实测通过 atom /
- * releases/latest JSON / Range / latest.yml / descriptor 五项判据）。镜像前缀仍可由
- * setting.json 的 `updateMirrorPrefix` 覆盖或设为空串（只走直连），无需发版；
- * 覆盖值同样必须是路径式镜像根。
+ * 默认镜像固定为自建 Cloudflare Worker `https://ghm.shizimiao.cc.cd/`
+ * （2026-12-02 已优化：release 元数据/资产边缘缓存、`releases/latest` JSON 兼容）。
+ * GitHub Releases 继续发布并作为直连兜底。镜像前缀仍可由 setting.json 的
+ * `updateMirrorPrefix` 覆盖或设为空串（只走直连），无需发版；覆盖值同样必须是路径式镜像根。
+ *
+ * R2 作为后续备选：`scripts/publish-r2.mjs` 已预留，当前未启用。
  *
  * 实现方式：不改 electron-updater 内部（其 provider 的下载 URL 由 baseUrl 拼装，
  * 且 resolveFiles 为私有方法、createClient 不可注入，无法靠配置接入路径前缀式镜像）。
@@ -116,7 +118,7 @@ export function resolveDownloadUrl(
   if (route === "manual") return null;
   if (route === "direct") return rawUrl;
   const mirrored = toMirrorUrl(rawUrl, mirrorPrefix);
-  // 镜像前缀为空等价于直连，避免无限自指。
+  // 源前缀为空等价于直连，避免无限自指。
   return mirrored === rawUrl ? rawUrl : mirrored;
 }
 

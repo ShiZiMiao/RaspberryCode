@@ -80,11 +80,12 @@ const updateFeedGithubSlugSchema = z
   .optional();
 
 /**
- * 更新镜像前缀：必须是不含路径的 http(s) origin，末尾斜杠可有可无（写入时统一补全）。
+ * 更新分发源前缀（沿用 `updateMirrorPrefix` 字段名）：必须是不含路径的 http(s) origin，
+ * 末尾斜杠可有可无（写入时统一补全）。
  *
- * 为什么可配置：第三方公益镜像生命周期不可控（ghfast.top 已对 atom 返回 403，
- * 多家镜像已关停）。写死会导致镜像失效时整个更新功能不可用，且必须发版才能修。
- * 空串语义 = 禁用镜像、只走直连。
+ * 为什么可配置：默认源是自建 Worker 镜像，但镜像生命周期与网络可达性不受客户端控制。
+ * 写死会导致源失效时整个更新功能不可用，且必须发版才能修。
+ * 空串语义 = 禁用默认源、只走 GitHub 直连。
  */
 const updateMirrorPrefixSchema = z
   .string()

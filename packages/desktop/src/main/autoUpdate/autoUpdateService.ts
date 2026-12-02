@@ -145,10 +145,10 @@ let feedOwner: string = DEFAULT_UPDATE_FEED_GITHUB.owner;
 let feedRepo: string = DEFAULT_UPDATE_FEED_GITHUB.repo;
 
 /**
- * 更新镜像前缀配置（由 setting.json 的 updateMirrorPrefix 决定）。
+ * 更新分发源前缀配置（由 setting.json 的 updateMirrorPrefix 决定）。
  *
- * 为什么是模块级可变值而不是常量：第三方公益镜像不稳定，历史上多家已关停。
- * 把前缀留在配置里，镜像失效时用户/构建期可切换而无需发版。
+ * 为什么是模块级可变值而不是常量：默认源是自建 Worker 镜像，但镜像生命周期与
+ * 网络可达性不受客户端控制。把前缀留在配置里，镜像失效时用户/构建期可切换而无需发版。
  * 空串表示禁用镜像、只走直连。
  *
  * 供 updateMirrorSession 读取的是 getUpdateMirrorPrefix() 的返回值。

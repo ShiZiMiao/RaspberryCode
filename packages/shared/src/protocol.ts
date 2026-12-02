@@ -450,10 +450,10 @@ export interface AppSettings {
   /** GitHub 更新源 repo；空/缺省使用默认仓库。 */
   updateFeedGithubRepo?: string;
   /**
-   * 更新镜像前缀（spec：specs/client-github-self-update.md 产品规则 10）。
+   * 更新分发源前缀（spec：specs/client-github-self-update.md 产品规则 10）。
    *
-   * 第三方公益镜像生命周期不可控（ghfast.top 已对 atom 返回 403，多家镜像已关停），
-   * 因此不写死在代码里。语义：undefined = 用内置候选；"" = 禁用镜像只走直连；
+   * 默认源是自建 Worker 镜像，但镜像生命周期与网络可达性不受客户端控制，
+   * 因此不写死在代码里。语义：undefined = 用内置默认源；"" = 禁用默认源只走直连；
    * 非空 = 只用指定的一家。必须是 http(s) origin（不含路径）。
    */
   updateMirrorPrefix?: string;

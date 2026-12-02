@@ -16,6 +16,11 @@
 >
 > **当前状态（2026-11-23）**：已实施镜像方案（gh-proxy.com，前缀可配置），
 > CNB 作为备用路线记录、暂未接入。见第九章。
+>
+> **2026-12-02 决策**：R2 暂缓，当前继续使用**自建 Cloudflare Worker 镜像**
+> （`https://ghm.shizimiao.cc.cd/`）。同日已完成 Worker 优化：release 元数据/资产边缘缓存、
+> `releases/latest` JSON 兼容、release 资产内部跟随 302。R2 作为后续备选，
+> `scripts/publish-r2.mjs` 已预留但当前未启用。见 `specs/client-github-self-update.md` 产品规则 10。
 
 ## 一、硬指标定义
 

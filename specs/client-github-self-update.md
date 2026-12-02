@@ -1,4 +1,4 @@
-# 客户端 GitHub 自更新（Client Self-Update via GitHub Releases）
+# 客户端自更新（Worker 镜像分发，GitHub Releases 发布与直连兜底）
 
 ## 背景
 
@@ -6,8 +6,9 @@
 自定义 provider，携带灰度通道（stable/preview）与强更门禁，随订阅体系一并拆除
 （`4eae94cc` 拆除自动更新/强更门禁，`4d5afb0f` 清除残留与构建期开关，`8884a611` 拆除更新 UI）。
 
-现恢复客户端更新功能，但更新源改为 **GitHub Releases**（electron-updater 内置 `github` provider），
-不再依赖厂商服务端 manifest、灰度通道和强更门禁。默认交互为**静默自动更新**：
+现恢复客户端更新功能，更新分发源改为 **自建 Cloudflare Worker 镜像**（electron-updater 内置
+`github` provider + 路径式源站重写），GitHub Releases 继续作为发布事实源、手动下载页与
+直连兜底，不再依赖厂商服务端 manifest、灰度通道和强更门禁。默认交互为**静默自动更新**：
 「自动更新」开关默认开启，启动检查、后台差量下载、退出安装、下次启动生效；
 **静默指不主动弹窗打扰，不等于隐藏状态入口**——标题栏更新入口与菜单标签照常反映真实状态
 （见产品规则 5 的「静默的边界」）。关闭开关则退回手动模式（标题栏更新入口 + 更新弹窗）。
@@ -15,8 +16,11 @@
 
 ## 产品规则
 
-1. **更新源**：GitHub Releases。默认仓库 `ShiZiMiao/RaspberryCode`；设置页可改 owner/repo
-   （仅支持公开仓库；留空恢复默认值）。只消费正式 release，忽略 draft 与 prerelease。
+1. **更新源**：自建 Cloudflare Worker 镜像（默认 `https://ghm.shizimiao.cc.cd/`），
+   GitHub Releases 继续发布并作为直连兜底。默认仓库 `ShiZiMiao/RaspberryCode`；
+   设置页可改 owner/repo（仅支持公开仓库；留空恢复默认值）。只消费正式 release，
+   忽略 draft 与 prerelease。镜像只覆盖默认仓库的发布；改 owner/repo 后镜像路径不存在时
+   自动降级到 GitHub 直连。
 2. **启用条件**：仅打包态（`app.isPackaged`）启用检查与下载。开发态更新器不初始化：
    静默检查不执行，手动检查返回「开发环境不检查更新」。
 3. **状态机**（main 进程单一所有者）：
@@ -71,8 +75,8 @@
      因此通过 `scripts/patch-nsis-assisted-installer.mjs` 在打包期给该页补同一个宏
      （`${isUpdated}` 为真时 Abort），打包结束后恢复上游模板。
      该 patch 锚点匹配失败时安全降级（不改文件），不阻断构建。
-9. **中立性**：更新链路无遥测上报、无强更、无灰度、无厂商域名；GitHub 仓库地址仅作为
-   用户可配的更新源，不引入其他外部服务。
+9. **中立性**：更新链路无遥测上报、无强更、无灰度；自建 Worker 镜像与
+   GitHub 仓库地址仅作为分发/发布源，不引入其他外部服务。
 10. **下载镜像与三级回退**：
     - **动机**：GitHub Releases 的元数据与下载域名在部分网络下不可用或极慢。
       **检查阶段同样需要镜像**：electron-updater 的 github provider 每次检查要发三条请求
@@ -80,16 +84,14 @@
       只拦下载会让无代理用户在第一条就超时。
     - **路线顺序**：`mirror`（默认 `https://ghm.shizimiao.cc.cd/`，**路径式**形态：
       `https://<mirror>/<owner>/<repo>/...`）
-      → `direct`（原站直连，等同改造前行为）→ `manual`（不再自动下载，UI 给「手动下载」）。
-    - **默认镜像固定为自建 `https://ghm.shizimiao.cc.cd/`**（2026-11-27 实测）：五项硬条件全部通过
-      （atom 返回真实 XML、`releases/latest` 带 `Accept: application/json` 返回含 `tag_name`
-      的 JSON、单 Range 206 且首块为真实文件头、latest.yml 含 version + sha512、
-      `source-server-release.json` 描述符可下载）。不再维护发版前探测与候选列表。
-      > 形态注意：路径式镜像与「前缀 + 完整原 URL」（`https://<mirror>/https://github.com/...`）
-      > 互不兼容；后者打到路径式镜像会 404。
-      > 0.2.9 回归教训：`gh-proxy.org` 对 `releases/latest` 返回镜像首页 HTML，
-      > GitHubProvider 解析 JSON 失败，检查更新直接报错。选镜像必须实测这一条，
-      > 只看状态码 200 不够。
+      → `direct`（GitHub 原站直连，等同改造前行为）→ `manual`（不再自动下载，UI 给「手动下载」）。
+    - **默认镜像固定为自建 Cloudflare Worker**（2026-12-02 已优化）：
+      - `releases.atom` 边缘缓存 60s；
+      - `releases/latest` 对 `Accept: application/json` 返回 `{ tag_name }`，修复
+        electron-updater 拿到 302/HTML 的问题；
+      - `latest*.yml` / `source-server-release.json` 内部跟随 302 并缓存 24h；
+      - release 资产内部跟随 302，直接返回 206/200，并用稳定 cacheKey 缓存 1h。
+      GitHub Releases 继续发布，作为发布事实源、手动下载页与直连兜底。
     - **重写范围**：`mirror` 阶段拦截 **`github.com` 全站**请求（不再只限
       `/releases/download/`），以同时覆盖 `releases.atom` 与 `releases/latest`。
       安全性依据：`GitHubProvider` 只用 `github.com` 域（atom / latest / download），
@@ -110,12 +112,14 @@
     - **实现位置**：不改 electron-updater 内部（其下载 URL 由 baseUrl 拼装，`resolveFiles`
       私有、`createClient` 不可注入，无法靠配置接入路径前缀式镜像）。改在 Electron
       `session.webRequest.onBeforeRequest` 重写请求。
-    - **代理与阶段匹配**：实测镜像直连可用、经系统代理可能不可达，而 `github.com`
+    - **代理与阶段匹配**：镜像直连可用、经系统代理可能不可达，而 `github.com`
       在部分网络下需要代理。因此按阶段切换 updater session 代理：
       `mirror` → direct，`direct` → system。
     - **手动兜底**：各级都失败时 `update-available` 携带 `manualDownloadRequired: true` 与
       `manualDownloadUrl`（release 详情页而非资产直链），弹窗把「下载更新」替换为「手动下载」，
       交由浏览器/下载工具打开。
+    - **R2 后续备选**：`scripts/publish-r2.mjs` 已预留（生成 `releases.atom` / `releases/latest`
+      并同步资产），当前**未启用**；接入时把默认常量切到 R2 自定义域即可，回退链不变。
 11. **CNB 备用通道（预留，暂不启用）**：国内自控分发路线已调研完成
     （见 `docs/update-distribution-platform-evaluation.md` 第 3.1.1 节）。要点：
     腾讯云 CNB 的 Release 附件支持匿名下载与单 Range 差量（206），速度约 5MB/s，
@@ -127,7 +131,7 @@
 
 | 状态 | 唯一所有者 | 其他层的访问方式 |
 | --- | --- | --- |
-| 更新状态机（idle/checking/available/progress/downloaded） | `packages/desktop/src/main/autoUpdateService.ts` | IPC 只读快照 + `UpdateStateChanged` 广播 |
+| 更新状态机（idle/checking/available/progress/downloaded） | `packages/desktop/src/main/autoUpdate/autoUpdateService.ts` | IPC 只读快照 + `UpdateStateChanged` 广播 |
 | 偏好（autoDownloadAndInstallUpdates / skippedElectronUpdateVersions / updateFeedGithub*） | SettingService（setting.json） | 经 autoUpdateService 读写，IPC 命令转发 |
 | renderer 更新快照 | `useAppChromeState`（订阅缓存） | 派发给 `WorkspaceShellLayout` → `UpdateStatusButton` |
 | 弹窗交互锁（下载/取消/跳过/重启 in-flight） | `UpdateStatusDialogController` 组件内 | 不外溢；按 `updateState.kind` 收口 |
@@ -156,8 +160,9 @@
 
 ## 验收场景
 
-1. **默认（自动更新开）**：打包态启动且 GitHub 有新版本 → 后台静默差量下载 → 正常退出时
+1. **默认（自动更新开）**：打包态启动且镜像有新版本 → 后台静默差量下载 → 正常退出时
    静默安装 → **下次启动 `app.getVersion()` 为新版本**；全程无更新入口、无动态菜单、无 toast。
+   日志可见检查与下载请求被重写到 `https://ghm.shizimiao.cc.cd/<owner>/<repo>/...`。
 2. 自动模式下手动点「检查更新」→ toast 正常反馈（正在下载/已就绪等用户主动查询结果）。
 3. 关闭「自动更新」→ 发现更新出标题栏入口；点击弹窗展示版本/发布日期/更新日志；
    「下载更新」出进度；「重启以更新」完成安装后为新版本。
@@ -165,11 +170,12 @@
    跳过在自动模式下同样生效（该版本不再静默下载）。
 5. 手动检查的六种结果 toast 正确（已是最新/发现新版本/正在下载/已就绪/开发态/失败）。
 6. 开发态：无静默检查、无更新入口；手动检查 toast「开发环境不检查更新」。
-7. 设置页修改 owner/repo 后检查走新仓库；非法输入（空格、URL、超长）被校验拒绝；
-   「恢复默认」回到 `ShiZiMiao/RaspberryCode`。
+7. 设置页修改 owner/repo 后检查走新仓库；镜像上没有该仓库路径时自动降级 GitHub 直连；
+   非法输入（空格、URL、超长）被校验拒绝；「恢复默认」回到 `ShiZiMiao/RaspberryCode`。
 8. Release 资产含 `.blockmap` 时走单 Range 差量（日志可见 differential download）；
    缺失时回退整包下载。
-9. 断网/仓库无 release/版本号不可比：更新状态回 idle，日志有 warn，UI 无残留入口，不崩溃。
+9. 断网/镜像与 GitHub 都不可用/仓库无 release/版本号不可比：更新状态回 idle，日志有 warn，
+   UI 无残留入口，不崩溃。
    **含 rc 预发布段的构建属此列**：rc 版本走 `allowPrerelease=true` + channel=`rc`，
    而 atom 里没有 rc 条目，必然抛 `ERR_UPDATER_NO_PUBLISHED_VERSIONS`。
    这是预期行为（rc 是开发版，不该给自己推更新），按本条回归 idle 即可，不要加兜底分支。
@@ -177,3 +183,7 @@
 10. 重启安装前退出准备失败（如资源锁清理异常被上抛）→ 不启动安装器，弹窗按钮恢复可点。
 11. `pnpm typecheck`、`pnpm lint` 通过；更新状态机/跳过版本/feed 解析/自动模式缓存/
     弹窗视图模型有单测覆盖。
+12. **镜像不可用降级**：镜像返回 404/超时 → 检查阶段自动降级 GitHub 直连并完成检查；
+    下载阶段同样降级；两级都失败才进入 manual。
+13. **镜像缓存**：`releases.atom` 第二次请求命中边缘缓存；release 资产 Range 请求返回 206
+    且第二次命中缓存；`releases/latest` 带 `Accept: application/json` 返回含 `tag_name` 的 JSON。
