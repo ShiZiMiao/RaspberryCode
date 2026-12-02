@@ -21,7 +21,7 @@
 ```
 [Host] projectService.readTree() → ProjectTree.tasks[].unreadAt（tasks-index SQLite 权威）
     │  ProjectDirectoryProvider（常驻 owner，权威树在此 context）
-    │  host 首次进树：mergeBaselineForHostsInTree(tree)  ← per-host 基线（进程内存）
+    │  host 首次成功读取：mergeBaselineForHosts(onlineHostIds, tree, baseline)  ← per-host 基线（进程内存）
     │  countUnreadTasksSinceBaseline(tree, baseline)        project-sidebar/view.ts
     ▼
 usePlatform().syncWindowUnreadCount(count)                 IPC: raspberrycode:sync-window-unread-count

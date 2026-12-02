@@ -23,6 +23,9 @@ import { areStabilizedValuesEquivalent } from "@/v4/taskListItemStabilization.js
 const subscribeToNothing = () => () => {};
 const sameReadErrors = (left: ReadonlyMap<string, string>, right: ReadonlyMap<string, string>) =>
   left.size === right.size && [...left].every(([hostId, message]) => right.get(hostId) === message);
+// 成功 host 集合只在内容变化时才发布新引用，与 availability 的防抖口径一致。
+const sameOnlineHostIds = (left: ReadonlySet<string>, right: ReadonlySet<string>) =>
+  left.size === right.size && [...right].every((hostId) => left.has(hostId));
 const sameAvailability = (
   left: ReadonlyMap<string, ProjectAvailability>,
   right: ReadonlyMap<string, ProjectAvailability>,
@@ -59,6 +62,8 @@ export function useProjectTree(isDesktop = false) {
     new Map(),
   );
   const [directory, setDirectory] = useState<RemoteProjectDirectory>({ hosts: [], entries: [] });
+  // 本轮成功取得权威快照的 host（含空树 host）；角标基线用它判定读取成功，不从树推断。
+  const [onlineHostIds, setOnlineHostIds] = useState<ReadonlySet<string>>(new Set());
   // 按 Host 的最近一次项目读取失败；只作展示投影，不落盘，下一次成功读取即清除。
   const [hostReadErrors, setHostReadErrors] = useState<ReadonlyMap<string, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
@@ -165,6 +170,9 @@ export function useProjectTree(isDesktop = false) {
           setDirectory((previous) =>
             areStabilizedValuesEquivalent(previous, result.directory) ? previous : result.directory,
           );
+          setOnlineHostIds((previous) =>
+            sameOnlineHostIds(previous, result.onlineHostIds) ? previous : result.onlineHostIds,
+          );
           setHostReadErrors((previous) =>
             sameReadErrors(previous, result.errors) ? previous : result.errors,
           );
@@ -205,6 +213,13 @@ export function useProjectTree(isDesktop = false) {
           );
           setDirectory((previous) =>
             areStabilizedValuesEquivalent(previous, local.directory) ? previous : local.directory,
+          );
+          // Bug 原因：角标基线的成功信号（onlineHostIds）改为读取层显式发布后，这里漏发——
+          // 冷启动目录持续失败时兜底是唯一发布树状态的路径，local 一直无基线：兜底期间的
+          // 新完成先被计数跳过，目录恢复后又被首次基线整体吸收，「本次运行新增」被吞。
+          // 兜底读取同样走 readProjectSidebarTree，成功集合为 {"local"}，与成功路径同一防抖。
+          setOnlineHostIds((previous) =>
+            sameOnlineHostIds(previous, local.onlineHostIds) ? previous : local.onlineHostIds,
           );
         }
       }
@@ -385,6 +400,7 @@ export function useProjectTree(isDesktop = false) {
       factTree: tree,
       directory,
       availability,
+      onlineHostIds,
       hostReadErrors,
       service,
       remoteService,
@@ -398,6 +414,7 @@ export function useProjectTree(isDesktop = false) {
       tree,
       directory,
       availability,
+      onlineHostIds,
       hostReadErrors,
       service,
       remoteService,
