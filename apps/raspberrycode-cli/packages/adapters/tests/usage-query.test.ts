@@ -284,7 +284,8 @@ describe("queryTaskUsage", () => {
         outputTokens: 10,
         reasoningTokens: 5,
         cacheCreationTokens: 0,
-        cacheReadTokens: 0,
+        // 主链路行 cacheRead=3 按增量归因计入；旧实现只累计辅助请求，这里恒为 0。
+        cacheReadTokens: 3,
         modelRequestCount: 2,
         modelErrorCount: 1,
         inputBaselineBySource: {
@@ -415,8 +416,13 @@ describe("queryTaskUsage", () => {
       // （失败行 input 侧回落，baseline 随之下降而不产生增量）= 1550。
       expect(result.cacheHitRate).toBeCloseTo(600 / 1550, 6);
       expect(result.uncachedInputTokens).toBe(950);
+      // 面板「缓存读取」直接消费该字段：必须与命中率/未缓存输入同一份归因值，
+      // 不能只累计辅助请求（否则主链路会话恒为 0）。
+      expect(result.cacheReadTokens).toBe(600);
       // 面板四行必须与顶部总量自洽：未缓存输入 + 缓存读取 + 输出 = 总量。
-      expect(result.uncachedInputTokens + 600 + result.outputTokens).toBe(result.totalTokens);
+      expect(result.uncachedInputTokens + result.cacheReadTokens + result.outputTokens).toBe(
+        result.totalTokens,
+      );
     } finally {
       store.close();
       await rm(tempRoot, { force: true, recursive: true });

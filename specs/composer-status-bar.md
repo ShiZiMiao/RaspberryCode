@@ -101,7 +101,9 @@
   避免上下文重复计入。
 - **未缓存输入** `uncachedInputTokens` = `Σ input_side_tokens - Σ cache_read_tokens`（下限 0），
   只统计 `main_turn` / `subagent` / `workflow_child` 三类基线来源，与增量口径同一批行。
-- **缓存读取** `cacheReadTokens`、**输出** `outputTokens`：现有聚合值。
+- **缓存读取** `cacheReadTokens` = 与 `uncachedInputTokens`、`cacheHitRate` 同一份增量归因值
+  （`Σ min(单行 cache_read, 单行增量 input)`，上限为 `inputTokens`），保证
+  `未缓存输入 + 缓存读取 + 输出 = 总量`；**输出** `outputTokens`：现有聚合值。
 - **缓存命中率** `cacheHitRate` = `Σ cache_read / Σ input_side`（`main_turn` 行的 provider 原始
   input 侧 token 为分母，含缓存读写）；分母 0 或存在未知用量行时为 `null`
   （与 `session-debug` 的 `hasUnknownCacheUsage` 判定一致，不臆造 0%）。

@@ -629,7 +629,6 @@ export async function queryTaskUsage(
   let outputTokens = 0;
   let reasoningTokens = 0;
   let cacheCreationTokens = 0;
-  let cacheReadTokens = 0;
   let modelErrorCount = 0;
   const inputBaselineBySource: Record<string, number> = {};
 
@@ -671,7 +670,6 @@ export async function queryTaskUsage(
     reasoningTokens += rowReasoningTokens;
     if (source === undefined) {
       cacheCreationTokens += Number(row.cacheCreationTokens ?? 0);
-      cacheReadTokens += Number(row.cacheReadTokens ?? 0);
     }
     if (row.status === "error") {
       modelErrorCount += 1;
@@ -718,7 +716,11 @@ export async function queryTaskUsage(
     outputTokens,
     reasoningTokens,
     cacheCreationTokens,
-    cacheReadTokens,
+    // Bug 原因：这里曾返回只累计辅助请求（source === undefined）的原始 cache read，
+    // 主链路行全部被排除，导致状态条「缓存读取」恒为 0，而命中率/未缓存输入却按
+    // 主链路增量归因，面板四行对不上。修复依据 specs/composer-status-bar.md 验收 3：
+    // 缓存读取必须与 uncachedInputTokens、cacheHitRate 使用同一份归因值。
+    cacheReadTokens: attributedCacheRead,
     modelRequestCount: rows.length,
     modelErrorCount,
     inputBaselineBySource,
