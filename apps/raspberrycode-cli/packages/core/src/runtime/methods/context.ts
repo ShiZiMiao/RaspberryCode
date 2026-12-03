@@ -28,7 +28,10 @@ import {
   normalizeReadFileStateMtimeMs,
   setReadFileStateEntry,
 } from "../../tool/read-file-state.js";
-import { resolveEnabledProjectMemoryRoot } from "../helpers/project-memory.js";
+import {
+  resolveEnabledGlobalMemoryRoot,
+  resolveEnabledProjectMemoryRoot,
+} from "../helpers/project-memory.js";
 import { shouldUseMidConversationSystem } from "../helpers/runtime-provider-request-messages.js";
 import { buildContextHistoryEntries } from "./context-history-entries.js";
 import { resolveRuntimeEmbeddedSearchEnabled } from "./embedded-search-branch.js";
@@ -86,9 +89,16 @@ export async function ensureContextInitialized(
     this.memoryRoot,
     ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH,
   );
+  this.globalMemoryRoot = await this.loadGlobalMemoryRoot(traceContext);
+  this.globalMemoryIndexContent = await loadGlobalMemoryIndexContent(
+    this,
+    this.globalMemoryRoot,
+  );
   await ensureGenUiOutputDirectory(this);
   this.contextBuilder = this.createContextBuilderFromSnapshot(snapshot, this.memoryRoot, {
     memoryIndexContent: this.memoryIndexContent,
+    globalMemoryRoot: this.globalMemoryRoot,
+    globalMemoryIndexContent: this.globalMemoryIndexContent,
     model,
   });
   // Bug 根因：模型创建失败轮会在 Context 首次可初始化前接纳并持久化用户输入。
@@ -123,7 +133,13 @@ export function createContextBuilderFromSnapshot(
   this: AgentRuntimeInternal,
   snapshot: ContextSourceSnapshot,
   memoryRoot?: string,
-  options: { memoryIndexContent?: string; model?: Model; persistEnvInfo?: boolean } = {},
+  options: {
+    memoryIndexContent?: string;
+    globalMemoryRoot?: string;
+    globalMemoryIndexContent?: string;
+    model?: Model;
+    persistEnvInfo?: boolean;
+  } = {},
 ): ContextBuilder {
   const envInfo = snapshot.envInfo;
   // 同步 preview / config-only fallback 会构造 unknown envInfo。
@@ -160,6 +176,8 @@ export function createContextBuilderFromSnapshot(
     projectContext: snapshot.projectContext,
     memoryIndexContent: options.memoryIndexContent,
     memoryRoot,
+    globalMemoryRoot: options.globalMemoryRoot,
+    globalMemoryIndexContent: options.globalMemoryIndexContent,
     skills: this.skillLoadOutcome,
     agentProfiles: this.config.subagents?.profiles,
     embeddedSearchEnabled: resolveRuntimeEmbeddedSearchEnabled(this),
@@ -194,6 +212,60 @@ export async function loadProjectMemoryRoot(
   }
   await ensureMemoryDirectoryExists(this.fileSystemPort, memoryRoot, traceContext, this.logger);
   return memoryRoot;
+}
+
+export async function loadGlobalMemoryRoot(
+  this: AgentRuntimeInternal,
+  traceContext: TraceContext,
+): Promise<string | undefined> {
+  const globalMemoryRoot = resolveEnabledGlobalMemoryRoot(this.config);
+  if (!globalMemoryRoot) {
+    this.logMemorySkipped(traceContext, "global_disabled_or_excluded", {
+      taskType: this.config.taskType,
+    });
+    return undefined;
+  }
+  if (!this.fileSystemPort) {
+    this.logMemorySkipped(traceContext, "missing_file_system_port", {
+      globalMemoryRoot,
+    });
+    return undefined;
+  }
+  await ensureMemoryDirectoryExists(
+    this.fileSystemPort,
+    globalMemoryRoot,
+    traceContext,
+    this.logger,
+  );
+  return globalMemoryRoot;
+}
+
+export async function loadGlobalMemoryIndexContent(
+  runtime: AgentRuntimeInternal,
+  globalMemoryRoot: string | undefined,
+): Promise<string | undefined> {
+  const fileSystemPort = runtime.fileSystemPort;
+  if (!fileSystemPort || !globalMemoryRoot) return undefined;
+  const indexPath = join(globalMemoryRoot, MEMORY_INDEX_FILE_NAME);
+  try {
+    const read = await fileSystemPort.readTextFile({ path: indexPath });
+    if (!read.content.trim()) return undefined;
+    setReadFileStateEntry(runtime.readFileState, {
+      content: read.content,
+      isPartialView: false,
+      limit: undefined,
+      mtimeMs: normalizeReadFileStateMtimeMs(read.revision?.mtimeMs),
+      offset: undefined,
+      path: indexPath,
+      readAt: runtime.now(),
+      revisionId: read.revision?.id,
+      seededFromContext: true,
+      sizeBytes: read.sizeBytes,
+    });
+    return read.content;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function loadProjectMemoryIndexContent(

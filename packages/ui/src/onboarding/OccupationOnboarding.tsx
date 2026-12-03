@@ -64,15 +64,17 @@ export function OccupationOnboarding({
   const setInterfaceMode = useRaspberryCodeStore((state) => state.setInterfaceMode);
   // mode 为 null 表示模式页被"跳过"（跳过是显式答案，记录里保留 null 而非兜底值）。
   const [mode, setMode] = useState<InterfaceMode | null>(savedInterfaceMode);
-  // 引导已收敛为两步：0 = UI 模式，1 = 助手偏好。
-  const [step, setStep] = useState<0 | 1>(0);
+  // 引导为三步：0 = UI 模式，1 = 助手偏好，2 = 数据迁移。
+  const [step, setStep] = useState<0 | 1 | 2>(0);
   const preferences = step === 1;
+  const migrationStep = step === 2;
   const requestOnboardingDialog = useRaspberryCodeStore((state) => state.requestOnboardingDialog);
   // 迁移来源支持多选：用户勾选几个就只导这几个，空数组表示「不迁移」。
   const [migrationSources, setMigrationSources] = useState<SessionMigrationSource[]>([]);
   // 唯一的「是否迁移」事实源由来源集合派生，避免两个 state 互相打架。
   const migration = migrationSources.length > 0;
-  const [memory, setMemory] = useState(savedInterfaceMode === "office");
+  const [memory, setMemory] = useState(true);
+  const [globalMemory, setGlobalMemory] = useState(false);
   const [suggestions, setSuggestions] = useState(savedInterfaceMode === "office");
   const suggestionsEditedRef = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -93,6 +95,7 @@ export function OccupationOnboarding({
     step,
     mode,
     memory,
+    globalMemory,
     suggestions,
     migration,
   });
@@ -189,8 +192,9 @@ export function OccupationOnboarding({
     setStep(0);
     const initialMode = entry?.interfaceMode ?? savedInterfaceMode;
     setMode(initialMode);
-    // 编程模式默认关闭主动工作记忆；办公模式才恢复该用户之前的勾选。
-    setMemory(initialMode === "office" && (entry?.memoryEnabled ?? true));
+    // 工作区记忆默认开启；全局记忆默认关闭。
+    setMemory(entry?.memoryEnabled ?? true);
+    setGlobalMemory(entry?.globalMemoryEnabled ?? false);
     setSuggestions(entry?.proactiveSuggestionsEnabled ?? initialMode === "office");
     // 迁移来源不做预填：每次打开引导都要用户重新确认从哪些软件导入。
     setMigrationSources([]);
@@ -230,6 +234,7 @@ export function OccupationOnboarding({
         // "已完整走过引导"，不再借用已删除的职业字段。
         onboardingCompleted: true,
         memoryEnabled: skip ? false : memory,
+        globalMemoryEnabled: skip ? false : globalMemory,
         proactiveSuggestionsEnabled: !skip && mode === "office" && suggestions,
       });
       reportEnd();
@@ -247,6 +252,7 @@ export function OccupationOnboarding({
           await appendOnboardingRecord(onboardingRecord, platform.getDeviceId(), {
             interfaceMode: mode,
             memoryEnabled: skip ? null : memory,
+            globalMemoryEnabled: skip ? null : globalMemory,
             proactiveSuggestionsEnabled: skip ? null : mode === "office" && suggestions,
             completedAt: new Date().toISOString(),
           });
@@ -283,7 +289,7 @@ export function OccupationOnboarding({
             step={step}
             saving={saving}
             t={t}
-            onBack={() => setStep(0)}
+            onBack={() => setStep((current) => (current === 2 ? 1 : 0))}
             onClose={closeOnboarding}
           />
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-4 sm:px-10">
@@ -292,14 +298,20 @@ export function OccupationOnboarding({
               <section className="flex w-full flex-col">
                 <div className="w-full">
                   <h1 className="text-ui-xl font-semibold tracking-tight text-center">
-                    {t(preferences ? "preferences" : "modeTitle")}
+                    {t(migrationStep ? "migration" : preferences ? "preferences" : "modeTitle")}
                   </h1>
                   <p className="mx-auto mt-3 max-w-md text-center text-ui-base leading-relaxed text-foreground-subtle">
-                    {t(preferences ? "preferencesDescription" : "modeDescription")}
+                    {t(
+                      migrationStep
+                        ? "migrationDescription"
+                        : preferences
+                          ? "preferencesDescription"
+                          : "modeDescription",
+                    )}
                   </p>
                   {preferences ? (
                     <div className="mt-8 space-y-3">
-                      {(["suggestions", "memory"] as const)
+                      {(["suggestions", "memory", "globalMemory"] as const)
                         .filter((key) => key !== "suggestions" || mode === "office")
                         .map((key) => (
                           <label
@@ -307,11 +319,18 @@ export function OccupationOnboarding({
                             className="grid cursor-pointer grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-xl border border-card-border bg-card dark:bg-surface/40 p-5 text-ui-base transition-colors hover:bg-surface-hover"
                           >
                             <Checkbox
-                              checked={key === "memory" ? memory : suggestions}
-                              disabled={saving}
+                              checked={
+                                key === "memory"
+                                  ? memory
+                                  : key === "globalMemory"
+                                    ? globalMemory
+                                    : suggestions
+                              }
+                              disabled={saving || (key === "globalMemory" && !memory)}
                               onCheckedChange={(checked) => {
                                 markUserEdited();
                                 if (key === "memory") setMemory(checked === true);
+                                else if (key === "globalMemory") setGlobalMemory(checked === true);
                                 else {
                                   suggestionsEditedRef.current = true;
                                   setSuggestions(checked === true);
@@ -324,6 +343,9 @@ export function OccupationOnboarding({
                             </span>
                           </label>
                         ))}
+                    </div>
+                  ) : migrationStep ? (
+                    <div className="mt-8 space-y-3">
                       {/*
                         迁移来源为多选：勾选几个就只导这几个，全不勾即不迁移。
                       */}
@@ -374,8 +396,6 @@ export function OccupationOnboarding({
                       saving={saving}
                       onSelect={(value) => {
                         markUserEdited();
-                        // 重选当前编程模式也应清除旧记录带来的默认勾选。
-                        setMemory(value === "office");
                         if (value !== mode) {
                           if (value === "office" && !suggestionsEditedRef.current)
                             setSuggestions(true);
@@ -399,8 +419,11 @@ export function OccupationOnboarding({
                     className="order-2 h-9 self-center rounded-xl px-3 text-ui-base text-foreground-subtle"
                     onClick={() => {
                       markUserEdited();
-                      if (preferences) void save(true);
-                      else {
+                      if (migrationStep) {
+                        void save(true);
+                      } else if (preferences) {
+                        setStep(2);
+                      } else {
                         // 跳过模式页：显式记 null，再进入偏好页。
                         setMode(null);
                         setStep(1);
@@ -414,11 +437,12 @@ export function OccupationOnboarding({
                       disabled={saving}
                       className="h-11 flex-1 rounded-xl px-5 text-ui-base"
                       onClick={() => {
-                        if (!preferences) setStep(1);
-                        else void save();
+                        if (migrationStep) void save();
+                        else if (preferences) setStep(2);
+                        else setStep(1);
                       }}
                     >
-                      {t(saving ? "saving" : preferences ? "start" : "continue")}
+                      {t(saving ? "saving" : migrationStep ? "start" : "continue")}
                     </Button>
                   </div>
                 </footer>

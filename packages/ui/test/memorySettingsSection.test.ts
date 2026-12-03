@@ -85,7 +85,14 @@ vi.mock("@/settings/PluginScopeMenu.js", () => ({
 
 import { MemorySettingsSection } from "@/settings/MemorySettingsSection.js";
 
-type MemoryCatalogService = Pick<IMemoryService, "listProjectMemories">;
+type MemoryCatalogService = Pick<
+  IMemoryService,
+  | "listProjectMemories"
+  | "listGlobalMemories"
+  | "deleteGlobalMemory"
+  | "verifyGlobalMemory"
+  | "clearGlobalMemories"
+>;
 
 const workspaces = [
   {
@@ -128,6 +135,10 @@ const workspaces = [
 function createService(): MemoryCatalogService {
   return {
     listProjectMemories: vi.fn(async () => workspaces),
+    listGlobalMemories: vi.fn(async () => null),
+    deleteGlobalMemory: vi.fn(async () => {}),
+    verifyGlobalMemory: vi.fn(async () => {}),
+    clearGlobalMemories: vi.fn(async () => {}),
   };
 }
 
@@ -135,18 +146,22 @@ function renderSection(
   memoryService: MemoryCatalogService,
   memoryEnabled = true,
   workspaceDisplayNames: readonly string[] = [],
+  globalMemoryEnabled = false,
 ) {
   const onMemoryEnabledChange = vi.fn(async () => {});
+  const onGlobalMemoryEnabledChange = vi.fn(async () => {});
   render(
     createElement(MemorySettingsSection, {
       memoryEnabled,
+      globalMemoryEnabled,
       memoryService,
       onMemoryEnabledChange,
+      onGlobalMemoryEnabledChange,
       projectMemoryViewerAvailable: true,
       workspaceDisplayNames,
     }),
   );
-  return { onMemoryEnabledChange };
+  return { onMemoryEnabledChange, onGlobalMemoryEnabledChange };
 }
 
 afterEach(() => {
@@ -241,7 +256,9 @@ describe("MemorySettingsSection", () => {
     vi.mocked(memoryService.listProjectMemories).mockResolvedValueOnce([workspaces[0]]);
     fireEvent.click(screen.getByRole("button", { name: "settings.memory.viewer.refresh" }));
     await waitFor(() =>
-      expect(screen.getByTestId(TID_SETTINGS_MEMORY_SCOPE_TRIGGER).textContent).toContain("RaspberryCode"),
+      expect(screen.getByTestId(TID_SETTINGS_MEMORY_SCOPE_TRIGGER).textContent).toContain(
+        "RaspberryCode",
+      ),
     );
   });
 
@@ -262,8 +279,10 @@ describe("MemorySettingsSection", () => {
     render(
       createElement(MemorySettingsSection, {
         memoryEnabled: true,
+        globalMemoryEnabled: false,
         memoryService,
         onMemoryEnabledChange: vi.fn(async () => {}),
+        onGlobalMemoryEnabledChange: vi.fn(async () => {}),
         projectMemoryViewerAvailable: false,
       }),
     );

@@ -120,6 +120,8 @@ export const writeHandler: ToolHandler = async (input, context) => {
     content,
     filePath,
     memoryRoot: context.memoryRoot,
+    globalMemoryRoot: context.globalMemoryRoot,
+    projectKey: context.workspaceIdentity ?? context.workspaceRoot,
     sessionId: context.sessionId,
   });
   const writeStartedAt = Date.now();

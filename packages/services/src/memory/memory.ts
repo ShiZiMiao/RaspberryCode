@@ -1,11 +1,14 @@
-import type { Memory, MemoryConfig } from "@raspberrycode/shared";
+import type {
+  Memory,
+  MemoryConfig,
+  RaspberryCodeGlobalMemorySyncSnapshot,
+} from "@raspberrycode/shared";
 import { ServiceChannels } from "@raspberrycode/shared";
 import { createServiceDescriptor } from "../descriptors.js";
 
 export const PROJECT_MEMORY_PREVIEW_LIMIT_EXCEEDED_ERROR_CODE =
   "PROJECT_MEMORY_PREVIEW_LIMIT_EXCEEDED";
-export const PROJECT_MEMORY_FILE_CHANGED_ERROR_CODE =
-  "PROJECT_MEMORY_FILE_CHANGED";
+export const PROJECT_MEMORY_FILE_CHANGED_ERROR_CODE = "PROJECT_MEMORY_FILE_CHANGED";
 
 export interface ProjectMemoryFileSummary {
   name: string;
@@ -21,6 +24,33 @@ export interface ProjectMemoryWorkspaceSummary {
   label: string;
   updatedAt: number;
   files: ProjectMemoryFileSummary[];
+}
+
+export interface GlobalMemoryFileSummary {
+  name: string;
+  path: string;
+  kind: "index" | "item";
+  size: number;
+  updatedAt: number;
+  type?: "user" | "feedback" | "reference";
+  explicit?: boolean;
+  stale?: boolean;
+  lastVerifiedAt?: string;
+}
+
+export interface GlobalMemorySummary {
+  rootDir: string;
+  updatedAt: number;
+  files: GlobalMemoryFileSummary[];
+}
+
+export interface GlobalMemoryStatus {
+  enabled: boolean;
+  rootDir: string;
+  count: number;
+  staleCount: number;
+  candidateCount: number;
+  rejectedCount: number;
 }
 
 export interface IMemoryService {
@@ -46,10 +76,7 @@ export interface IMemoryService {
   /**
    * 清除 memory 内容
    */
-  clearMemory(params: {
-    workspacePath: string;
-    agentId: string;
-  }): Promise<void>;
+  clearMemory(params: { workspacePath: string; agentId: string }): Promise<void>;
 
   /**
    * 获取用户级 memory 目录路径，并确保目录存在
@@ -64,8 +91,34 @@ export interface IMemoryService {
     workspaceId: string;
     fileName: string;
   }): Promise<{ content: string; updatedAt: number }>;
+
+  /** 列出当前本地 profile 的 Global Memory。 */
+  listGlobalMemories(): Promise<GlobalMemorySummary | null>;
+
+  /** 原样读取一个 Global Memory Markdown 文件。 */
+  readGlobalMemoryFile(params: {
+    fileName: string;
+  }): Promise<{ content: string; updatedAt: number }>;
+
+  /** 删除一条 Global Memory，并写入 tombstone。 */
+  deleteGlobalMemory(params: { fileName: string }): Promise<void>;
+
+  /** 标记一条 Global Memory 为已验证。 */
+  verifyGlobalMemory(params: { fileName: string }): Promise<void>;
+
+  /** 清空全部 Global Memory，并为每条写入 tombstone。 */
+  clearGlobalMemories(): Promise<void>;
+
+  /** 返回 Global Memory 的只读状态摘要。 */
+  getGlobalMemoryStatus(): Promise<GlobalMemoryStatus>;
+
+  /** 构建本机 Global Memory 同步快照（只含 user + feedback）。 */
+  buildGlobalMemorySyncSnapshot(params: {
+    machineId: string;
+  }): Promise<RaspberryCodeGlobalMemorySyncSnapshot>;
+
+  /** 应用远程 namespace 快照；本机是 source of truth，已存在的本地事实优先。 */
+  applyGlobalMemorySyncSnapshot(snapshot: RaspberryCodeGlobalMemorySyncSnapshot): Promise<void>;
 }
 
-export const IMemoryService = createServiceDescriptor<IMemoryService>(
-  ServiceChannels.Memory,
-);
+export const IMemoryService = createServiceDescriptor<IMemoryService>(ServiceChannels.Memory);

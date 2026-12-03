@@ -65,6 +65,15 @@ export function parseSlashCommand(input: string): SlashCommand | null {
     };
   }
 
+  if (rawName === "memory") {
+    return {
+      args,
+      name: "memory",
+      rawName,
+      type: "known",
+    };
+  }
+
   if (rawName === "effort" || rawName === "variant") {
     return {
       args,

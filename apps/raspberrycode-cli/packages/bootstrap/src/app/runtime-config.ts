@@ -193,6 +193,14 @@ export function resolveAppRuntimeConfig(input: {
       ...(options.runtimeConfig?.memory?.extractionEnabled === undefined
         ? {}
         : { extractionEnabled: options.runtimeConfig.memory.extractionEnabled }),
+      global: {
+        enabled:
+          options.runtimeConfig?.memory?.global?.enabled ??
+          configResult.config.memory.global.enabled,
+        ...(options.runtimeConfig?.memory?.global?.machineId
+          ? { machineId: options.runtimeConfig.memory.global.machineId }
+          : {}),
+      },
       ...(input.storageRoot ? { storageRoot: input.storageRoot } : {}),
       use: options.runtimeConfig?.memory?.use ?? configResult.config.memory.use,
       workspaceIdentity: workspaceIdentity?.trim() || undefined,

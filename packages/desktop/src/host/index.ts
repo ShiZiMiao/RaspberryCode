@@ -48,6 +48,7 @@ import {
   IBroadcastService,
   IModelSelectionService,
   ISettingService,
+  IMemoryService,
   ISourceServerManagementService,
   IDeviceSyncStateService,
   IProviderProvisioningStatusService,
@@ -164,6 +165,7 @@ import {
   type WindowRemoteConnectionHandle,
 } from "./windowRemoteConnectionRegistry.js";
 import { pushDynamicWorkflowUserModeToRemoteHosts } from "./remoteDynamicWorkflowUserMode.js";
+import { createRemoteGlobalMemorySyncController } from "./remoteGlobalMemorySync.js";
 import { connectDesktopSourceServer } from "./connectDesktopSourceServer.js";
 import { prepareRemoteWorkspaceIdentity } from "./remoteWorkspacePreparation.js";
 import { createWindowHostControllerRuntime } from "./windowHostControllerService.js";
@@ -1465,6 +1467,16 @@ async function createWindowRemoteConnectionHandle(params: {
   let managerReconnectSubscription: { dispose(): void } | undefined;
   let services: ServiceCollection;
   let resourceTelemetry: IDisposable | undefined;
+  // 远程 Global Memory 同步：SSH/WSL/Docker 的 desktop-attached-remote 由本机应答偏好并双向同步；
+  // 直连 standalone server 使用远端自己的 Global Memory，不参与本机 namespace 同步。
+  const globalMemorySync =
+    params.target.kind === "server"
+      ? undefined
+      : createRemoteGlobalMemorySyncController({
+          localMemoryService: activeServices.get(IMemoryService),
+          localSettingService: activeServices.get(ISettingService),
+          logger,
+        });
   const refreshResourceTelemetry = () => {
     resourceTelemetry?.dispose();
     // Source 重连会替换 services；遥测也必须释放旧订阅并挂到新一代代理，避免重连后静默丢样本。
@@ -1631,6 +1643,9 @@ async function createWindowRemoteConnectionHandle(params: {
         serverId: reconnected.serverInfo.serverId,
         sourceServices: activeServices ?? undefined,
         targetKind: params.target.kind,
+        ...(globalMemorySync
+          ? { agentServiceDecorator: globalMemorySync.decorateAgentService }
+          : {}),
       });
       refreshResourceTelemetry();
       lastNotifiedRecoveryAttempt = 0;
@@ -1651,6 +1666,7 @@ async function createWindowRemoteConnectionHandle(params: {
     serverId: connection.serverInfo.serverId,
     targetKind: params.target.kind,
     sourceServices: activeServices ?? undefined,
+    ...(globalMemorySync ? { agentServiceDecorator: globalMemorySync.decorateAgentService } : {}),
   });
   if (params.target.kind === "server") {
     projectSubscription = connection.services.broadcastService.onMessage((event) => {
@@ -1756,6 +1772,7 @@ async function createWindowRemoteConnectionHandle(params: {
       }
       disposed = true;
       detachOwnSourceSettings();
+      globalMemorySync?.dispose();
       topicResourceRelay?.dispose();
       closeListeners.clear();
       reconnectListeners.clear();

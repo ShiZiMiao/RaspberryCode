@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 import { createSessionId, type SessionTaskType } from "@raspberrycode/contracts";
 import { join } from "node:path";
 import { resolveProjectMemoryRoot } from "../src/memory/project-root.js";
+import {
+  resolveGlobalMemoryRoot,
+  resolveRemoteGlobalMemoryRoot,
+} from "../src/memory/global/global-root.js";
+import { serializeGlobalFact } from "../src/memory/global/global-fact.js";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
-import { MemoryFileSystem } from "./memory-test-utils.js";
+import { MemoryFileSystem, canonicalPathKey } from "./memory-test-utils.js";
 import { createTestModelFactory } from "./test-runtime-model.js";
 
 const CLI_STORAGE_ROOT = "/storage/cli";
@@ -225,13 +230,165 @@ describe("AgentRuntime project Memory context", () => {
   });
 });
 
+describe("AgentRuntime global Memory sync", () => {
+  function createSyncRuntime(fileSystemPort: MemoryFileSystem) {
+    return createTestAgentRuntime(
+      createSessionId(`runtime-global-sync-${runtimeSequence++}`),
+      {
+        memory: {
+          cliStorageRoot: CLI_STORAGE_ROOT,
+          enabled: true,
+          use: true,
+          global: { enabled: true, machineId: "machine-a" },
+        },
+        remoteSessionId: "remote-session-1",
+        taskType: "interactive",
+        workingDirectory: WORKSPACE_PATH,
+      },
+      {
+        eventStore: createTestSessionEventStore(),
+        fileSystemPort,
+        modelFactory: createTestModelFactory({
+          async generateText() {
+            return completedModelReply();
+          },
+        } as never),
+      },
+    );
+  }
+
+  it("applies a Host snapshot to the remote machine namespace and returns the local snapshot", async () => {
+    const fileSystemPort = new MemoryFileSystem({});
+    const runtime = createSyncRuntime(fileSystemPort);
+    const remoteRoot = resolveRemoteGlobalMemoryRoot({
+      cliStorageRoot: CLI_STORAGE_ROOT,
+      machineId: "machine-a",
+    });
+
+    const result = await runtime.syncGlobalMemory({
+      version: 1,
+      machineId: "machine-a",
+      facts: [
+        {
+          name: "host-fact",
+          content: serializeGlobalFact({
+            name: "host-fact",
+            description: "Host fact.",
+            type: "feedback",
+            body: "Host fact body.",
+            explicit: true,
+            lastVerifiedAt: "2026-01-01T00:00:00.000Z",
+            modifiedAt: "2026-01-01T00:00:00.000Z",
+            sources: [],
+          }),
+          hash: "host-hash",
+        },
+      ],
+      tombstones: [],
+    });
+
+    expect(result?.machineId).toBe("machine-a");
+    expect(result?.facts.map((fact) => fact.name)).toEqual(["host-fact"]);
+    expect(
+      fileSystemPort.files[canonicalPathKey(join(remoteRoot, "host-fact.md"))],
+    ).toContain("Host fact body.");
+    expect(
+      fileSystemPort.files[canonicalPathKey(join(remoteRoot, "MEMORY.md"))],
+    ).toContain("host-fact.md");
+  });
+
+  it("rejects a snapshot from another machine", async () => {
+    const fileSystemPort = new MemoryFileSystem({});
+    const runtime = createSyncRuntime(fileSystemPort);
+
+    const result = await runtime.syncGlobalMemory({
+      version: 1,
+      machineId: "machine-b",
+      facts: [],
+      tombstones: [],
+    });
+
+    expect(result).toBeUndefined();
+    expect(Object.keys(fileSystemPort.files)).toEqual([]);
+  });
+});
+
+describe("AgentRuntime global Memory context", () => {
+  it("injects the Global Memory prompt and index before project memory", async () => {
+    const globalRoot = resolveGlobalMemoryRoot({ cliStorageRoot: CLI_STORAGE_ROOT });
+    const projectRoot = resolveProjectMemoryRoot({
+      cliStorageRoot: CLI_STORAGE_ROOT,
+      workspacePath: WORKSPACE_PATH,
+    });
+    const globalIndex = "- [User backend](user-backend.md) — Backend engineer";
+    const projectIndex = "- [Database policy](database-policy.md) — isolated databases";
+    const result = await executeMemoryTurn({
+      files: {
+        [join(globalRoot, "MEMORY.md")]: globalIndex,
+        [join(projectRoot, "MEMORY.md")]: projectIndex,
+      },
+      global: { enabled: true },
+    });
+
+    expect(result.providerText).toContain("# Global Memory");
+    expect(result.providerText).toContain(
+      `You also have a persistent global memory at \`${globalRoot}/\`.`,
+    );
+    expect(result.providerText).toContain("user's global auto-memory, applies to all projects");
+    expect(result.providerText).toContain(globalIndex);
+    expect(result.providerText.indexOf(globalIndex)).toBeLessThan(
+      result.providerText.indexOf(projectIndex),
+    );
+  });
+
+  it("still injects the Global Memory prompt when the global index is empty", async () => {
+    const result = await executeMemoryTurn({ global: { enabled: true } });
+
+    expect(result.providerText).toContain("# Global Memory");
+    expect(result.providerText).not.toContain("user's global auto-memory");
+  });
+
+  it("does not inject Global Memory when the global switch is off", async () => {
+    const result = await executeMemoryTurn({ global: { enabled: false } });
+
+    expect(result.providerText).not.toContain("# Global Memory");
+  });
+
+  it.each<SessionTaskType>(["workflow_child", "subagent_child", "nested_workflow_child"])(
+    "does not inject Global Memory for %s",
+    async (taskType) => {
+      const result = await executeMemoryTurn({ global: { enabled: true }, taskType });
+
+      expect(result.providerText).not.toContain("# Global Memory");
+    },
+  );
+
+  it("reads the per-machine namespace for remote sessions", async () => {
+    const remoteRoot = resolveRemoteGlobalMemoryRoot({
+      cliStorageRoot: CLI_STORAGE_ROOT,
+      machineId: "machine-a",
+    });
+    const remoteIndex = "- [Remote fact](remote-fact.md) — learned remotely";
+    const result = await executeMemoryTurn({
+      files: { [join(remoteRoot, "MEMORY.md")]: remoteIndex },
+      global: { enabled: true, machineId: "machine-a" },
+      remoteSessionId: "remote-session-1",
+    });
+
+    expect(result.providerText).toContain(remoteIndex);
+    expect(result.providerText).toContain(remoteRoot);
+  });
+});
+
 async function executeMemoryTurn(
   options: {
     files?: Record<string, string>;
     fileSystemPort?: MemoryFileSystem;
+    global?: { enabled?: boolean; machineId?: string };
     memory?: { enabled?: boolean; use?: boolean };
     modelReply?: (request: any, callIndex: number) => any;
     prompt?: string;
+    remoteSessionId?: string;
     taskType?: SessionTaskType;
     workspaceIdentity?: string;
   } = {},
@@ -246,8 +403,10 @@ async function executeMemoryTurn(
         enabled: true,
         use: true,
         workspaceIdentity: options.workspaceIdentity,
+        ...(options.global ? { global: options.global } : {}),
         ...options.memory,
       },
+      ...(options.remoteSessionId ? { remoteSessionId: options.remoteSessionId } : {}),
       taskType: options.taskType,
       workingDirectory: WORKSPACE_PATH,
     },

@@ -74,10 +74,19 @@ export const raspberrycodeTopicResourceReadResultSchema = z
 export const raspberrycodeTopicResourceCancelParamsSchema = z
   .object({ requestId: z.string().min(1).max(256), taskId: z.string().min(1).max(256) })
   .strict();
-export const raspberrycodeTopicResourceCancelResultSchema = z.object({ cancelled: z.boolean() }).strict();
-export type RaspberryCodeTopicResourceReadParams = z.infer<typeof raspberrycodeTopicResourceReadParamsSchema>;
-export type RaspberryCodeTopicResourceReadResult = z.infer<typeof raspberrycodeTopicResourceReadResultSchema>;
-export { activeWorkSummarySchema, type ActiveWorkSummary } from "../raspberrycode-protocol-v4/snapshot.js";
+export const raspberrycodeTopicResourceCancelResultSchema = z
+  .object({ cancelled: z.boolean() })
+  .strict();
+export type RaspberryCodeTopicResourceReadParams = z.infer<
+  typeof raspberrycodeTopicResourceReadParamsSchema
+>;
+export type RaspberryCodeTopicResourceReadResult = z.infer<
+  typeof raspberrycodeTopicResourceReadResultSchema
+>;
+export {
+  activeWorkSummarySchema,
+  type ActiveWorkSummary,
+} from "../raspberrycode-protocol-v4/snapshot.js";
 // browser-use 命令/结果契约单一来源：agent 构造、协议校验和 main executor 共用同一 schema。
 import {
   browserBackendListResultSchema,
@@ -421,21 +430,26 @@ export type RaspberryCodeProtocolRequestId = z.infer<typeof raspberrycodeProtoco
 // 远程历史附件仅通过现有连接的私有反向频道传输，单块保持在 RPC 帧预算内。
 export const TOPIC_RESOURCE_RELAY_CHUNK_BYTES = 384 * 1024;
 export const TOPIC_RESOURCE_RELAY_CHANNEL = "host-topic-resource";
-export const raspberrycodeTopicResourceRelayRequestSchema = raspberrycodeTopicResourceReadParamsSchema
-  .extend({
-    workspacePath: z.string().min(1).max(4096),
-    workspaceIdentity: z.string().min(1).max(4096),
-    remoteSessionId: z.string().min(1).max(256),
-    trace: raspberrycodeProtocolTraceSchema.optional(),
-  })
-  .strict();
-export type RaspberryCodeTopicResourceRelayRequest = z.infer<typeof raspberrycodeTopicResourceRelayRequestSchema>;
-export const raspberrycodeTopicResourceRelayKeySchema = raspberrycodeTopicResourceCancelParamsSchema;
-export const raspberrycodeTopicResourceRelayChunkRequestSchema = raspberrycodeTopicResourceRelayKeySchema
-  .extend({
-    index: z.number().int().nonnegative(),
-  })
-  .strict();
+export const raspberrycodeTopicResourceRelayRequestSchema =
+  raspberrycodeTopicResourceReadParamsSchema
+    .extend({
+      workspacePath: z.string().min(1).max(4096),
+      workspaceIdentity: z.string().min(1).max(4096),
+      remoteSessionId: z.string().min(1).max(256),
+      trace: raspberrycodeProtocolTraceSchema.optional(),
+    })
+    .strict();
+export type RaspberryCodeTopicResourceRelayRequest = z.infer<
+  typeof raspberrycodeTopicResourceRelayRequestSchema
+>;
+export const raspberrycodeTopicResourceRelayKeySchema =
+  raspberrycodeTopicResourceCancelParamsSchema;
+export const raspberrycodeTopicResourceRelayChunkRequestSchema =
+  raspberrycodeTopicResourceRelayKeySchema
+    .extend({
+      index: z.number().int().nonnegative(),
+    })
+    .strict();
 export const raspberrycodeTopicResourceRelayMetadataSchema = z
   .object({
     fileName: z.string().min(1).max(1024),
@@ -472,7 +486,9 @@ export const raspberrycodeProtocolNotificationSchema = z
     trace: raspberrycodeProtocolTraceSchema.optional(),
   })
   .strict();
-export type RaspberryCodeProtocolNotification = z.infer<typeof raspberrycodeProtocolNotificationSchema>;
+export type RaspberryCodeProtocolNotification = z.infer<
+  typeof raspberrycodeProtocolNotificationSchema
+>;
 
 export const raspberrycodeProtocolResponseSchema = z
   .object({
@@ -516,7 +532,9 @@ export const raspberrycodeProtocolNotifications = {
   processNetworkRequests: "process/networkRequests",
 } as const;
 
-export const raspberrycodePluginStartupDegradedSchema = z.object({ reason: z.literal("timeout") }).strict();
+export const raspberrycodePluginStartupDegradedSchema = z
+  .object({ reason: z.literal("timeout") })
+  .strict();
 
 /** 启动控制面独立于 task stream；数据库身份不可携带路径/凭据。 */
 export const raspberrycodeStorageStartupStateSchema = z
@@ -540,7 +558,9 @@ export const raspberrycodeStorageStartupStateSchema = z
     if (state.phase === "failed" && !state.errorCode)
       context.addIssue({ code: "custom", message: "failed requires errorCode" });
   });
-export type RaspberryCodeStorageStartupState = z.infer<typeof raspberrycodeStorageStartupStateSchema>;
+export type RaspberryCodeStorageStartupState = z.infer<
+  typeof raspberrycodeStorageStartupStateSchema
+>;
 
 const raspberrycodeMcpTelemetryPlatformSchema = z.enum([
   "aix",
@@ -650,7 +670,9 @@ export const raspberrycodeMcpResourceSampleSchema = z
   .strict();
 export type RaspberryCodeMcpResourceSample = z.infer<typeof raspberrycodeMcpResourceSampleSchema>;
 // 通知输入有界；main 另按每个上报窗口的 32 个 MCP 分组执行事件额度。
-export const raspberrycodeMcpResourceSamplesSchema = z.array(raspberrycodeMcpResourceSampleSchema).max(1_024);
+export const raspberrycodeMcpResourceSamplesSchema = z
+  .array(raspberrycodeMcpResourceSampleSchema)
+  .max(1_024);
 
 export const BASH_RESOURCE_SAMPLE_INTERVAL_MS = 15_000;
 export const BASH_RESOURCE_MAX_SAMPLES = 20;
@@ -734,7 +756,9 @@ export const raspberrycodeProcessResourceSampleSchema = z
       .optional(),
   })
   .strict();
-export type RaspberryCodeProcessResourceSample = z.infer<typeof raspberrycodeProcessResourceSampleSchema>;
+export type RaspberryCodeProcessResourceSample = z.infer<
+  typeof raspberrycodeProcessResourceSampleSchema
+>;
 
 export const raspberrycodeProcessChildProcessesParamsSchema = z.object({}).strict();
 export const raspberrycodeProcessChildProcessSchema = z
@@ -751,7 +775,9 @@ export const raspberrycodeProcessChildProcessesResultSchema = z
     processes: z.array(raspberrycodeProcessChildProcessSchema).max(10_000),
   })
   .strict();
-export type RaspberryCodeProcessChildProcess = z.infer<typeof raspberrycodeProcessChildProcessSchema>;
+export type RaspberryCodeProcessChildProcess = z.infer<
+  typeof raspberrycodeProcessChildProcessSchema
+>;
 export type RaspberryCodeProcessChildProcessesResult = z.infer<
   typeof raspberrycodeProcessChildProcessesResultSchema
 >;
@@ -917,7 +943,9 @@ export const raspberrycodeMcpServerStatusSnapshotSchema = z
       .optional(),
   })
   .strict();
-export type RaspberryCodeMcpServerStatusSnapshot = z.infer<typeof raspberrycodeMcpServerStatusSnapshotSchema>;
+export type RaspberryCodeMcpServerStatusSnapshot = z.infer<
+  typeof raspberrycodeMcpServerStatusSnapshotSchema
+>;
 
 export const raspberrycodeMcpListModeSchema = z.enum(["connect", "status"]);
 export type RaspberryCodeMcpListMode = z.infer<typeof raspberrycodeMcpListModeSchema>;
@@ -951,7 +979,9 @@ export const raspberrycodeMcpUiOpenInstanceParamsSchema = z
   })
   .strict();
 export const raspberrycodeMcpUiOpenInstanceResultSchema = mcpAppInstanceSchema;
-export type RaspberryCodeMcpUiOpenInstanceParams = z.infer<typeof raspberrycodeMcpUiOpenInstanceParamsSchema>;
+export type RaspberryCodeMcpUiOpenInstanceParams = z.infer<
+  typeof raspberrycodeMcpUiOpenInstanceParamsSchema
+>;
 const raspberrycodeMcpUiPluginScopeShape = {
   instance: mcpAppInstanceSchema,
 
@@ -963,11 +993,15 @@ const raspberrycodeMcpUiPluginScopeShape = {
 export const raspberrycodeMcpUiCloseInstanceParamsSchema = z
   .object({ ...raspberrycodeMcpUiPluginScopeShape, onlyIfIdle: z.boolean().optional() })
   .strict();
-export const raspberrycodeMcpUiCloseInstanceResultSchema = z.object({ closed: z.boolean() }).strict();
+export const raspberrycodeMcpUiCloseInstanceResultSchema = z
+  .object({ closed: z.boolean() })
+  .strict();
 export const raspberrycodeMcpReadResourceParamsSchema = z
   .object({ ...raspberrycodeMcpUiPluginScopeShape, uri: nonEmptyString.max(2048) })
   .strict();
-export type RaspberryCodeMcpReadResourceParams = z.infer<typeof raspberrycodeMcpReadResourceParamsSchema>;
+export type RaspberryCodeMcpReadResourceParams = z.infer<
+  typeof raspberrycodeMcpReadResourceParamsSchema
+>;
 export const raspberrycodeMcpResourceContentSchema = z
   .object({
     uri: z.string(),
@@ -980,14 +1014,18 @@ export const raspberrycodeMcpResourceContentSchema = z
 export const raspberrycodeMcpReadResourceResultSchema = z
   .object({ contents: z.array(raspberrycodeMcpResourceContentSchema) })
   .strict();
-export type RaspberryCodeMcpReadResourceResult = z.infer<typeof raspberrycodeMcpReadResourceResultSchema>;
+export type RaspberryCodeMcpReadResourceResult = z.infer<
+  typeof raspberrycodeMcpReadResourceResultSchema
+>;
 
 /**
  * 插件页面发起的 `resources/read` 代理。
  * 与 `mcp/readResource`（宿主取 ui:// HTML）参数同形，但结果去掉 `_meta`、受 8 MiB 与 mimeType 白名单约束。
  */
 export const raspberrycodeMcpUiReadResourceParamsSchema = raspberrycodeMcpReadResourceParamsSchema;
-export type RaspberryCodeMcpUiReadResourceParams = z.infer<typeof raspberrycodeMcpUiReadResourceParamsSchema>;
+export type RaspberryCodeMcpUiReadResourceParams = z.infer<
+  typeof raspberrycodeMcpUiReadResourceParamsSchema
+>;
 export const raspberrycodeMcpUiResourceContentSchema = z
   .object({
     uri: z.string(),
@@ -999,7 +1037,9 @@ export const raspberrycodeMcpUiResourceContentSchema = z
 export const raspberrycodeMcpUiReadResourceResultSchema = z
   .object({ contents: z.array(raspberrycodeMcpUiResourceContentSchema) })
   .strict();
-export type RaspberryCodeMcpUiReadResourceResult = z.infer<typeof raspberrycodeMcpUiReadResourceResultSchema>;
+export type RaspberryCodeMcpUiReadResourceResult = z.infer<
+  typeof raspberrycodeMcpUiReadResourceResultSchema
+>;
 
 export const raspberrycodeMcpUiSamplingParamsSchema = z
   .object({
@@ -1012,8 +1052,12 @@ export const raspberrycodeMcpUiCancelSamplingParamsSchema = z
   .object({ ...raspberrycodeMcpUiPluginScopeShape, operationId: nonEmptyString.max(128) })
   .strict();
 export const raspberrycodeMcpUiSamplingResultSchema = mcpAppsSamplingResultSchema;
-export type RaspberryCodeMcpUiSamplingParams = z.infer<typeof raspberrycodeMcpUiSamplingParamsSchema>;
-export type RaspberryCodeMcpUiCancelSamplingParams = z.infer<typeof raspberrycodeMcpUiCancelSamplingParamsSchema>;
+export type RaspberryCodeMcpUiSamplingParams = z.infer<
+  typeof raspberrycodeMcpUiSamplingParamsSchema
+>;
+export type RaspberryCodeMcpUiCancelSamplingParams = z.infer<
+  typeof raspberrycodeMcpUiCancelSamplingParamsSchema
+>;
 
 export const raspberrycodeMcpUiCallToolParamsSchema = z
   .object({
@@ -1024,19 +1068,29 @@ export const raspberrycodeMcpUiCallToolParamsSchema = z
     callId: nonEmptyString.max(128),
   })
   .strict();
-export type RaspberryCodeMcpUiCallToolParams = z.infer<typeof raspberrycodeMcpUiCallToolParamsSchema>;
+export type RaspberryCodeMcpUiCallToolParams = z.infer<
+  typeof raspberrycodeMcpUiCallToolParamsSchema
+>;
 /** 取消页面发起的工具调用（卡片卸载、会话切换）；agent 侧 abort 到 MCP client。 */
 export const raspberrycodeMcpUiCancelCallParamsSchema = z
   .object({ ...raspberrycodeMcpUiPluginScopeShape, callId: nonEmptyString.max(128) })
   .strict();
-export type RaspberryCodeMcpUiCancelCallParams = z.infer<typeof raspberrycodeMcpUiCancelCallParamsSchema>;
-export const raspberrycodeMcpUiCancelCallResultSchema = z.object({ cancelled: z.boolean() }).strict();
-export type RaspberryCodeMcpUiCancelCallResult = z.infer<typeof raspberrycodeMcpUiCancelCallResultSchema>;
+export type RaspberryCodeMcpUiCancelCallParams = z.infer<
+  typeof raspberrycodeMcpUiCancelCallParamsSchema
+>;
+export const raspberrycodeMcpUiCancelCallResultSchema = z
+  .object({ cancelled: z.boolean() })
+  .strict();
+export type RaspberryCodeMcpUiCancelCallResult = z.infer<
+  typeof raspberrycodeMcpUiCancelCallResultSchema
+>;
 /** 页面发起的 resources/list、resources/templates/list、subscribe、unsubscribe 代理。 */
 export const raspberrycodeMcpUiListResourcesParamsSchema = z
   .object({ ...raspberrycodeMcpUiPluginScopeShape, cursor: nonEmptyString.max(2048).optional() })
   .strict();
-export type RaspberryCodeMcpUiListResourcesParams = z.infer<typeof raspberrycodeMcpUiListResourcesParamsSchema>;
+export type RaspberryCodeMcpUiListResourcesParams = z.infer<
+  typeof raspberrycodeMcpUiListResourcesParamsSchema
+>;
 const raspberrycodeMcpUiResourceDescriptorSchema = z
   .object({
     uri: z.string(),
@@ -1054,7 +1108,9 @@ export const raspberrycodeMcpUiListResourcesResultSchema = z
     nextCursor: z.string().optional(),
   })
   .strict();
-export type RaspberryCodeMcpUiListResourcesResult = z.infer<typeof raspberrycodeMcpUiListResourcesResultSchema>;
+export type RaspberryCodeMcpUiListResourcesResult = z.infer<
+  typeof raspberrycodeMcpUiListResourcesResultSchema
+>;
 export const raspberrycodeMcpUiListResourceTemplatesResultSchema = z
   .object({
     resourceTemplates: z.array(
@@ -1132,8 +1188,12 @@ export const raspberrycodeMcpUiClaimAppToolCallParamsSchema = z
 export type RaspberryCodeMcpUiClaimAppToolCallParams = z.infer<
   typeof raspberrycodeMcpUiClaimAppToolCallParamsSchema
 >;
-export const raspberrycodeMcpUiAppToolAcceptedResultSchema = z.object({ accepted: z.boolean() }).strict();
-export type RaspberryCodeMcpUiAppToolAcceptedResult = z.infer<typeof raspberrycodeMcpUiAppToolAcceptedResultSchema>;
+export const raspberrycodeMcpUiAppToolAcceptedResultSchema = z
+  .object({ accepted: z.boolean() })
+  .strict();
+export type RaspberryCodeMcpUiAppToolAcceptedResult = z.infer<
+  typeof raspberrycodeMcpUiAppToolAcceptedResultSchema
+>;
 export const raspberrycodeMcpUiResolveAppToolCallParamsSchema = z
   .object({
     ...raspberrycodeMcpUiAppToolInstanceShape,
@@ -1159,7 +1219,9 @@ export const raspberrycodeMcpUiCallToolResultSchema = z
     _meta: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
-export type RaspberryCodeMcpUiCallToolResult = z.infer<typeof raspberrycodeMcpUiCallToolResultSchema>;
+export type RaspberryCodeMcpUiCallToolResult = z.infer<
+  typeof raspberrycodeMcpUiCallToolResultSchema
+>;
 
 export const raspberrycodeSessionImportMessageSchema = z
   .object({
@@ -1168,7 +1230,9 @@ export const raspberrycodeSessionImportMessageSchema = z
     timestamp: timestampMsSchema.optional(),
   })
   .strict();
-export type RaspberryCodeSessionImportMessage = z.infer<typeof raspberrycodeSessionImportMessageSchema>;
+export type RaspberryCodeSessionImportMessage = z.infer<
+  typeof raspberrycodeSessionImportMessageSchema
+>;
 
 export const raspberrycodeSessionImportHistorySchema = z.discriminatedUnion("source", [
   z
@@ -1229,7 +1293,9 @@ export const raspberrycodeSessionImportHistorySchema = z.discriminatedUnion("sou
     })
     .strict(),
 ]);
-export type RaspberryCodeSessionImportHistory = z.infer<typeof raspberrycodeSessionImportHistorySchema>;
+export type RaspberryCodeSessionImportHistory = z.infer<
+  typeof raspberrycodeSessionImportHistorySchema
+>;
 
 export const raspberrycodeThoughtLevelOptionSchema = z
   .object({
@@ -1244,13 +1310,17 @@ export const raspberrycodeModelReasoningOptionsSchema = z
     defaultLevel: nonEmptyString.optional(),
   })
   .strict();
-export type RaspberryCodeModelReasoningOptions = z.infer<typeof raspberrycodeModelReasoningOptionsSchema>;
+export type RaspberryCodeModelReasoningOptions = z.infer<
+  typeof raspberrycodeModelReasoningOptionsSchema
+>;
 
 export const raspberrycodeModelFormatPropertiesSchema = completeModelPropertiesDataSchema.pick({
   inputFormat: true,
   outputFormat: true,
 });
-export type RaspberryCodeModelFormatProperties = z.infer<typeof raspberrycodeModelFormatPropertiesSchema>;
+export type RaspberryCodeModelFormatProperties = z.infer<
+  typeof raspberrycodeModelFormatPropertiesSchema
+>;
 
 export const raspberrycodeModelOptionSchema = z
   .object({
@@ -1290,7 +1360,9 @@ export const raspberrycodeSessionGoalStatsSchema = z
   })
   .strict();
 export type RaspberryCodeSessionGoalStats = z.infer<typeof raspberrycodeSessionGoalStatsSchema>;
-export type RaspberryCodeSessionGoalVerification = z.infer<typeof raspberrycodeSessionGoalVerificationSchema>;
+export type RaspberryCodeSessionGoalVerification = z.infer<
+  typeof raspberrycodeSessionGoalVerificationSchema
+>;
 export type RaspberryCodeSessionGoalVerificationTimeline = z.infer<
   typeof raspberrycodeSessionGoalVerificationTimelineSchema
 >;
@@ -1340,7 +1412,9 @@ export const raspberrycodeSessionSettingsStateSchema = z
       .optional(),
   })
   .strict();
-export type RaspberryCodeSessionSettingsState = z.infer<typeof raspberrycodeSessionSettingsStateSchema>;
+export type RaspberryCodeSessionSettingsState = z.infer<
+  typeof raspberrycodeSessionSettingsStateSchema
+>;
 export const raspberrycodePendingPermissionSchema = z
   .object({
     requestId: nonEmptyString,
@@ -1402,8 +1476,12 @@ export const raspberrycodeSlashCommandSchema = z
     source: z.enum(["builtin", "custom"]).optional(),
   })
   .strict();
-export type RaspberryCodeSessionApiRetryStatus = z.infer<typeof raspberrycodeSessionApiRetryStatusSchema>;
-export type RaspberryCodeSessionContextUsage = z.infer<typeof raspberrycodeSessionContextUsageSchema>;
+export type RaspberryCodeSessionApiRetryStatus = z.infer<
+  typeof raspberrycodeSessionApiRetryStatusSchema
+>;
+export type RaspberryCodeSessionContextUsage = z.infer<
+  typeof raspberrycodeSessionContextUsageSchema
+>;
 export const raspberrycodeModelStreamingKindSchema = z.enum([
   "start",
   "finish",
@@ -1451,7 +1529,9 @@ export const raspberrycodeSessionStateSnapshotSchema = z
     slashCommands: z.array(raspberrycodeSlashCommandSchema).optional(),
   })
   .strict();
-export type RaspberryCodeSessionStateSnapshot = z.infer<typeof raspberrycodeSessionStateSnapshotSchema>;
+export type RaspberryCodeSessionStateSnapshot = z.infer<
+  typeof raspberrycodeSessionStateSnapshotSchema
+>;
 
 export const raspberrycodeEventEnvelopeSchema = z
   .object({
@@ -1474,38 +1554,44 @@ const raspberrycodeComputerUseOperationEventBaseSchema = z
   })
   .strict();
 
-const raspberrycodeComputerUseTurnStartedEventSchema = raspberrycodeComputerUseOperationEventBaseSchema.extend({
-  kind: z.literal("turn-started"),
-  turnId: nonEmptyString,
-});
-const raspberrycodeComputerUseTurnCompletedEventSchema = raspberrycodeComputerUseOperationEventBaseSchema.extend({
-  kind: z.literal("turn-completed"),
-  turnId: nonEmptyString,
-});
-const raspberrycodeComputerUseTurnFailedEventSchema = raspberrycodeComputerUseOperationEventBaseSchema.extend({
-  kind: z.literal("turn-failed"),
-  turnId: nonEmptyString,
-});
-const raspberrycodeComputerUseToolScheduledEventSchema = raspberrycodeComputerUseOperationEventBaseSchema.extend({
-  kind: z.literal("tool-scheduled"),
-  turnId: nonEmptyString,
-  toolCallId: nonEmptyString,
-  toolName: nonEmptyString,
-  // 这个 cell 是否在用 Computer Use。只表达布尔事实，不再携带动作名——旧的
-  // operationAction 靠从模型源码里抽取动作名得到，SDK 面一变就整体失配（见
-  // bootstrap/src/raspberrycode-protocol/computer-use-operation-event.ts 的 usesComputerUse）。
-  // 只挂在 scheduled 上：ToolCallStartedPayload 没有 input，start 时已拿不到模型源码。
-  computerUse: z.literal(true).optional(),
-});
-const raspberrycodeComputerUseToolStartedEventSchema = raspberrycodeComputerUseOperationEventBaseSchema.extend({
-  kind: z.literal("tool-started"),
-  turnId: nonEmptyString.optional(),
-  toolCallId: nonEmptyString,
-  toolName: nonEmptyString.optional(),
-});
-const raspberrycodeComputerUseSessionClosedEventSchema = raspberrycodeComputerUseOperationEventBaseSchema.extend({
-  kind: z.literal("session-closed"),
-});
+const raspberrycodeComputerUseTurnStartedEventSchema =
+  raspberrycodeComputerUseOperationEventBaseSchema.extend({
+    kind: z.literal("turn-started"),
+    turnId: nonEmptyString,
+  });
+const raspberrycodeComputerUseTurnCompletedEventSchema =
+  raspberrycodeComputerUseOperationEventBaseSchema.extend({
+    kind: z.literal("turn-completed"),
+    turnId: nonEmptyString,
+  });
+const raspberrycodeComputerUseTurnFailedEventSchema =
+  raspberrycodeComputerUseOperationEventBaseSchema.extend({
+    kind: z.literal("turn-failed"),
+    turnId: nonEmptyString,
+  });
+const raspberrycodeComputerUseToolScheduledEventSchema =
+  raspberrycodeComputerUseOperationEventBaseSchema.extend({
+    kind: z.literal("tool-scheduled"),
+    turnId: nonEmptyString,
+    toolCallId: nonEmptyString,
+    toolName: nonEmptyString,
+    // 这个 cell 是否在用 Computer Use。只表达布尔事实，不再携带动作名——旧的
+    // operationAction 靠从模型源码里抽取动作名得到，SDK 面一变就整体失配（见
+    // bootstrap/src/raspberrycode-protocol/computer-use-operation-event.ts 的 usesComputerUse）。
+    // 只挂在 scheduled 上：ToolCallStartedPayload 没有 input，start 时已拿不到模型源码。
+    computerUse: z.literal(true).optional(),
+  });
+const raspberrycodeComputerUseToolStartedEventSchema =
+  raspberrycodeComputerUseOperationEventBaseSchema.extend({
+    kind: z.literal("tool-started"),
+    turnId: nonEmptyString.optional(),
+    toolCallId: nonEmptyString,
+    toolName: nonEmptyString.optional(),
+  });
+const raspberrycodeComputerUseSessionClosedEventSchema =
+  raspberrycodeComputerUseOperationEventBaseSchema.extend({
+    kind: z.literal("session-closed"),
+  });
 
 export const raspberrycodeComputerUseOperationEventSchema = z.discriminatedUnion("kind", [
   raspberrycodeComputerUseTurnStartedEventSchema,
@@ -1515,7 +1601,9 @@ export const raspberrycodeComputerUseOperationEventSchema = z.discriminatedUnion
   raspberrycodeComputerUseToolStartedEventSchema,
   raspberrycodeComputerUseSessionClosedEventSchema,
 ]);
-export type RaspberryCodeComputerUseOperationEvent = z.infer<typeof raspberrycodeComputerUseOperationEventSchema>;
+export type RaspberryCodeComputerUseOperationEvent = z.infer<
+  typeof raspberrycodeComputerUseOperationEventSchema
+>;
 
 export const raspberrycodeSessionEventTypeSchema = z.enum([
   "session.created",
@@ -1622,7 +1710,10 @@ export const raspberrycodeTurnStartedEventPayloadSchema = z
     attachments: z.array(jsonObjectSchema).optional(),
   })
   .strict();
-const raspberrycodeTurnSteerSourceSchema = z.enum(["plan_approval_feedback", "workflow_refine_feedback"]);
+const raspberrycodeTurnSteerSourceSchema = z.enum([
+  "plan_approval_feedback",
+  "workflow_refine_feedback",
+]);
 const raspberrycodeTurnSteerCommandKindSchema = z.enum(["sendText", "sendGoalCommand", "compact"]);
 const raspberrycodeTurnSteerDeliverySchema = z.enum(["queue", "guide"]);
 
@@ -1886,28 +1977,82 @@ function raspberrycodeSessionEventEnvelopeFor<T extends RaspberryCodeSessionEven
 }
 
 export const raspberrycodeSessionEventSchema = z.discriminatedUnion("type", [
-  raspberrycodeSessionEventEnvelopeFor("session.created", raspberrycodeSessionCreatedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("session.resumed", raspberrycodeSessionResumedEventPayloadSchema),
+  raspberrycodeSessionEventEnvelopeFor(
+    "session.created",
+    raspberrycodeSessionCreatedEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "session.resumed",
+    raspberrycodeSessionResumedEventPayloadSchema,
+  ),
   raspberrycodeSessionEventEnvelopeFor("session.updated", jsonObjectSchema),
-  raspberrycodeSessionEventEnvelopeFor("session.titleUpdated", raspberrycodeSessionTitleUpdatedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("session.closed", raspberrycodeSessionClosedEventPayloadSchema),
+  raspberrycodeSessionEventEnvelopeFor(
+    "session.titleUpdated",
+    raspberrycodeSessionTitleUpdatedEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "session.closed",
+    raspberrycodeSessionClosedEventPayloadSchema,
+  ),
   raspberrycodeSessionEventEnvelopeFor("turn.started", raspberrycodeTurnStartedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("turn.steerQueued", raspberrycodeTurnSteerQueuedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("turn.steerDrained", raspberrycodeTurnSteerDrainedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("turn.completed", raspberrycodeTurnCompletedEventPayloadSchema),
+  raspberrycodeSessionEventEnvelopeFor(
+    "turn.steerQueued",
+    raspberrycodeTurnSteerQueuedEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "turn.steerDrained",
+    raspberrycodeTurnSteerDrainedEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "turn.completed",
+    raspberrycodeTurnCompletedEventPayloadSchema,
+  ),
   raspberrycodeSessionEventEnvelopeFor("turn.failed", raspberrycodeTurnFailedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("message.upserted", raspberrycodeMessageUpsertedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("message.removed", raspberrycodeMessageRemovedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("part.started", raspberrycodeMessagePartUpsertedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("part.delta", raspberrycodeMessagePartDeltaEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("part.upserted", raspberrycodeMessagePartUpsertedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("part.removed", raspberrycodeMessagePartRemovedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("model.streaming", raspberrycodeModelStreamingEventPayloadSchema),
+  raspberrycodeSessionEventEnvelopeFor(
+    "message.upserted",
+    raspberrycodeMessageUpsertedEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "message.removed",
+    raspberrycodeMessageRemovedEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "part.started",
+    raspberrycodeMessagePartUpsertedEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "part.delta",
+    raspberrycodeMessagePartDeltaEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "part.upserted",
+    raspberrycodeMessagePartUpsertedEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "part.removed",
+    raspberrycodeMessagePartRemovedEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "model.streaming",
+    raspberrycodeModelStreamingEventPayloadSchema,
+  ),
   raspberrycodeSessionEventEnvelopeFor("tool.updated", raspberrycodeToolUpdatedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("permission.requested", raspberrycodePermissionRequestedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("permission.resolved", raspberrycodePermissionResolvedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("userInput.requested", raspberrycodeUserInputRequestedEventPayloadSchema),
-  raspberrycodeSessionEventEnvelopeFor("userInput.resolved", raspberrycodeUserInputResolvedEventPayloadSchema),
+  raspberrycodeSessionEventEnvelopeFor(
+    "permission.requested",
+    raspberrycodePermissionRequestedEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "permission.resolved",
+    raspberrycodePermissionResolvedEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "userInput.requested",
+    raspberrycodeUserInputRequestedEventPayloadSchema,
+  ),
+  raspberrycodeSessionEventEnvelopeFor(
+    "userInput.resolved",
+    raspberrycodeUserInputResolvedEventPayloadSchema,
+  ),
   raspberrycodeSessionEventEnvelopeFor("checkpoint.created", jsonObjectSchema),
   raspberrycodeSessionEventEnvelopeFor("rewind.triggered", jsonObjectSchema),
   raspberrycodeSessionEventEnvelopeFor("streamRecovery.updated", jsonObjectSchema),
@@ -1935,7 +2080,9 @@ export const raspberrycodeStateUpdatedNotificationSchema = z
     patch: z.unknown(),
   })
   .strict();
-export type RaspberryCodeStateUpdatedNotification = z.infer<typeof raspberrycodeStateUpdatedNotificationSchema>;
+export type RaspberryCodeStateUpdatedNotification = z.infer<
+  typeof raspberrycodeStateUpdatedNotificationSchema
+>;
 
 export const raspberrycodeSessionSubscribeParamsSchema = z
   .object({
@@ -1945,7 +2092,9 @@ export const raspberrycodeSessionSubscribeParamsSchema = z
     includeSnapshot: z.boolean().default(false),
   })
   .strict();
-export type RaspberryCodeSessionSubscribeParams = z.infer<typeof raspberrycodeSessionSubscribeParamsSchema>;
+export type RaspberryCodeSessionSubscribeParams = z.infer<
+  typeof raspberrycodeSessionSubscribeParamsSchema
+>;
 
 export const raspberrycodeSessionSubscribeResultSchema = z
   .object({
@@ -1974,15 +2123,21 @@ const raspberrycodeSessionSubagentBaseSchema = z
   })
   .strict();
 
-export const raspberrycodeSessionRunningSubagentSchema = raspberrycodeSessionSubagentBaseSchema.extend({
-  status: z.enum(["running", "waiting", "blocked"]),
-});
-export type RaspberryCodeSessionRunningSubagent = z.infer<typeof raspberrycodeSessionRunningSubagentSchema>;
+export const raspberrycodeSessionRunningSubagentSchema =
+  raspberrycodeSessionSubagentBaseSchema.extend({
+    status: z.enum(["running", "waiting", "blocked"]),
+  });
+export type RaspberryCodeSessionRunningSubagent = z.infer<
+  typeof raspberrycodeSessionRunningSubagentSchema
+>;
 
-export const raspberrycodeSessionEndedSubagentSchema = raspberrycodeSessionSubagentBaseSchema.extend({
-  status: z.enum(["success", "failed", "cancelled", "lost"]),
-});
-export type RaspberryCodeSessionEndedSubagent = z.infer<typeof raspberrycodeSessionEndedSubagentSchema>;
+export const raspberrycodeSessionEndedSubagentSchema =
+  raspberrycodeSessionSubagentBaseSchema.extend({
+    status: z.enum(["success", "failed", "cancelled", "lost"]),
+  });
+export type RaspberryCodeSessionEndedSubagent = z.infer<
+  typeof raspberrycodeSessionEndedSubagentSchema
+>;
 
 export const raspberrycodeSessionSubagentsResultSchema = z
   .object({
@@ -1998,7 +2153,9 @@ export const raspberrycodeSessionSubagentsResultSchema = z
       .strict(),
   })
   .strict();
-export type RaspberryCodeSessionSubagentsResult = z.infer<typeof raspberrycodeSessionSubagentsResultSchema>;
+export type RaspberryCodeSessionSubagentsResult = z.infer<
+  typeof raspberrycodeSessionSubagentsResultSchema
+>;
 /** 服务端 feature key 的取值域在协议里的 zod 形态（packages/shared/src/dynamic-workflow-feature.ts）。 */
 export const raspberrycodeDynamicWorkflowModeSchema = z.enum(DYNAMIC_WORKFLOW_MODES);
 
@@ -2026,7 +2183,9 @@ export const raspberrycodeSessionCreateParamsSchema = z
     dynamicWorkflowMode: raspberrycodeDynamicWorkflowModeSchema.optional(),
   })
   .strict();
-export type RaspberryCodeSessionCreateParams = z.infer<typeof raspberrycodeSessionCreateParamsSchema>;
+export type RaspberryCodeSessionCreateParams = z.infer<
+  typeof raspberrycodeSessionCreateParamsSchema
+>;
 
 export const raspberrycodeSessionResumeParamsSchema = z
   .object({
@@ -2045,7 +2204,9 @@ export const raspberrycodeSessionResumeParamsSchema = z
     dynamicWorkflowMode: raspberrycodeDynamicWorkflowModeSchema.optional(),
   })
   .strict();
-export type RaspberryCodeSessionResumeParams = z.infer<typeof raspberrycodeSessionResumeParamsSchema>;
+export type RaspberryCodeSessionResumeParams = z.infer<
+  typeof raspberrycodeSessionResumeParamsSchema
+>;
 
 export const raspberrycodeSessionListParamsSchema = z
   .object({
@@ -2063,7 +2224,9 @@ export const raspberrycodeSessionSubagentsParamsSchema = z
     endedLimit: z.number().int().positive().max(100).default(20),
   })
   .strict();
-export type RaspberryCodeSessionSubagentsParams = z.infer<typeof raspberrycodeSessionSubagentsParamsSchema>;
+export type RaspberryCodeSessionSubagentsParams = z.infer<
+  typeof raspberrycodeSessionSubagentsParamsSchema
+>;
 
 export const raspberrycodeUsageStatsParamsSchema = z
   .object({
@@ -2100,7 +2263,9 @@ export const raspberrycodeTaskTokenUsageResultSchema = z
     outputTokensPerSecond: z.number().nonnegative().nullable(),
   })
   .strict();
-export type RaspberryCodeTaskTokenUsageResult = z.infer<typeof raspberrycodeTaskTokenUsageResultSchema>;
+export type RaspberryCodeTaskTokenUsageResult = z.infer<
+  typeof raspberrycodeTaskTokenUsageResultSchema
+>;
 
 export const raspberrycodeSessionReadParamsSchema = z
   .object({
@@ -2124,7 +2289,9 @@ export const raspberrycodeSessionMessagesParamsSchema = z
     direction: z.enum(["forward", "backward"]).optional(),
   })
   .strict();
-export type RaspberryCodeSessionMessagesParams = z.infer<typeof raspberrycodeSessionMessagesParamsSchema>;
+export type RaspberryCodeSessionMessagesParams = z.infer<
+  typeof raspberrycodeSessionMessagesParamsSchema
+>;
 
 export const raspberrycodeSessionEventsParamsSchema = z
   .object({
@@ -2133,7 +2300,9 @@ export const raspberrycodeSessionEventsParamsSchema = z
     limit: z.number().int().positive().optional(),
   })
   .strict();
-export type RaspberryCodeSessionEventsParams = z.infer<typeof raspberrycodeSessionEventsParamsSchema>;
+export type RaspberryCodeSessionEventsParams = z.infer<
+  typeof raspberrycodeSessionEventsParamsSchema
+>;
 
 export const raspberrycodeSessionRuntimePreferencesScopeSchema = z.enum([
   "runtime-materialization",
@@ -2181,7 +2350,9 @@ export const DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY = "preflight-v1
 
 // 3.12.2：legacy 仅为旧协议接收兼容；Runtime 一律归一为上面的共享默认策略。
 export const raspberrycodeModelContextBudgetStrategySchema = z.enum(["legacy", "preflight-v1"]);
-export type RaspberryCodeModelContextBudgetStrategy = z.infer<typeof raspberrycodeModelContextBudgetStrategySchema>;
+export type RaspberryCodeModelContextBudgetStrategy = z.infer<
+  typeof raspberrycodeModelContextBudgetStrategySchema
+>;
 
 export const raspberrycodeSessionRuntimePreferencesResultSchema = z
   .object({
@@ -2195,7 +2366,9 @@ export const raspberrycodeSessionRuntimePreferencesResultSchema = z
     subagentRuntimeConfigEnabled: z.boolean().optional(),
     // 旧 Host 缺席即不注册 App 控制工具；只由 Host 装配能力声明。
     appControlEnabled: z.boolean().optional(),
-    memoryEnabled: z.boolean().default(false),
+    memoryEnabled: z.boolean().default(true),
+    globalMemoryEnabled: z.boolean().default(false),
+    globalMemoryMachineId: z.string().optional(),
     askUserQuestionAutoResolutionEnabled: z.boolean().default(true),
     integratedTerminalShell: integratedTerminalShellSelectionSchema.optional(),
     // 兼容旧 Host：缺少字段时在协议解析边界使用当前默认策略。
@@ -2208,6 +2381,62 @@ export type RaspberryCodeSessionRuntimePreferencesResult = z.infer<
   typeof raspberrycodeSessionRuntimePreferencesResultSchema
 >;
 
+export const raspberrycodeGlobalMemorySyncFactSchema = z
+  .object({
+    name: nonEmptyString,
+    content: z.string(),
+    hash: z.string(),
+  })
+  .strict();
+export type RaspberryCodeGlobalMemorySyncFact = z.infer<
+  typeof raspberrycodeGlobalMemorySyncFactSchema
+>;
+
+export const raspberrycodeGlobalMemorySyncTombstoneSchema = z
+  .object({
+    name: nonEmptyString,
+    description: z.string(),
+    deletedAt: nonEmptyString,
+    machineId: nonEmptyString.optional(),
+    reason: z.string().optional(),
+  })
+  .strict();
+export type RaspberryCodeGlobalMemorySyncTombstone = z.infer<
+  typeof raspberrycodeGlobalMemorySyncTombstoneSchema
+>;
+
+export const raspberrycodeGlobalMemorySyncSnapshotSchema = z
+  .object({
+    version: z.literal(1),
+    machineId: nonEmptyString,
+    facts: z.array(raspberrycodeGlobalMemorySyncFactSchema).max(200),
+    tombstones: z.array(raspberrycodeGlobalMemorySyncTombstoneSchema).max(200),
+  })
+  .strict();
+export type RaspberryCodeGlobalMemorySyncSnapshot = z.infer<
+  typeof raspberrycodeGlobalMemorySyncSnapshotSchema
+>;
+
+export const raspberrycodeSessionSyncGlobalMemoryParamsSchema = z
+  .object({
+    sessionId: nonEmptyString,
+    snapshot: raspberrycodeGlobalMemorySyncSnapshotSchema,
+  })
+  .strict();
+export type RaspberryCodeSessionSyncGlobalMemoryParams = z.infer<
+  typeof raspberrycodeSessionSyncGlobalMemoryParamsSchema
+>;
+
+export const raspberrycodeSessionSyncGlobalMemoryResultSchema = z
+  .object({
+    accepted: z.boolean(),
+    snapshot: raspberrycodeGlobalMemorySyncSnapshotSchema.optional(),
+  })
+  .strict();
+export type RaspberryCodeSessionSyncGlobalMemoryResult = z.infer<
+  typeof raspberrycodeSessionSyncGlobalMemoryResultSchema
+>;
+
 /**
  * App 在提交 prompt 前只读采集的 IAB 可见状态。该字段只用于 provider-visible
  * ambient context，不进入用户可见 transcript；内容有界，禁止携带页面正文或凭据。
@@ -2218,7 +2447,9 @@ export const raspberrycodeBrowserAmbientContextSchema = z
     currentUrl: z.string().trim().min(1).max(4096).optional(),
   })
   .strict();
-export type RaspberryCodeBrowserAmbientContext = z.infer<typeof raspberrycodeBrowserAmbientContextSchema>;
+export type RaspberryCodeBrowserAmbientContext = z.infer<
+  typeof raspberrycodeBrowserAmbientContextSchema
+>;
 
 export const raspberrycodeSessionSendParamsSchema = z
   .object({
@@ -2281,7 +2512,9 @@ export const raspberrycodeSessionHistoryTargetSchema = z.discriminatedUnion("kin
     })
     .strict(),
 ]);
-export type RaspberryCodeSessionHistoryTarget = z.infer<typeof raspberrycodeSessionHistoryTargetSchema>;
+export type RaspberryCodeSessionHistoryTarget = z.infer<
+  typeof raspberrycodeSessionHistoryTargetSchema
+>;
 
 export const raspberrycodeSessionForkParamsSchema = z
   .object({
@@ -2314,7 +2547,9 @@ export const raspberrycodeSessionCompactParamsSchema = z
     expectedRevision: z.number().int().nonnegative().optional(),
   })
   .strict();
-export type RaspberryCodeSessionCompactParams = z.infer<typeof raspberrycodeSessionCompactParamsSchema>;
+export type RaspberryCodeSessionCompactParams = z.infer<
+  typeof raspberrycodeSessionCompactParamsSchema
+>;
 
 export const raspberrycodeSessionCompactResultSchema = z
   .object({
@@ -2330,7 +2565,9 @@ export const raspberrycodeSessionCompactResultSchema = z
       .optional(),
   })
   .strict();
-export type RaspberryCodeSessionCompactResult = z.infer<typeof raspberrycodeSessionCompactResultSchema>;
+export type RaspberryCodeSessionCompactResult = z.infer<
+  typeof raspberrycodeSessionCompactResultSchema
+>;
 
 export const raspberrycodeSessionGoalActionSchema = z.enum([
   "show",
@@ -2437,7 +2674,9 @@ export const raspberrycodeSessionSetModelParamsSchema = z
     persistAsWorkspaceLastUsed: z.boolean().default(true),
   })
   .strict();
-export type RaspberryCodeSessionSetModelParams = z.infer<typeof raspberrycodeSessionSetModelParamsSchema>;
+export type RaspberryCodeSessionSetModelParams = z.infer<
+  typeof raspberrycodeSessionSetModelParamsSchema
+>;
 
 export const raspberrycodeSessionSetThoughtLevelParamsSchema = z
   .object({
@@ -2458,7 +2697,9 @@ export const raspberrycodeSessionSetModeParamsSchema = z
     expectedRevision: z.number().int().nonnegative().optional(),
   })
   .strict();
-export type RaspberryCodeSessionSetModeParams = z.infer<typeof raspberrycodeSessionSetModeParamsSchema>;
+export type RaspberryCodeSessionSetModeParams = z.infer<
+  typeof raspberrycodeSessionSetModeParamsSchema
+>;
 
 export const raspberrycodeSessionCloseParamsSchema = z
   .object({
@@ -2499,7 +2740,9 @@ export const raspberrycodeWorkspacePresentationSchema = z
     slashCommands: z.array(raspberrycodeSlashCommandSchema),
   })
   .strict();
-export type RaspberryCodeWorkspacePresentation = z.infer<typeof raspberrycodeWorkspacePresentationSchema>;
+export type RaspberryCodeWorkspacePresentation = z.infer<
+  typeof raspberrycodeWorkspacePresentationSchema
+>;
 const workspaceHookSha256DigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 export const raspberrycodeWorkspaceHookTrustGrantParamsSchema = z
   .object({
@@ -2613,7 +2856,9 @@ export const raspberrycodeWorkspaceGenerateTextResultSchema = z
 export type RaspberryCodeWorkspaceGenerateTextParams = z.infer<
   typeof raspberrycodeWorkspaceGenerateTextParamsSchema
 >;
-export type RaspberryCodeWorkspaceModelMessage = z.infer<typeof raspberrycodeWorkspaceModelMessageSchema>;
+export type RaspberryCodeWorkspaceModelMessage = z.infer<
+  typeof raspberrycodeWorkspaceModelMessageSchema
+>;
 export type RaspberryCodeWorkspaceModelTool = z.infer<typeof raspberrycodeWorkspaceModelToolSchema>;
 export type RaspberryCodeWorkspaceGenerateTextResult = z.infer<
   typeof raspberrycodeWorkspaceGenerateTextResultSchema
@@ -2663,7 +2908,9 @@ export const raspberrycodeInteractionPreferencesSchema = z
     askUserQuestionAutoResolutionEnabled: z.boolean(),
   })
   .strict();
-export type RaspberryCodeInteractionPreferences = z.infer<typeof raspberrycodeInteractionPreferencesSchema>;
+export type RaspberryCodeInteractionPreferences = z.infer<
+  typeof raspberrycodeInteractionPreferencesSchema
+>;
 
 export const raspberrycodeWorkspaceUpdateInteractionPreferencesParamsSchema = z
   .object({
@@ -2752,7 +2999,9 @@ export const raspberrycodePermissionRequestParamsSchema = z
     options: z.array(raspberrycodePermissionOptionSchema).min(1),
   })
   .strict();
-export type RaspberryCodePermissionRequestParams = z.infer<typeof raspberrycodePermissionRequestParamsSchema>;
+export type RaspberryCodePermissionRequestParams = z.infer<
+  typeof raspberrycodePermissionRequestParamsSchema
+>;
 
 /** Agent 请求 app 枚举当前 workspace/session 可达且已完成握手的 browser backend。 */
 export const raspberrycodeBrowserListParamsSchema = z
@@ -2791,12 +3040,16 @@ export const raspberrycodeBrowserExecuteParamsSchema = z
     command: browserCommandSchema,
   })
   .strict();
-export type RaspberryCodeBrowserExecuteParams = z.infer<typeof raspberrycodeBrowserExecuteParamsSchema>;
+export type RaspberryCodeBrowserExecuteParams = z.infer<
+  typeof raspberrycodeBrowserExecuteParamsSchema
+>;
 
 // browser command result 是 app/agent 的同源协议结果；其中 duplicate_request_id 用于在真正维护
 // pending/running 生命周期的边界拒绝 correlation key 冲突，不能依赖上游 UUID 概率保证。
 export const raspberrycodeBrowserExecuteResultSchema = browserCommandResultSchema;
-export type RaspberryCodeBrowserExecuteResult = z.infer<typeof raspberrycodeBrowserExecuteResultSchema>;
+export type RaspberryCodeBrowserExecuteResult = z.infer<
+  typeof raspberrycodeBrowserExecuteResultSchema
+>;
 
 export const raspberrycodeUserInputOptionSchema = z
   .object({
@@ -2830,7 +3083,9 @@ export const raspberrycodeUserInputRequestParamsSchema = z
     schema: z.unknown().optional(),
   })
   .strict();
-export type RaspberryCodeUserInputRequestParams = z.infer<typeof raspberrycodeUserInputRequestParamsSchema>;
+export type RaspberryCodeUserInputRequestParams = z.infer<
+  typeof raspberrycodeUserInputRequestParamsSchema
+>;
 
 export const raspberrycodeUserInputResponseSchema = z
   .object({
@@ -2841,7 +3096,9 @@ export const raspberrycodeUserInputResponseSchema = z
   .strict();
 export type RaspberryCodeUserInputResponse = z.infer<typeof raspberrycodeUserInputResponseSchema>;
 
-export const raspberrycodeProviderRuntimeHeadersRequestReasonSchema = z.enum(requestVerificationReasons);
+export const raspberrycodeProviderRuntimeHeadersRequestReasonSchema = z.enum(
+  requestVerificationReasons,
+);
 export const raspberrycodeProviderRuntimeHeadersRequestParamsSchema = z
   .object({
     requestId: nonEmptyString,
@@ -2890,32 +3147,35 @@ export const raspberrycodeProviderRuntimeHeadersErrorCode = {
   configInvalid: "request_verification_config_invalid",
 } as const;
 
-export const raspberrycodeProviderRuntimeHeadersResponseSchema = z.discriminatedUnion("headersApplied", [
-  z
-    .object({
-      headersApplied: z.literal(true),
-      // 合并重接：成功必须携带当前请求的鉴权材料，不依赖旧 Registry 已被写入。
-      requestAuth: z
-        .object({
-          apiKey: nonEmptyString.optional(),
-          apiKeyId: z.string().trim().min(1).optional(),
-          accountScope: z
-            .string()
-            .regex(/^[a-f0-9]{64}$/)
-            .optional(),
-          headers: z.record(nonEmptyString, nonEmptyString).optional(),
-        })
-        .strict(),
-      errorMessage: nonEmptyString.optional(),
-    })
-    .strict(),
-  z
-    .object({
-      headersApplied: z.literal(false),
-      errorMessage: nonEmptyString.optional(),
-    })
-    .strict(),
-]);
+export const raspberrycodeProviderRuntimeHeadersResponseSchema = z.discriminatedUnion(
+  "headersApplied",
+  [
+    z
+      .object({
+        headersApplied: z.literal(true),
+        // 合并重接：成功必须携带当前请求的鉴权材料，不依赖旧 Registry 已被写入。
+        requestAuth: z
+          .object({
+            apiKey: nonEmptyString.optional(),
+            apiKeyId: z.string().trim().min(1).optional(),
+            accountScope: z
+              .string()
+              .regex(/^[a-f0-9]{64}$/)
+              .optional(),
+            headers: z.record(nonEmptyString, nonEmptyString).optional(),
+          })
+          .strict(),
+        errorMessage: nonEmptyString.optional(),
+      })
+      .strict(),
+    z
+      .object({
+        headersApplied: z.literal(false),
+        errorMessage: nonEmptyString.optional(),
+      })
+      .strict(),
+  ],
+);
 export type RaspberryCodeProviderRuntimeHeadersResponse = z.infer<
   typeof raspberrycodeProviderRuntimeHeadersResponseSchema
 >;
@@ -3020,12 +3280,22 @@ export const raspberrycodePluginUserConfigOptionSchema = z
     type: z.enum(["string", "number", "boolean", "directory", "file"]).optional(),
   })
   .strict();
-export type RaspberryCodePluginUserConfigOption = z.infer<typeof raspberrycodePluginUserConfigOptionSchema>;
+export type RaspberryCodePluginUserConfigOption = z.infer<
+  typeof raspberrycodePluginUserConfigOptionSchema
+>;
 
 // 组件类型与详情弹窗/市场详情共用的分组顺序保持一致：agent / command / skill / hook / mcp。
 // 注意：这三个 schema 必须定义在 raspberrycodePluginInfoSchema 之前，因为后者（.strict()）的 components 字段引用了它们。
-export const raspberrycodePluginComponentKindSchema = z.enum(["agent", "command", "skill", "hook", "mcp"]);
-export type RaspberryCodePluginComponentKind = z.infer<typeof raspberrycodePluginComponentKindSchema>;
+export const raspberrycodePluginComponentKindSchema = z.enum([
+  "agent",
+  "command",
+  "skill",
+  "hook",
+  "mcp",
+]);
+export type RaspberryCodePluginComponentKind = z.infer<
+  typeof raspberrycodePluginComponentKindSchema
+>;
 
 export const raspberrycodePluginComponentItemSchema = z
   .object({
@@ -3040,7 +3310,9 @@ export const raspberrycodePluginComponentGroupSchema = z
     items: z.array(raspberrycodePluginComponentItemSchema),
   })
   .strict();
-export type RaspberryCodePluginComponentGroup = z.infer<typeof raspberrycodePluginComponentGroupSchema>;
+export type RaspberryCodePluginComponentGroup = z.infer<
+  typeof raspberrycodePluginComponentGroupSchema
+>;
 
 export const raspberrycodePluginUiSurfaceSchema = z
   .object({
@@ -3069,7 +3341,9 @@ export const raspberrycodePluginWorkspaceTrustSchema = z
     declarationDigest: z.string().regex(/^[a-f0-9]{64}$/u),
   })
   .strict();
-export type RaspberryCodePluginWorkspaceTrust = z.infer<typeof raspberrycodePluginWorkspaceTrustSchema>;
+export type RaspberryCodePluginWorkspaceTrust = z.infer<
+  typeof raspberrycodePluginWorkspaceTrustSchema
+>;
 
 export const raspberrycodePluginInfoSchema = z
   .object({
@@ -3220,7 +3494,9 @@ export const raspberrycodeSkillReferenceCatalogEntrySchema = z
     pluginName: nonEmptyString.optional(),
   })
   .strict();
-export type RaspberryCodeSkillReferenceCatalogEntry = z.infer<typeof raspberrycodeSkillReferenceCatalogEntrySchema>;
+export type RaspberryCodeSkillReferenceCatalogEntry = z.infer<
+  typeof raspberrycodeSkillReferenceCatalogEntrySchema
+>;
 
 export const raspberrycodeSkillsReferenceCatalogParamsSchema = z
   .object({
@@ -3248,8 +3524,15 @@ export type RaspberryCodeSkillsReferenceCatalogResult = z.infer<
 // `<cwd>/.raspberrycode/workflows/`（挂载时快照会漏掉手改的文件）。形状与 @raspberrycode/contracts 的
 // saved-workflow.ts 逐字对齐——依赖方向是 contracts → shared，所以这里结构化地再声明一遍，
 // 而不是 import；两边的 strict 形状由 bootstrap 侧的协议测试互相钉住。
-export const raspberrycodeSavedWorkflowArgTypeSchema = z.enum(["string", "number", "boolean", "json"]);
-export type RaspberryCodeSavedWorkflowArgType = z.infer<typeof raspberrycodeSavedWorkflowArgTypeSchema>;
+export const raspberrycodeSavedWorkflowArgTypeSchema = z.enum([
+  "string",
+  "number",
+  "boolean",
+  "json",
+]);
+export type RaspberryCodeSavedWorkflowArgType = z.infer<
+  typeof raspberrycodeSavedWorkflowArgTypeSchema
+>;
 export const raspberrycodeSavedWorkflowArgDeclarationSchema = z
   .object({
     type: raspberrycodeSavedWorkflowArgTypeSchema,
@@ -3293,7 +3576,9 @@ export type RaspberryCodeSavedWorkflowEntry = z.infer<typeof raspberrycodeSavedW
 export const raspberrycodeSavedWorkflowInvalidEntrySchema = z
   .object({ path: nonEmptyString, reason: nonEmptyString })
   .strict();
-export type RaspberryCodeSavedWorkflowInvalidEntry = z.infer<typeof raspberrycodeSavedWorkflowInvalidEntrySchema>;
+export type RaspberryCodeSavedWorkflowInvalidEntry = z.infer<
+  typeof raspberrycodeSavedWorkflowInvalidEntrySchema
+>;
 /** 名字非法 / 未找到 / frontmatter 坏 / 读错——与 core store 的 resolve 失败四态逐字对应。 */
 export const raspberrycodeSavedWorkflowFailureReasonSchema = z.enum([
   "invalid_name",
@@ -3301,7 +3586,9 @@ export const raspberrycodeSavedWorkflowFailureReasonSchema = z.enum([
   "parse_error",
   "read_error",
 ]);
-export type RaspberryCodeSavedWorkflowFailureReason = z.infer<typeof raspberrycodeSavedWorkflowFailureReasonSchema>;
+export type RaspberryCodeSavedWorkflowFailureReason = z.infer<
+  typeof raspberrycodeSavedWorkflowFailureReasonSchema
+>;
 const raspberrycodeSavedWorkflowFailureSchema = z
   .object({
     ok: z.literal(false),
@@ -3318,7 +3605,9 @@ export const raspberrycodeWorkflowsListParamsSchema = z
     scope: raspberrycodeSavedWorkflowScopeSchema.optional(),
   })
   .strict();
-export type RaspberryCodeWorkflowsListParams = z.infer<typeof raspberrycodeWorkflowsListParamsSchema>;
+export type RaspberryCodeWorkflowsListParams = z.infer<
+  typeof raspberrycodeWorkflowsListParamsSchema
+>;
 export const raspberrycodeWorkflowsListResultSchema = z
   .object({
     workflows: z.array(raspberrycodeSavedWorkflowEntrySchema),
@@ -3327,7 +3616,9 @@ export const raspberrycodeWorkflowsListResultSchema = z
     dir: nonEmptyString,
   })
   .strict();
-export type RaspberryCodeWorkflowsListResult = z.infer<typeof raspberrycodeWorkflowsListResultSchema>;
+export type RaspberryCodeWorkflowsListResult = z.infer<
+  typeof raspberrycodeWorkflowsListResultSchema
+>;
 
 export const raspberrycodeWorkflowsGetParamsSchema = z
   .object({
@@ -3363,12 +3654,16 @@ export const raspberrycodeWorkflowsUpdateMetaParamsSchema = z
     scope: raspberrycodeSavedWorkflowScopeSchema.optional(),
   })
   .strict();
-export type RaspberryCodeWorkflowsUpdateMetaParams = z.infer<typeof raspberrycodeWorkflowsUpdateMetaParamsSchema>;
+export type RaspberryCodeWorkflowsUpdateMetaParams = z.infer<
+  typeof raspberrycodeWorkflowsUpdateMetaParamsSchema
+>;
 export const raspberrycodeWorkflowsUpdateMetaResultSchema = z.union([
   z.object({ ok: z.literal(true), path: nonEmptyString }).strict(),
   raspberrycodeSavedWorkflowFailureSchema,
 ]);
-export type RaspberryCodeWorkflowsUpdateMetaResult = z.infer<typeof raspberrycodeWorkflowsUpdateMetaResultSchema>;
+export type RaspberryCodeWorkflowsUpdateMetaResult = z.infer<
+  typeof raspberrycodeWorkflowsUpdateMetaResultSchema
+>;
 
 export const raspberrycodeWorkflowsDeleteParamsSchema = z
   .object({
@@ -3378,12 +3673,16 @@ export const raspberrycodeWorkflowsDeleteParamsSchema = z
     scope: raspberrycodeSavedWorkflowScopeSchema.optional(),
   })
   .strict();
-export type RaspberryCodeWorkflowsDeleteParams = z.infer<typeof raspberrycodeWorkflowsDeleteParamsSchema>;
+export type RaspberryCodeWorkflowsDeleteParams = z.infer<
+  typeof raspberrycodeWorkflowsDeleteParamsSchema
+>;
 export const raspberrycodeWorkflowsDeleteResultSchema = z.union([
   z.object({ ok: z.literal(true), path: nonEmptyString }).strict(),
   raspberrycodeSavedWorkflowFailureSchema,
 ]);
-export type RaspberryCodeWorkflowsDeleteResult = z.infer<typeof raspberrycodeWorkflowsDeleteResultSchema>;
+export type RaspberryCodeWorkflowsDeleteResult = z.infer<
+  typeof raspberrycodeWorkflowsDeleteResultSchema
+>;
 
 export const RASPBERRYCODE_WORKFLOWS_RUNS_MAX_LIMIT = 50;
 export const raspberrycodeWorkflowsRunsParamsSchema = z
@@ -3398,7 +3697,9 @@ export const raspberrycodeWorkflowsRunsParamsSchema = z
     scope: raspberrycodeSavedWorkflowScopeSchema.optional(),
   })
   .strict();
-export type RaspberryCodeWorkflowsRunsParams = z.infer<typeof raspberrycodeWorkflowsRunsParamsSchema>;
+export type RaspberryCodeWorkflowsRunsParams = z.infer<
+  typeof raspberrycodeWorkflowsRunsParamsSchema
+>;
 // 三终态词汇：errored = 脚本之错，stopped = 被停下（可恢复）。
 export const raspberrycodeSavedWorkflowRunStatusSchema = z.enum([
   "pending",
@@ -3407,7 +3708,9 @@ export const raspberrycodeSavedWorkflowRunStatusSchema = z.enum([
   "errored",
   "stopped",
 ]);
-export type RaspberryCodeSavedWorkflowRunStatus = z.infer<typeof raspberrycodeSavedWorkflowRunStatusSchema>;
+export type RaspberryCodeSavedWorkflowRunStatus = z.infer<
+  typeof raspberrycodeSavedWorkflowRunStatusSchema
+>;
 export const raspberrycodeSavedWorkflowRunStopReasonSchema = z.enum([
   "user",
   "model",
@@ -3461,7 +3764,9 @@ export const raspberrycodeWorkflowsRunsResultSchema = z
     truncated: z.literal(true).optional(),
   })
   .strict();
-export type RaspberryCodeWorkflowsRunsResult = z.infer<typeof raspberrycodeWorkflowsRunsResultSchema>;
+export type RaspberryCodeWorkflowsRunsResult = z.infer<
+  typeof raspberrycodeWorkflowsRunsResultSchema
+>;
 
 // workflows/move：把本机全局根的同名文件搬到 `workspace` 项目根。**只此一向**：项目→全局不是搬文件而是模型的概括（「提升为
 // 全局」在该项目开新会话、经 SaveWorkflow 另存），所以没有 `to` 参数。同机同用户，rename 优先、EXDEV
@@ -3473,7 +3778,9 @@ export const raspberrycodeWorkflowsMoveParamsSchema = z
     name: nonEmptyString,
   })
   .strict();
-export type RaspberryCodeWorkflowsMoveParams = z.infer<typeof raspberrycodeWorkflowsMoveParamsSchema>;
+export type RaspberryCodeWorkflowsMoveParams = z.infer<
+  typeof raspberrycodeWorkflowsMoveParamsSchema
+>;
 export const raspberrycodeWorkflowsMoveResultSchema = z.union([
   z
     .object({
@@ -3495,7 +3802,9 @@ export const raspberrycodeWorkflowsMoveResultSchema = z.union([
     })
     .strict(),
 ]);
-export type RaspberryCodeWorkflowsMoveResult = z.infer<typeof raspberrycodeWorkflowsMoveResultSchema>;
+export type RaspberryCodeWorkflowsMoveResult = z.infer<
+  typeof raspberrycodeWorkflowsMoveResultSchema
+>;
 
 // ── 从一次 run 保存工作流（docs/dynamic-workflow/transcript-and-notifications.md「Saving the
 // run, and running it again」）──
@@ -3504,8 +3813,13 @@ export type RaspberryCodeWorkflowsMoveResult = z.infer<typeof raspberrycodeWorkf
 // 修订过的 run 存下的是**结算它的**那一份，而工具行入参被快照裁成预览的老对话也照样存得出
 // 同样的字节。名字合法性、覆盖、遮��与类型检查全部复用 SaveWorkflow 的同一套实现（不变式 3）。
 /** 另一档已有同名定义（遮蔽事实）；与 contracts 的 SavedWorkflowShadowing 逐字对齐。 */
-export const raspberrycodeSavedWorkflowShadowingSchema = z.enum(["hides_global", "hidden_by_project"]);
-export type RaspberryCodeSavedWorkflowShadowing = z.infer<typeof raspberrycodeSavedWorkflowShadowingSchema>;
+export const raspberrycodeSavedWorkflowShadowingSchema = z.enum([
+  "hides_global",
+  "hidden_by_project",
+]);
+export type RaspberryCodeSavedWorkflowShadowing = z.infer<
+  typeof raspberrycodeSavedWorkflowShadowingSchema
+>;
 
 export const raspberrycodeWorkflowsSaveParamsSchema = z
   .object({
@@ -3522,7 +3836,9 @@ export const raspberrycodeWorkflowsSaveParamsSchema = z
     overwrite: z.boolean().optional(),
   })
   .strict();
-export type RaspberryCodeWorkflowsSaveParams = z.infer<typeof raspberrycodeWorkflowsSaveParamsSchema>;
+export type RaspberryCodeWorkflowsSaveParams = z.infer<
+  typeof raspberrycodeWorkflowsSaveParamsSchema
+>;
 export const raspberrycodeWorkflowsSaveResultSchema = z.union([
   z
     .object({
@@ -3553,7 +3869,9 @@ export const raspberrycodeWorkflowsSaveResultSchema = z.union([
     })
     .strict(),
 ]);
-export type RaspberryCodeWorkflowsSaveResult = z.infer<typeof raspberrycodeWorkflowsSaveResultSchema>;
+export type RaspberryCodeWorkflowsSaveResult = z.infer<
+  typeof raspberrycodeWorkflowsSaveResultSchema
+>;
 
 // ── 一次 run 对应哪个已保存工作流 ──
 // 完成卡的「已保存」芯片与「再次运行」都问这一个问题，而答案**推导得来、不记在卡上**：重开
@@ -3564,7 +3882,9 @@ export type RaspberryCodeWorkflowsSaveResult = z.infer<typeof raspberrycodeWorkf
 export const raspberrycodeWorkflowsForRunCandidateSchema = z
   .object({ name: nonEmptyString, scope: raspberrycodeSavedWorkflowScopeSchema.optional() })
   .strict();
-export type RaspberryCodeWorkflowsForRunCandidate = z.infer<typeof raspberrycodeWorkflowsForRunCandidateSchema>;
+export type RaspberryCodeWorkflowsForRunCandidate = z.infer<
+  typeof raspberrycodeWorkflowsForRunCandidateSchema
+>;
 /** 候选上界：一次 run 在一段对话里被存过的次数远小于它。 */
 export const RASPBERRYCODE_WORKFLOWS_FOR_RUN_MAX_CANDIDATES = 8;
 export const raspberrycodeWorkflowsForRunParamsSchema = z
@@ -3577,7 +3897,9 @@ export const raspberrycodeWorkflowsForRunParamsSchema = z
       .optional(),
   })
   .strict();
-export type RaspberryCodeWorkflowsForRunParams = z.infer<typeof raspberrycodeWorkflowsForRunParamsSchema>;
+export type RaspberryCodeWorkflowsForRunParams = z.infer<
+  typeof raspberrycodeWorkflowsForRunParamsSchema
+>;
 export const raspberrycodeWorkflowsForRunResultSchema = z
   .object({
     /** 命中的定义；缺席即这次 run 还没有对应的已保存工作流。 */
@@ -3588,7 +3910,9 @@ export const raspberrycodeWorkflowsForRunResultSchema = z
     runArgs: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
-export type RaspberryCodeWorkflowsForRunResult = z.infer<typeof raspberrycodeWorkflowsForRunResultSchema>;
+export type RaspberryCodeWorkflowsForRunResult = z.infer<
+  typeof raspberrycodeWorkflowsForRunResultSchema
+>;
 
 // 推荐 Prompt 的可信插件解析：UI 不拆解 stableId，也不从旧目录快照推断可安装性。
 export const raspberrycodePluginSuggestedReferenceStatusSchema = z.enum([
@@ -3611,7 +3935,9 @@ export const raspberrycodePluginOperationStateSchema = z.enum([
   "complete",
   "failed",
 ]);
-export type RaspberryCodePluginOperationState = z.infer<typeof raspberrycodePluginOperationStateSchema>;
+export type RaspberryCodePluginOperationState = z.infer<
+  typeof raspberrycodePluginOperationStateSchema
+>;
 export const raspberrycodePluginOperationProgressNotificationSchema = z
   .object({
     operationId: nonEmptyString,
@@ -3648,7 +3974,9 @@ export const raspberrycodePluginsSetEnabledResultSchema = z
     enabled: z.boolean(),
   })
   .strict();
-export type RaspberryCodePluginsSetEnabledResult = z.infer<typeof raspberrycodePluginsSetEnabledResultSchema>;
+export type RaspberryCodePluginsSetEnabledResult = z.infer<
+  typeof raspberrycodePluginsSetEnabledResultSchema
+>;
 
 /** 信任或撤销一个项目目录插件；只写目标 Host 的用户域记录，对新会话生效。 */
 export const raspberrycodePluginsWorkspaceTrustParamsSchema = z
@@ -3682,7 +4010,9 @@ export const raspberrycodePluginExtensionSummarySchema = z
     grants: z.array(z.string()),
   })
   .strict();
-export type RaspberryCodePluginExtensionSummary = z.infer<typeof raspberrycodePluginExtensionSummarySchema>;
+export type RaspberryCodePluginExtensionSummary = z.infer<
+  typeof raspberrycodePluginExtensionSummarySchema
+>;
 
 // 商店信息（Store Listing）：目录条目携带的展示性元数据（显示名/icon/分类/作者/链接/hero/
 // 示例提示词），全部可选，UI 缺失时按降级矩阵处理（字母头像/隐藏区块/省略信息行）。
@@ -3776,7 +4106,9 @@ export const raspberrycodePluginMarketplaceSummarySchema = z
       .optional(),
   })
   .strict();
-export type RaspberryCodePluginMarketplaceSummary = z.infer<typeof raspberrycodePluginMarketplaceSummarySchema>;
+export type RaspberryCodePluginMarketplaceSummary = z.infer<
+  typeof raspberrycodePluginMarketplaceSummarySchema
+>;
 
 export const raspberrycodeAvailablePluginSummarySchema = z
   .object({
@@ -3790,7 +4122,9 @@ export const raspberrycodeAvailablePluginSummarySchema = z
     listing: raspberrycodePluginStoreListingSchema.optional(),
   })
   .strict();
-export type RaspberryCodeAvailablePluginSummary = z.infer<typeof raspberrycodeAvailablePluginSummarySchema>;
+export type RaspberryCodeAvailablePluginSummary = z.infer<
+  typeof raspberrycodeAvailablePluginSummarySchema
+>;
 
 export const raspberrycodeInstalledPluginSummarySchema = z
   .object({
@@ -3810,7 +4144,9 @@ export const raspberrycodeInstalledPluginSummarySchema = z
     listing: raspberrycodePluginStoreListingSchema.optional(),
   })
   .strict();
-export type RaspberryCodeInstalledPluginSummary = z.infer<typeof raspberrycodeInstalledPluginSummarySchema>;
+export type RaspberryCodeInstalledPluginSummary = z.infer<
+  typeof raspberrycodeInstalledPluginSummarySchema
+>;
 
 export const raspberrycodePluginsOverviewParamsSchema = z
   .object({
@@ -3835,7 +4171,9 @@ export const raspberrycodePluginsOverviewResultSchema = z
       .strict(),
   })
   .strict();
-export type RaspberryCodePluginsOverviewResult = z.infer<typeof raspberrycodePluginsOverviewResultSchema>;
+export type RaspberryCodePluginsOverviewResult = z.infer<
+  typeof raspberrycodePluginsOverviewResultSchema
+>;
 
 export const raspberrycodePluginsMarketplaceAddParamsSchema = z
   .object({
@@ -3913,7 +4251,9 @@ export const raspberrycodePluginsInstallResultSchema = z
     diagnostics: z.array(raspberrycodePluginDiagnosticSchema),
   })
   .strict();
-export type RaspberryCodePluginsInstallResult = z.infer<typeof raspberrycodePluginsInstallResultSchema>;
+export type RaspberryCodePluginsInstallResult = z.infer<
+  typeof raspberrycodePluginsInstallResultSchema
+>;
 
 export const raspberrycodePluginsUninstallResultSchema = z
   .object({
@@ -3921,7 +4261,9 @@ export const raspberrycodePluginsUninstallResultSchema = z
     diagnostics: z.array(raspberrycodePluginDiagnosticSchema),
   })
   .strict();
-export type RaspberryCodePluginsUninstallResult = z.infer<typeof raspberrycodePluginsUninstallResultSchema>;
+export type RaspberryCodePluginsUninstallResult = z.infer<
+  typeof raspberrycodePluginsUninstallResultSchema
+>;
 
 export const raspberrycodePluginsUpdateParamsSchema = z
   .object({
@@ -3962,7 +4304,9 @@ export const raspberrycodePluginsConfigureResultSchema = z
     diagnostics: z.array(raspberrycodePluginDiagnosticSchema),
   })
   .strict();
-export type RaspberryCodePluginsConfigureResult = z.infer<typeof raspberrycodePluginsConfigureResultSchema>;
+export type RaspberryCodePluginsConfigureResult = z.infer<
+  typeof raspberrycodePluginsConfigureResultSchema
+>;
 
 export const raspberrycodePluginsResetConfigParamsSchema = z
   .object({
@@ -3971,7 +4315,9 @@ export const raspberrycodePluginsResetConfigParamsSchema = z
     scope: raspberrycodePluginScopeSchema.optional(),
   })
   .strict();
-export type RaspberryCodePluginsResetConfigParams = z.infer<typeof raspberrycodePluginsResetConfigParamsSchema>;
+export type RaspberryCodePluginsResetConfigParams = z.infer<
+  typeof raspberrycodePluginsResetConfigParamsSchema
+>;
 
 export const raspberrycodePluginsValidateParamsSchema = z
   .object({
@@ -3994,7 +4340,9 @@ export const raspberrycodePluginsValidateResultSchema = z
       .strict(),
   })
   .strict();
-export type RaspberryCodePluginsValidateResult = z.infer<typeof raspberrycodePluginsValidateResultSchema>;
+export type RaspberryCodePluginsValidateResult = z.infer<
+  typeof raspberrycodePluginsValidateResultSchema
+>;
 
 // plugins/describe：按需枚举单个插件的组件「名称 + 描述」。
 // 已安装插件读本地缓存目录；未安装候选按需解析/临时 clone 源后枚举再清理。
@@ -4021,7 +4369,9 @@ export const raspberrycodePluginsDescribeResultSchema = z
       .optional(),
   })
   .strict();
-export type RaspberryCodePluginsDescribeResult = z.infer<typeof raspberrycodePluginsDescribeResultSchema>;
+export type RaspberryCodePluginsDescribeResult = z.infer<
+  typeof raspberrycodePluginsDescribeResultSchema
+>;
 
 export const raspberrycodeAutomationScheduleRuleSchema = z
   .object({
@@ -4037,7 +4387,9 @@ export const raspberrycodeAutomationScheduleRuleSchema = z
     monthlyMode: z.enum(["date", "weekday"]).optional(),
   })
   .strict();
-export type RaspberryCodeAutomationScheduleRuleProtocol = z.infer<typeof raspberrycodeAutomationScheduleRuleSchema>;
+export type RaspberryCodeAutomationScheduleRuleProtocol = z.infer<
+  typeof raspberrycodeAutomationScheduleRuleSchema
+>;
 
 /** 会话侧长间隔周期 carrier 的 unit 枚举（与 scheduleRule.unit 同集）。 */
 export const raspberrycodeAutomationIntervalUnitSchema = z.enum([
@@ -4109,12 +4461,16 @@ export const raspberrycodeAutomationCreateParamsSchema = z
     message: "intervalUnit is a recurring carrier and cannot combine with maxRuns",
     path: ["maxRuns"],
   });
-export type RaspberryCodeAutomationCreateProtocolParams = z.infer<typeof raspberrycodeAutomationCreateParamsSchema>;
+export type RaspberryCodeAutomationCreateProtocolParams = z.infer<
+  typeof raspberrycodeAutomationCreateParamsSchema
+>;
 
 export const raspberrycodeAutomationCreateResultSchema = z
   .object({ automation: raspberrycodeAutomationProtocolSchema })
   .strict();
-export type RaspberryCodeAutomationCreateProtocolResult = z.infer<typeof raspberrycodeAutomationCreateResultSchema>;
+export type RaspberryCodeAutomationCreateProtocolResult = z.infer<
+  typeof raspberrycodeAutomationCreateResultSchema
+>;
 
 export const raspberrycodeAutomationUpdateParamsSchema = z
   .object({
@@ -4168,20 +4524,28 @@ export const raspberrycodeAutomationUpdateParamsSchema = z
       path: ["maxRuns"],
     },
   );
-export type RaspberryCodeAutomationUpdateProtocolParams = z.infer<typeof raspberrycodeAutomationUpdateParamsSchema>;
+export type RaspberryCodeAutomationUpdateProtocolParams = z.infer<
+  typeof raspberrycodeAutomationUpdateParamsSchema
+>;
 export const raspberrycodeAutomationUpdateResultSchema = z
   .object({ automation: raspberrycodeAutomationProtocolSchema })
   .strict();
-export type RaspberryCodeAutomationUpdateProtocolResult = z.infer<typeof raspberrycodeAutomationUpdateResultSchema>;
+export type RaspberryCodeAutomationUpdateProtocolResult = z.infer<
+  typeof raspberrycodeAutomationUpdateResultSchema
+>;
 
 export const raspberrycodeAutomationListParamsSchema = z
   .object({ workspace: raspberrycodeWorkspaceRefSchema.optional() })
   .strict();
-export type RaspberryCodeAutomationListProtocolParams = z.infer<typeof raspberrycodeAutomationListParamsSchema>;
+export type RaspberryCodeAutomationListProtocolParams = z.infer<
+  typeof raspberrycodeAutomationListParamsSchema
+>;
 export const raspberrycodeAutomationListResultSchema = z
   .object({ automations: z.array(raspberrycodeAutomationProtocolSchema) })
   .strict();
-export type RaspberryCodeAutomationListProtocolResult = z.infer<typeof raspberrycodeAutomationListResultSchema>;
+export type RaspberryCodeAutomationListProtocolResult = z.infer<
+  typeof raspberrycodeAutomationListResultSchema
+>;
 
 export const raspberrycodeAutomationCheckTaskBindingParamsSchema = z
   .object({ workspace: raspberrycodeWorkspaceRefSchema.optional(), targetTaskId: nonEmptyString })
@@ -4199,18 +4563,28 @@ export type RaspberryCodeAutomationCheckTaskBindingProtocolResult = z.infer<
 export const raspberrycodeAutomationDeleteParamsSchema = z
   .object({ workspace: raspberrycodeWorkspaceRefSchema.optional(), automationId: nonEmptyString })
   .strict();
-export type RaspberryCodeAutomationDeleteProtocolParams = z.infer<typeof raspberrycodeAutomationDeleteParamsSchema>;
-export const raspberrycodeAutomationDeleteResultSchema = z.object({ deleted: z.boolean() }).strict();
-export type RaspberryCodeAutomationDeleteProtocolResult = z.infer<typeof raspberrycodeAutomationDeleteResultSchema>;
+export type RaspberryCodeAutomationDeleteProtocolParams = z.infer<
+  typeof raspberrycodeAutomationDeleteParamsSchema
+>;
+export const raspberrycodeAutomationDeleteResultSchema = z
+  .object({ deleted: z.boolean() })
+  .strict();
+export type RaspberryCodeAutomationDeleteProtocolResult = z.infer<
+  typeof raspberrycodeAutomationDeleteResultSchema
+>;
 
 // 执行轮自暂停（CronPauseSelf）：automationId 来自 CLI loop state，Host 只在当前 workspace
 // 内做条件暂停（active 且 enabled 才转 paused）并回报是否生效。
 export const raspberrycodeAutomationPauseParamsSchema = z
   .object({ workspace: raspberrycodeWorkspaceRefSchema.optional(), automationId: nonEmptyString })
   .strict();
-export type RaspberryCodeAutomationPauseProtocolParams = z.infer<typeof raspberrycodeAutomationPauseParamsSchema>;
+export type RaspberryCodeAutomationPauseProtocolParams = z.infer<
+  typeof raspberrycodeAutomationPauseParamsSchema
+>;
 export const raspberrycodeAutomationPauseResultSchema = z.object({ paused: z.boolean() }).strict();
-export type RaspberryCodeAutomationPauseProtocolResult = z.infer<typeof raspberrycodeAutomationPauseResultSchema>;
+export type RaspberryCodeAutomationPauseProtocolResult = z.infer<
+  typeof raspberrycodeAutomationPauseResultSchema
+>;
 
 // Session 运行实例生命周期；不同于 session/stop（停止生成）。
 export const sessionLifecycleParamsSchema = z.object({ sessionId: z.string().min(1) }).strict();
@@ -4273,6 +4647,7 @@ export const raspberrycodeProtocolMethods = {
   sessionList: "session/list",
   sessionSubagents: "session/subagents",
   sessionRequestRuntimePreferences: "session/requestRuntimePreferences",
+  sessionSyncGlobalMemory: "session/syncGlobalMemory",
   subagentsReadRuntimeConfig: "subagents/readRuntimeConfig",
   sessionReadReplyLanguage: "session/readReplyLanguage",
   sessionRead: "session/read",
@@ -4405,13 +4780,18 @@ export const raspberrycodeProtocolMethods = {
   interactionBrowserExecute: "interaction/browserExecute",
 } as const;
 
-export type RaspberryCodeProtocolMethod = (typeof raspberrycodeProtocolMethods)[keyof typeof raspberrycodeProtocolMethods];
+export type RaspberryCodeProtocolMethod =
+  (typeof raspberrycodeProtocolMethods)[keyof typeof raspberrycodeProtocolMethods];
 
 export const raspberrycodeProtocolEmptyResultSchema = z.object({}).strict();
 
 // 最新 V4 主链已不再依赖旧版全量方法表；这里仅保留仍被兼容测试和 browser broker
 // 消费的最小契约集合，避免重新引入已移除的 legacy 方法。
 export const raspberrycodeProtocolSessionMethodContracts = {
+  [raspberrycodeProtocolMethods.sessionSyncGlobalMemory]: {
+    params: raspberrycodeSessionSyncGlobalMemoryParamsSchema,
+    result: raspberrycodeSessionSyncGlobalMemoryResultSchema,
+  },
   [raspberrycodeProtocolMethods.mcpUiOpenInstance]: {
     params: raspberrycodeMcpUiOpenInstanceParamsSchema,
     result: raspberrycodeMcpUiOpenInstanceResultSchema,
@@ -4525,7 +4905,10 @@ export const raspberrycodeStoragePreparationFrameSchema = z.discriminatedUnion("
     .object({ method: z.literal("startup/storagePrepared"), params: z.object({}).strict() })
     .strict(),
   z
-    .object({ method: z.literal("startup/storageState"), params: raspberrycodeStorageStartupStateSchema })
+    .object({
+      method: z.literal("startup/storageState"),
+      params: raspberrycodeStorageStartupStateSchema,
+    })
     .strict(),
 ]);
 export const raspberrycodeStoragePathReadySchema = z

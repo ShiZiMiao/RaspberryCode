@@ -77,6 +77,7 @@ import {
   raspberrycodeSessionStopParamsSchema,
   raspberrycodeSessionSubscribeParamsSchema,
   raspberrycodeSessionSubagentsParamsSchema,
+  raspberrycodeSessionSyncGlobalMemoryParamsSchema,
   raspberrycodeTaskTokenUsageParamsSchema,
   raspberrycodeUsageStatsParamsSchema,
   raspberrycodeWorkspaceGenerateTextParamsSchema,
@@ -96,6 +97,7 @@ import {
   type RaspberryCodeSessionHistoryTarget,
   type RaspberryCodeSessionResumeParams,
   type RaspberryCodeSessionPersistence,
+  type RaspberryCodeSessionSyncGlobalMemoryResult,
   type RaspberryCodeWorkspaceRef,
   type RaspberryCodeStateUpdatedNotification,
 } from "@raspberrycode/shared";
@@ -175,6 +177,8 @@ interface SessionStartupPreferences {
   additionalDirectories?: readonly string[];
   subagentRuntimeConfigEnabled?: boolean;
   memoryEnabled: boolean;
+  globalMemoryEnabled: boolean;
+  globalMemoryMachineId?: string;
   modelContextBudgetStrategy: RaspberryCodeModelContextBudgetStrategy;
   nativeSearchEnhancementsEnabled: boolean;
   toolSearchMode: AppToolSearchMode;
@@ -2884,6 +2888,23 @@ export function shouldCloseSessionForExpectedPersistence(
   return expectedPersistence === undefined || currentPersistence === expectedPersistence;
 }
 
+/**
+ * 远程 Global Memory 同步：Host 推送本机快照，Agent 应用后返回远程 namespace 快照。
+ * 只同步 user + feedback；machineId 隔离与删除 tombstone 由 Runtime 校验。
+ */
+export async function syncGlobalMemory(
+  context: RaspberryCodeProtocolAgentServerContext,
+  rawParams: unknown,
+): Promise<RaspberryCodeSessionSyncGlobalMemoryResult> {
+  const params = parseParams(raspberrycodeSessionSyncGlobalMemoryParamsSchema, rawParams);
+  const record = requireSession(context, params.sessionId);
+  const snapshot = await record.app.runtime.syncGlobalMemory(
+    params.snapshot,
+    record.traceContext,
+  );
+  return snapshot ? { accepted: true as const, snapshot } : { accepted: false as const };
+}
+
 export async function generateWorkspaceText(
   context: RaspberryCodeProtocolAgentServerContext,
   rawParams: unknown,
@@ -3401,7 +3422,8 @@ async function requestSessionRuntimePreferences(
       return {
         agentAlwaysBackgroundEnabled: true,
         askUserQuestionAutoResolutionEnabled: true,
-        memoryEnabled: false,
+        memoryEnabled: true,
+        globalMemoryEnabled: false,
         modelContextBudgetStrategy: DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
         nativeSearchEnhancementsEnabled: true,
         toolSearchMode: "off",
@@ -3424,6 +3446,8 @@ async function resolveSessionStartupPreferences(
     const inheritedShellSelection = source.parent.app.runtime.getSessionShellSelection();
     return {
       memoryEnabled: source.parent.memoryEnabled,
+      globalMemoryEnabled: source.parent.globalMemoryEnabled,
+      globalMemoryMachineId: source.parent.globalMemoryMachineId,
       subagentRuntimeConfigEnabled: source.parent.subagentRuntimeConfigEnabled,
       modelContextBudgetStrategy: DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
       nativeSearchEnhancementsEnabled: source.parent.nativeSearchEnhancementsEnabled,
@@ -3448,6 +3472,8 @@ async function resolveSessionStartupPreferences(
     additionalDirectories: runtimePreferences.additionalDirectories,
     subagentRuntimeConfigEnabled: runtimePreferences.subagentRuntimeConfigEnabled,
     memoryEnabled: runtimePreferences.memoryEnabled,
+    globalMemoryEnabled: runtimePreferences.globalMemoryEnabled,
+    globalMemoryMachineId: runtimePreferences.globalMemoryMachineId,
     modelContextBudgetStrategy: DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     nativeSearchEnhancementsEnabled: runtimePreferences.nativeSearchEnhancementsEnabled,
     toolSearchMode: runtimePreferences.toolSearchMode,
@@ -3569,7 +3595,22 @@ async function createRecord(
       modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
       // Memory Settings 是现有 CLI features.memory/use 之外的总开关。只在关闭时
       // 写入 override，避免开启值反向覆盖用户已有的 CLI 禁用配置。
-      ...(startupPreferences.memoryEnabled ? {} : { memory: { enabled: false } }),
+      // machineId 必须始终透传：远程 session 依赖它隔离 `machines/<machineId>/`。
+      ...((startupPreferences.memoryEnabled &&
+        startupPreferences.globalMemoryEnabled &&
+        !startupPreferences.globalMemoryMachineId)
+        ? {}
+        : {
+            memory: {
+              ...(startupPreferences.memoryEnabled ? {} : { enabled: false }),
+              global: {
+                ...(startupPreferences.globalMemoryEnabled ? {} : { enabled: false }),
+                ...(startupPreferences.globalMemoryMachineId
+                  ? { machineId: startupPreferences.globalMemoryMachineId }
+                  : {}),
+              },
+            },
+          }),
       // desktop-continuous session/create 由 UI 先解析 ~/.raspberrycode/.agents 的 enabled MCP，
       // 但 protocol app-server 自己不会读取 UI/main 侧的 MCP store；之前 createRecord 没把
       // params.mcpServers 注入 runtimeConfig，导致日志里 runtimeHasMcpConfig=false，工具永远不启动。
@@ -3642,6 +3683,8 @@ async function createRecord(
     createdAt: now,
     eventStore,
     memoryEnabled: startupPreferences.memoryEnabled,
+    globalMemoryEnabled: startupPreferences.globalMemoryEnabled,
+    globalMemoryMachineId: startupPreferences.globalMemoryMachineId,
     subagentRuntimeConfigEnabled: startupPreferences.subagentRuntimeConfigEnabled,
     modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
     nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,

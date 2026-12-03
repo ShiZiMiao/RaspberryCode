@@ -1710,6 +1710,7 @@ const enUS: Record<string, string> = {
   "occupationOnboarding.back": "Back",
   "occupationOnboarding.error": "Failed to save. Please try again.",
   "occupationOnboarding.stepPreferences": "Preferences",
+  "occupationOnboarding.stepMigration": "Migration",
   "occupationOnboarding.heroTitle": "Simple, Fast, Vibe‑Ready!",
   "occupationOnboarding.heroDescription":
     "Tackle complex goals with multiple agents.\nStay in control, wherever you are.",
@@ -1725,6 +1726,9 @@ const enUS: Record<string, string> = {
   "occupationOnboarding.memory": "Enable Workspace Memory",
   "occupationOnboarding.memoryDescription":
     "Let RaspberryCode remember your preferences and work context.",
+  "occupationOnboarding.globalMemory": "Enable Global Memory",
+  "occupationOnboarding.globalMemoryDescription":
+    "Remember preferences and collaboration habits across all workspaces. This may increase model calls and token usage.",
   "occupationOnboarding.suggestions": "Enable proactive task suggestions",
   "occupationOnboarding.suggestionsDescription":
     "Show suggestions in new conversations. Click to fill the composer.",
@@ -3854,6 +3858,13 @@ const enUS: Record<string, string> = {
   "settings.personalization.sizeOverLimit":
     "Content exceeds the 100 KB limit the Agent reads; anything beyond it is ignored. Trim before saving.",
   "settings.memory.workspaceMemory": "Workspace Memory",
+  "settings.memory.globalMemory": "Global Memory",
+  "settings.memory.globalMemoryDescription":
+    "Remember preferences and collaboration habits that apply across all workspaces. This may increase model calls and token usage.",
+  "settings.memory.viewer.global": "Global",
+  "settings.memory.viewer.clearAll": "Clear all",
+  "settings.memory.viewer.verify": "Verify",
+  "settings.memory.viewer.delete": "Delete",
   "settings.memoryDescription":
     "Save and reuse long-term context in workspaces. Applies to new sessions and may increase model requests and token costs.",
   "settings.memory.viewer.disabled": "Enable Workspace Memory to view saved memories.",

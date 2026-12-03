@@ -22,7 +22,7 @@ modules:
       - packages/session-control/src/application/cli/index.ts
       - packages/session-control/src/application/app/index.ts
       - packages/session-control/src/testing/index.ts
-    layers: {contract: contract, domain: domain, app: application}
+    layers: { contract: contract, domain: domain, app: application }
     owner: conversation
   - id: app-control-protocol
     roots: [packages/shared/src/app-control]
@@ -31,17 +31,27 @@ modules:
     publicEntrypoints:
       - packages/shared/src/app-control/index.ts
       - packages/shared/src/app-control/contract.ts
-    layers: {contract: .}
+    layers: { contract: . }
     owner: conversation
   - id: app-control
     roots: [packages/services/src/app-control]
     managed: true
-    requires: [session-control, shared, services, session, project, project-storage, provider, remote-projects]
+    requires:
+      [
+        session-control,
+        shared,
+        services,
+        session,
+        project,
+        project-storage,
+        provider,
+        remote-projects,
+      ]
     publicEntrypoints:
       - packages/services/src/app-control/index.ts
       - packages/services/src/app-control/contract.ts
       - packages/services/src/app-control/discovery-directory.ts
-    layers: {adapters: .}
+    layers: { adapters: . }
     owner: conversation
   - id: cli-session-control-tools
     roots: [apps/raspberrycode-cli/packages/core/src/tool/session-control]
@@ -50,16 +60,17 @@ modules:
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/core/src/tool/session-control/contract.ts
       - apps/raspberrycode-cli/packages/core/src/tool/session-control/index.ts
-    layers: {app: .}
+    layers: { app: . }
     owner: agent
   - id: cli-session-control-bootstrap
     roots: [apps/raspberrycode-cli/packages/bootstrap/src/session-control]
     managed: true
-    requires: [session-control, app-control-protocol, shared, raspberrycode-cli, cli-session-control-tools]
+    requires:
+      [session-control, app-control-protocol, shared, raspberrycode-cli, cli-session-control-tools]
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/bootstrap/src/session-control/contract.ts
       - apps/raspberrycode-cli/packages/bootstrap/src/session-control/index.ts
-    layers: {adapters: .}
+    layers: { adapters: . }
     owner: agent
   - id: cli-session-control-runtime
     roots:
@@ -70,7 +81,7 @@ modules:
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/bootstrap/src/cli-session-control/contract.ts
       - apps/raspberrycode-cli/packages/bootstrap/src/cli-session-control/index.ts
-    layers: {adapters: .}
+    layers: { adapters: . }
     owner: agent
   - id: cli-active-transcript
     roots: [apps/raspberrycode-cli/packages/bootstrap/src/active-transcript]
@@ -79,7 +90,7 @@ modules:
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/bootstrap/src/active-transcript/index.ts
       - apps/raspberrycode-cli/packages/bootstrap/src/active-transcript/contract.ts
-    layers: {adapters: .}
+    layers: { adapters: . }
     owner: conversation
   - id: cli-session-fork-commit
     roots: [apps/raspberrycode-cli/packages/core/src/runtime/session-fork-commit]
@@ -88,7 +99,7 @@ modules:
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/core/src/runtime/session-fork-commit/index.ts
       - apps/raspberrycode-cli/packages/core/src/runtime/session-fork-commit/contract.ts
-    layers: {app: .}
+    layers: { app: . }
     owner: conversation
   - id: cli-conversation-materialization
     roots: [apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol-v4/materialization]
@@ -97,7 +108,7 @@ modules:
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol-v4/materialization/index.ts
       - apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol-v4/materialization/contract.ts
-    layers: {adapters: .}
+    layers: { adapters: . }
     owner: conversation
   - id: app-control-navigation
     roots: [packages/desktop/src/app-control-navigation]
@@ -109,27 +120,27 @@ modules:
       - packages/desktop/src/app-control-navigation/host.ts
       - packages/desktop/src/app-control-navigation/main.ts
       - packages/desktop/src/app-control-navigation/renderer.ts
-    layers: {adapters: .}
+    layers: { adapters: . }
     owner: conversation
   - id: rpc
-    roots: [ packages/rpc/src ]
+    roots: [packages/rpc/src]
     managed: false
   - id: shared
-    roots: [ packages/shared/src ]
+    roots: [packages/shared/src]
     managed: false
   - id: provider
-    roots: [ packages/provider/src ]
+    roots: [packages/provider/src]
     managed: false
   - id: provider-node
-    roots: [ packages/provider-node/src ]
+    roots: [packages/provider-node/src]
     managed: false
   - id: services
-    roots: [ packages/services/src ]
+    roots: [packages/services/src]
     managed: false
   - id: session
-    roots: [ packages/services/src/session ]
+    roots: [packages/services/src/session]
     managed: false
-    requires: [ shared ]
+    requires: [shared]
     publicEntrypoints:
       - packages/services/src/session/contract.ts
       - packages/services/src/session/taskIndexRepo.ts
@@ -139,36 +150,36 @@ modules:
       - packages/services/src/session/tasksDatabase/prepared.ts
     owner: conversation
   - id: storage
-    roots: [ packages/services/src/storage ]
+    roots: [packages/services/src/storage]
     managed: true
-    requires: [ shared, rpc, services ]
-    publicEntrypoints: [ packages/services/src/storage/contract.ts ]
+    requires: [shared, rpc, services]
+    publicEntrypoints: [packages/services/src/storage/contract.ts]
     layers: { domain: domain, app: app, adapters: adapters }
-    layerOrder: [ domain, app, adapters ]
+    layerOrder: [domain, app, adapters]
     owner: desktop-settings
   - id: client
-    roots: [ packages/client/src ]
+    roots: [packages/client/src]
     managed: false
   - id: server
-    roots: [ packages/server/src ]
+    roots: [packages/server/src]
     managed: false
   - id: raspberrycode-server-cli
-    roots: [ packages/raspberrycode-server-cli/src ]
+    roots: [packages/raspberrycode-server-cli/src]
     managed: false
   - id: ui
-    roots: [ packages/ui/src ]
+    roots: [packages/ui/src]
     managed: false
   - id: desktop
-    roots: [ packages/desktop/src ]
+    roots: [packages/desktop/src]
     managed: false
   - id: formal-proof
-    roots: [ packages/formal-proof/src ]
+    roots: [packages/formal-proof/src]
     managed: false
   - id: stream-animate
-    roots: [ packages/stream-animate/src ]
+    roots: [packages/stream-animate/src]
     managed: false
   - id: e2e-report
-    roots: [ packages/e2e-report/src ]
+    roots: [packages/e2e-report/src]
     managed: false
   - id: design-runtime
     roots: [packages/design-runtime/src]
@@ -177,10 +188,10 @@ modules:
     publicEntrypoints:
       - packages/design-runtime/src/index.ts
       - packages/design-runtime/src/contract.ts
-    layers: {app: "."}
+    layers: { app: "." }
     owner: browser
   - id: raspberrycode-cli
-    roots: [ apps/raspberrycode-cli ]
+    roots: [apps/raspberrycode-cli]
     managed: false
   # sqlite-migrations：由 architecture:adopt 登记
   - id: agent-crash-diagnostic
@@ -190,7 +201,7 @@ modules:
     publicEntrypoints:
       - packages/shared/src/agent-crash-diagnostic/index.ts
       - packages/shared/src/agent-crash-diagnostic/contract.ts
-    layers: {app: "."}
+    layers: { app: "." }
     owner: desktop
   - id: conversation-telemetry-engine
     roots: [packages/shared/src/conversation-telemetry]
@@ -202,7 +213,7 @@ modules:
       - packages/shared/src/conversation-telemetry/messageTelemetry.ts
       - packages/shared/src/conversation-telemetry/providerTelemetryIdentity.ts
       - packages/shared/src/conversation-telemetry/remoteTelemetryEvent.ts
-    layers: {app: "."}
+    layers: { app: "." }
     owner: conversation
   - id: conversation-telemetry-service
     roots: [packages/services/src/conversation-telemetry]
@@ -211,7 +222,7 @@ modules:
     publicEntrypoints:
       - packages/services/src/conversation-telemetry/remoteConversationTelemetry.ts
       - packages/services/src/conversation-telemetry/contract.ts
-    layers: {app: "."}
+    layers: { app: "." }
     owner: conversation
   - id: sqlite-migrations
     roots:
@@ -248,7 +259,7 @@ modules:
     roots:
       - packages/services/src/project
     managed: true
-    requires: [ project-storage, services, shared ]
+    requires: [project-storage, services, shared]
     publicEntrypoints:
       - packages/services/src/project/index.ts
       - packages/services/src/project/contract.ts
@@ -260,7 +271,7 @@ modules:
     roots:
       - packages/services/src/task-facts
     managed: true
-    requires: [ shared ]
+    requires: [shared]
     publicEntrypoints:
       - packages/services/src/task-facts/index.ts
       - packages/services/src/task-facts/contract.ts
@@ -303,7 +314,7 @@ modules:
     roots:
       - packages/services/src/remote-projects
     managed: true
-    requires: [ services, shared, project-storage ]
+    requires: [services, shared, project-storage]
     publicEntrypoints:
       - packages/services/src/remote-projects/index.ts
       - packages/services/src/remote-projects/contract.ts
@@ -328,7 +339,7 @@ modules:
     roots:
       - packages/ui/src/workspace-config-catalog
     managed: true
-    requires: [ services, shared, ui ]
+    requires: [services, shared, ui]
     publicEntrypoints:
       - packages/ui/src/workspace-config-catalog/index.ts
       - packages/ui/src/workspace-config-catalog/contract.ts
@@ -342,7 +353,7 @@ modules:
     roots:
       - packages/services/src/project-catalog
     managed: true
-    requires: [ project, remote-projects ]
+    requires: [project, remote-projects]
     publicEntrypoints:
       - packages/services/src/project-catalog/index.ts
       - packages/services/src/project-catalog/contract.ts
@@ -356,7 +367,7 @@ modules:
     roots:
       - packages/services/src/bot-project-runtime
     managed: true
-    requires: [ services, shared, remote-projects ]
+    requires: [services, shared, remote-projects]
     publicEntrypoints:
       - packages/services/src/bot-project-runtime/index.ts
       - packages/services/src/bot-project-runtime/contract.ts
@@ -369,7 +380,7 @@ modules:
     roots:
       - packages/services/src/project-workspace-navigation
     managed: true
-    requires: [ project, project-catalog, remote-projects, shared ]
+    requires: [project, project-catalog, remote-projects, shared]
     publicEntrypoints:
       - packages/services/src/project-workspace-navigation/index.ts
       - packages/services/src/project-workspace-navigation/contract.ts
@@ -382,7 +393,7 @@ modules:
     roots:
       - packages/ui/src/conversation-workspace-target
     managed: true
-    requires: [ shared, ui ]
+    requires: [shared, ui]
     publicEntrypoints:
       - packages/ui/src/conversation-workspace-target/index.ts
       - packages/ui/src/conversation-workspace-target/contract.ts
@@ -397,52 +408,77 @@ modules:
     owner: conversation
 
   - id: gen-ui-protocol
-    roots: [ packages/shared/src/gen-ui ]
+    roots: [packages/shared/src/gen-ui]
     managed: true
     requires: []
-    publicEntrypoints: [ packages/shared/src/gen-ui/index.ts, packages/shared/src/gen-ui/contract.ts ]
+    publicEntrypoints: [packages/shared/src/gen-ui/index.ts, packages/shared/src/gen-ui/contract.ts]
     layers: { domain: "." }
     owner: conversation
   - id: gen-ui-service
-    roots: [ packages/services/src/gen-ui ]
+    roots: [packages/services/src/gen-ui]
     managed: true
-    requires: [ services, shared, rpc, gen-ui-protocol, mcp-apps-protocol ]
-    publicEntrypoints: [ packages/services/src/gen-ui/index.ts, packages/services/src/gen-ui/contract.ts, packages/services/src/gen-ui/node.ts ]
+    requires: [services, shared, rpc, gen-ui-protocol, mcp-apps-protocol]
+    publicEntrypoints:
+      [
+        packages/services/src/gen-ui/index.ts,
+        packages/services/src/gen-ui/contract.ts,
+        packages/services/src/gen-ui/node.ts,
+      ]
     layers: { domain: domain, app: app, adapters: adapters }
-    layerOrder: [ domain, app, adapters ]
+    layerOrder: [domain, app, adapters]
     owner: conversation
 
   - id: gen-ui
-    roots: [ packages/ui/src/gen-ui ]
+    roots: [packages/ui/src/gen-ui]
     managed: true
-    requires: [ ui, services, gen-ui-service, gen-ui-protocol, mcp-apps-protocol, plugin-ui ]
-    publicEntrypoints: [ packages/ui/src/gen-ui/index.ts, packages/ui/src/gen-ui/contract.ts, packages/ui/src/gen-ui/host.ts ]
+    requires: [ui, services, gen-ui-service, gen-ui-protocol, mcp-apps-protocol, plugin-ui]
+    publicEntrypoints:
+      [
+        packages/ui/src/gen-ui/index.ts,
+        packages/ui/src/gen-ui/contract.ts,
+        packages/ui/src/gen-ui/host.ts,
+      ]
     layers: { domain: domain, app: app, adapters: adapters, ui: components }
-    layerOrder: [ domain, app, adapters, ui ]
+    layerOrder: [domain, app, adapters, ui]
     owner: conversation
 
   # 插件 UI（MCP Apps 沙箱）：模块边界见各模块 CONTRACT.md。
   - id: mcp-apps-protocol
-    roots: [ packages/shared/src/mcp-apps ]
+    roots: [packages/shared/src/mcp-apps]
     managed: true
     requires: []
-    publicEntrypoints: [ packages/shared/src/mcp-apps/index.ts, packages/shared/src/mcp-apps/contract.ts, packages/shared/src/mcp-apps/hostContract.ts ]
+    publicEntrypoints:
+      [
+        packages/shared/src/mcp-apps/index.ts,
+        packages/shared/src/mcp-apps/contract.ts,
+        packages/shared/src/mcp-apps/hostContract.ts,
+      ]
     layers:
       domain: "."
     owner: plugin
   - id: mcp-ui
-    roots: [ apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol/mcp-ui ]
+    roots: [apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol/mcp-ui]
     managed: true
-    requires: [ raspberrycode-cli, shared, mcp-apps-protocol ]
-    publicEntrypoints: [ apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol/mcp-ui/index.ts, apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol/mcp-ui/contract.ts ]
+    requires: [raspberrycode-cli, shared, mcp-apps-protocol]
+    publicEntrypoints:
+      [
+        apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol/mcp-ui/index.ts,
+        apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol/mcp-ui/contract.ts,
+      ]
     layers:
       app: "."
     owner: plugin
   - id: plugin-ui-bridge
-    roots: [ packages/services/src/plugin-ui-bridge ]
+    roots: [packages/services/src/plugin-ui-bridge]
     managed: true
-    requires: [ services, shared, mcp-apps-protocol ]
-    publicEntrypoints: [ packages/services/src/plugin-ui-bridge/index.ts, packages/services/src/plugin-ui-bridge/contract.ts, packages/services/src/plugin-ui-bridge/appToolsContract.ts, packages/services/src/plugin-ui-bridge/samplingContract.ts ]
+    requires: [services, shared, mcp-apps-protocol]
+    publicEntrypoints:
+      [
+        packages/services/src/plugin-ui-bridge/index.ts,
+        packages/services/src/plugin-ui-bridge/contract.ts,
+        packages/services/src/plugin-ui-bridge/appToolsContract.ts,
+        packages/services/src/plugin-ui-bridge/samplingContract.ts,
+      ]
     layers:
       app: "."
     owner: plugin
@@ -453,9 +489,8 @@ modules:
       - packages/desktop/src/preload/pluginSandbox
       - packages/desktop/src/renderer/src/plugin-sandbox
     managed: true
-    requires: [ desktop, shared, mcp-apps-protocol, gen-ui-protocol ]
-    publicEntrypoints:
-      [
+    requires: [desktop, shared, mcp-apps-protocol, gen-ui-protocol]
+    publicEntrypoints: [
         packages/desktop/src/host/pluginSandbox/index.ts,
         packages/desktop/src/host/pluginSandbox/contract.ts,
         packages/desktop/src/preload/pluginSandbox/hostBridge.ts,
@@ -463,22 +498,27 @@ modules:
         packages/desktop/src/main/pluginSandbox/contract.ts,
         # 页面兼容接口由宿主及其契约测试维护。
         packages/desktop/src/renderer/src/plugin-sandbox/aliasRuntime.ts,
-        packages/desktop/src/renderer/src/plugin-sandbox/aliasApi.ts
+        packages/desktop/src/renderer/src/plugin-sandbox/aliasApi.ts,
       ]
     layers:
       adapters: "."
     owner: plugin
   - id: plugin-ui
-    roots: [ packages/ui/src/plugin-ui ]
+    roots: [packages/ui/src/plugin-ui]
     managed: true
-    requires: [ ui, shared, services, mcp-apps-protocol, plugin-ui-bridge, plugin-sandbox ]
-    publicEntrypoints: [ packages/ui/src/plugin-ui/index.ts, packages/ui/src/plugin-ui/contract.ts, packages/ui/src/plugin-ui/hostPrimitives.ts ]
+    requires: [ui, shared, services, mcp-apps-protocol, plugin-ui-bridge, plugin-sandbox]
+    publicEntrypoints:
+      [
+        packages/ui/src/plugin-ui/index.ts,
+        packages/ui/src/plugin-ui/contract.ts,
+        packages/ui/src/plugin-ui/hostPrimitives.ts,
+      ]
     layers:
       domain: domain
       app: app
       adapters: adapters
       ui: components
-    layerOrder: [ domain, app, adapters, ui ]
+    layerOrder: [domain, app, adapters, ui]
     owner: plugin
   # remote-connection-flow：由 architecture:adopt 登记
   - id: remote-connection-flow
@@ -495,7 +535,7 @@ modules:
     layers:
       app: .
       ui: ui
-    layerOrder: [ app, ui ]
+    layerOrder: [app, ui]
     owner: remote
   # project-workflow：由 architecture:adopt 登记
   - id: project-workflow
@@ -635,7 +675,7 @@ modules:
       - apps/raspberrycode-cli/packages/core/src/tool/handlers/fill-workflow-hole.ts
       - apps/raspberrycode-cli/packages/core/tests/workflow-entrypoints
     managed: true
-    requires: [ raspberrycode-cli ]
+    requires: [raspberrycode-cli]
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/core/src/tool/handlers/amend-workflow.ts
       - apps/raspberrycode-cli/packages/core/src/tool/handlers/list-models.ts
@@ -654,7 +694,7 @@ modules:
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/core/src/tool/handlers/bash-cmd-readonly-policy.ts
       - apps/raspberrycode-cli/packages/core/src/tool/cmd-readonly/contract.ts
-    layers: {app: .}
+    layers: { app: . }
     owner: agent
 
   # MCP 的连接基础设施、配置桥接与会话消费；工具实现归工具自身，不混入等待模块。
@@ -699,7 +739,7 @@ modules:
       - apps/raspberrycode-cli/packages/adapters/src/watch/watched-source.ts
       - apps/raspberrycode-cli/packages/adapters/src/watch/contract.ts
       - apps/raspberrycode-cli/packages/adapters/src/plugins/live-inventory.ts
-    layers: {contract: contract.ts, adapters: .}
+    layers: { contract: contract.ts, adapters: . }
     owner: agent
 
   # Skill 实时目录：进程级目录快照、读快照的 SkillPort 与只追加增量的列表公告。
@@ -718,17 +758,21 @@ modules:
       - apps/raspberrycode-cli/packages/core/src/skills/contract.ts
       - apps/raspberrycode-cli/packages/adapters/src/skills/catalog.ts
       - apps/raspberrycode-cli/packages/bootstrap/src/app/dynamic-skill-catalog.ts
-    layers: {contract: contract.ts, app: .}
+    layers: { contract: contract.ts, app: . }
     owner: agent
 
   - id: plugin-discovery
-    roots: [apps/raspberrycode-cli/packages/adapters/src/plugins/discovery, apps/raspberrycode-cli/packages/adapters/tests/plugin-discovery]
+    roots:
+      [
+        apps/raspberrycode-cli/packages/adapters/src/plugins/discovery,
+        apps/raspberrycode-cli/packages/adapters/tests/plugin-discovery,
+      ]
     managed: true
     requires: [raspberrycode-cli, shared]
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/adapters/src/plugins/discovery/index.ts
       - apps/raspberrycode-cli/packages/adapters/src/plugins/discovery/contract.ts
-    layers: {contract: contract.ts, adapters: .}
+    layers: { contract: contract.ts, adapters: . }
     owner: plugin
 
   - id: tool-result-settlement
@@ -765,7 +809,7 @@ modules:
       - apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol/context-composition/index.ts
       - apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol/context-composition/tracker.ts
       - packages/services/src/raspberrycode-agent/contextCompositionClient.ts
-    layers: {app: .}
+    layers: { app: . }
     owner: agent
   # plugin-host-queries：扩展进程 P2 的插件宿主查询——敏感选项私有存储、plugins/readUserOptions、
   # plugins/mentionItems 的线格式、CLI 实现与 App 侧客户端。规格：apps/raspberrycode-cli/docs/design/v2/plugin-compat.md
@@ -787,7 +831,7 @@ modules:
       - apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol/plugin-user-options.ts
       - apps/raspberrycode-cli/packages/bootstrap/src/raspberrycode-protocol/plugin-mention-items.ts
       - packages/services/src/raspberrycode-agent/pluginHostQueriesClient.ts
-    layers: {app: .}
+    layers: { app: . }
     owner: plugin
   # remote-resident-rows-range：rowsRange 只读热会话（residency="resident-only"）的 Host 侧执行端能力确认，
   # 供手机任务列表预加载；旧 CLI 不认识该参数时 Host 直接拒绝，不触发冷恢复。
@@ -798,7 +842,7 @@ modules:
     requires: [shared, services]
     publicEntrypoints:
       - packages/services/src/raspberrycode-agent/resident-rows-range/contract.ts
-    layers: {app: .}
+    layers: { app: . }
     owner: remote
   # 官方市场工具只在接到支持卡片的输入时开放，目录排序和安装由 CLI 所有。
   - id: agent-plugin-discovery
@@ -818,7 +862,7 @@ modules:
       - apps/raspberrycode-cli/packages/contracts/src/interfaces/plugin-discovery.port.ts
       - apps/raspberrycode-cli/packages/contracts/src/tools/plugin-discovery.ts
       - apps/raspberrycode-cli/packages/core/src/tool/handlers/plugin-discovery.ts
-    layers: {app: .}
+    layers: { app: . }
     owner: plugin
   # 卡片只投影协议载荷并提交选择；不拥有安装或重载状态。
   - id: plugin-install-interaction
@@ -836,7 +880,7 @@ modules:
       - packages/shared/src/raspberrycode-protocol-v4/pluginInstall.ts
       - packages/ui/src/v4/PluginInstallCard.tsx
       - packages/ui/src/settings/PluginAutoRecommendationSetting.tsx
-    layers: {app: .}
+    layers: { app: . }
     owner: plugin
   - id: tool-discovery
     roots:
@@ -857,7 +901,7 @@ modules:
       - apps/raspberrycode-cli/packages/core/src/tool/handlers/tool-search.ts
       - apps/raspberrycode-cli/packages/core/src/tool/handlers/deferred-tool-call.ts
       - apps/raspberrycode-cli/packages/contracts/src/tools/tool-search.ts
-    layers: {app: .}
+    layers: { app: . }
     owner: agent
   # node-repl-call-ledger：node_repl 结果里可信事实的唯一来源（apps/raspberrycode-cli/docs/design/v2/tool/20-node-repl-call-ledger.md）
   - id: node-repl-call-ledger
@@ -868,7 +912,7 @@ modules:
     requires: [raspberrycode-cli]
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/node-repl-host/src/call-ledger/contract.ts
-    layers: {adapters: .}
+    layers: { adapters: . }
     owner: agent
   - id: session-features
     roots:
@@ -878,7 +922,7 @@ modules:
     requires: [raspberrycode-cli]
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/core/src/runtime/session-features/contract.ts
-    layers: {app: .}
+    layers: { app: . }
     owner: agent
   - id: provider-tool-rounds
     roots:
@@ -888,7 +932,7 @@ modules:
     requires: [raspberrycode-cli]
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/core/src/runtime/provider-tool-rounds/contract.ts
-    layers: {app: .}
+    layers: { app: . }
     owner: agent
   - id: provider-builtin-tool-compat
     roots:
@@ -898,7 +942,7 @@ modules:
     requires: []
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/adapters/src/model/provider-builtin-tool-compat/contract.ts
-    layers: {adapters: .}
+    layers: { adapters: . }
     owner: agent
   - id: conversation-quote-context
     roots:
@@ -910,7 +954,7 @@ modules:
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/core/src/runtime/conversation-quote-context/contract.ts
       - apps/raspberrycode-cli/packages/core/src/runtime/helpers/conversation-quotes.ts
-    layers: {domain: .}
+    layers: { domain: . }
     owner: agent
   - id: tool-search-comparison
     roots:
@@ -922,7 +966,7 @@ modules:
     publicEntrypoints:
       - apps/raspberrycode-cli/tools/prompt-trajectory/src/tool-search-comparison-contract/contract.ts
       - apps/raspberrycode-cli/tools/prompt-trajectory/src/tool-search-comparison.ts
-    layers: {domain: .}
+    layers: { domain: . }
     owner: agent
   - id: window-topic-resource-relay
     roots:
@@ -934,7 +978,7 @@ modules:
     publicEntrypoints:
       - packages/desktop/src/host/topic-resource-relay/contract.ts
       - packages/desktop/src/host/windowTopicResourceRelay.ts
-    layers: {adapters: .}
+    layers: { adapters: . }
     owner: desktop
   - id: channel-reply-tool
     roots:
@@ -942,7 +986,7 @@ modules:
       - apps/raspberrycode-cli/packages/core/src/tool/handlers/reply-to-channel.ts
       - apps/raspberrycode-cli/packages/core/tests/channel-reply
     managed: true
-    requires: [ shared, raspberrycode-cli ]
+    requires: [shared, raspberrycode-cli]
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/core/src/tool/handlers/reply-to-channel.ts
       - apps/raspberrycode-cli/packages/core/src/tool/channel-reply/contract.ts
@@ -959,7 +1003,7 @@ modules:
     publicEntrypoints:
       - apps/raspberrycode-cli/packages/core/src/tool/handlers/read-topic-resource.ts
       - apps/raspberrycode-cli/packages/core/src/tool/topic-resource/contract.ts
-    layers: {app: .}
+    layers: { app: . }
     owner: agent
   # bot-topic-history-attachment：登记既有话题历史附件构造，提示改指向 ReadTopicResource 时纳管。
   - id: bot-topic-history-attachment
@@ -971,7 +1015,7 @@ modules:
     publicEntrypoints:
       - packages/services/src/bots/topicHistoryAttachment.ts
       - packages/services/src/bots/topic-history-attachment/contract.ts
-    layers: {app: .}
+    layers: { app: . }
     owner: conversation
 
   # composer-toolbar-layout：登记既有 DOM 布局入口，不改调用路径。
@@ -1221,7 +1265,7 @@ modules:
       - packages/shared/src/request-security-edition/policy.ts
       - packages/shared/src/request-security-edition/verification-policy.ts
       - packages/shared/src/request-security-edition/contract.ts
-    layers: {adapters: .}
+    layers: { adapters: . }
     owner: request-security
 
   # local-ttft-contract：由 architecture:adopt 登记
@@ -1404,7 +1448,7 @@ modules:
     publicEntrypoints:
       - apps/raspberrycode-cli/tools/provider-regression/index.ts
       - apps/raspberrycode-cli/tools/provider-regression/contract.ts
-    layers: {adapters: .}
+    layers: { adapters: . }
     owner: agent
   # session-lifecycle：由 architecture:adopt 登记
   - id: session-lifecycle
@@ -1526,7 +1570,7 @@ modules:
     managed: true
     requires: [ui]
     publicEntrypoints: [packages/ui/src/ToolCallBlocks/session/contract.ts]
-    layers: {ui: "."}
+    layers: { ui: "." }
     owner: conversation
   # extension-host-protocol：扩展进程三方共用的纯 schema、类型与纯函数（docs/plugins/extension-host.md §4）。
   - id: extension-host-protocol
@@ -1831,9 +1875,8 @@ modules:
       adapters: .
     owner: runtime
 
-
   - id: web
-    roots: [ packages/web/src ]
+    roots: [packages/web/src]
     managed: false
   - id: context-usage-breakdown
     roots:
@@ -1931,7 +1974,6 @@ modules:
     layers:
       ui: .
     owner: conversation
-
 
   # share-cloudflare：Cloudflare Worker 分享 API 与远控 relay PoC（apps/share-cloudflare）。
   # 独立部署单元，只依赖 Workers 运行时与 D1/DO 绑定，不引用仓库内其它模块。
@@ -2045,7 +2087,7 @@ exceptions:
     reason: 已准入的引用模型材料拼装只在引用带批注时追加一句说明（docs/ui/conversation-selection-side-chat.md「选区批注」）；仍是 withConversationQuotes 的唯一实现，canonical 正文与 Bot 投递边界不变，接管整个 core 包不在本次范围内。
   - id: side-pane-full-view-shortcut-command-edit
     rule: unmanaged-new-file
-    paths: [ packages/shared/src/shortcutCommands.ts ]
+    paths: [packages/shared/src/shortcutCommands.ts]
     reason: 已准入的快捷键命令表只追加一条 toggleSidePaneFullView 命令（Side Pane 完整视图，docs/ui/side-pane-full-view.md）；命令表仍是唯一数据源，签名与模块边界不变，接管整个 shared 包不在本次范围内。
   - id: browser-session-recent-visits-ui
     rule: unmanaged-new-file
@@ -2054,7 +2096,10 @@ exceptions:
     reason: Session 最近访问仅为 renderer 内存态展示数据，复用既有 UI store 与浏览器 owner，不改变 UI 模块边界或跨层契约。
   - id: raspberrycode-site-deploy-runtime-template
     rule: unmanaged-new-file
-    paths: [apps/raspberrycode-cli/packages/raspberrycode-site-plugin/skills/site-deploy/templates/static-server.mjs]
+    paths:
+      [
+        apps/raspberrycode-cli/packages/raspberrycode-site-plugin/skills/site-deploy/templates/static-server.mjs,
+      ]
     reason: site-deploy 技能复制进用户部署包的静态站服务器模板，只在 Sites runner 的容器里由 start.sh 执行；仓库代码不 import 它，也不属于任何运行时模块。同目录的 start.sh 模板是 shell，不受本规则约束。
   - id: opensource-cua-broker-placeholder
     rule: unmanaged-new-file
@@ -2062,7 +2107,7 @@ exceptions:
     reason: 导出时此路径由公开占位包提供，只报告 Computer Use 不可用。真实 broker 实现在 producer 的 src 目录，继续按其架构规则检查。
   - id: opensource-cua-test-project-config
     rule: unmanaged-new-file
-    paths: [ packages/raspberrycode-cua/vitest.config.ts ]
+    paths: [packages/raspberrycode-cua/vitest.config.ts]
     reason: 该文件只装配测试项目，开源占位版本用于保持根单测入口可运行；不包含 producer 运行逻辑，不为同目录实现文件开放例外。
   - id: image-preview-editor-shared-entries
     rule: unmanaged-new-file
@@ -2074,7 +2119,7 @@ exceptions:
     reason: 图片预览编辑器按上游模块清单拆出的 hook、浏览器下载/复制工具与 v4 mention 入口，均由 packages/ui/src/image-preview-editor/module.ts 统一声明，复用既有 file-menu 与预览 owner；不改变模块边界，也不接管整个 ui 目录。
   - id: shared-vitest-project-config
     rule: unmanaged-new-file
-    paths: [ packages/shared/vitest.config.ts ]
+    paths: [packages/shared/vitest.config.ts]
     reason: packages/shared 的单测项目配置只装配测试环境与别名，不参与运行时代码；不改变 shared 模块边界。
   - id: project-location-cache-recovery-existing-edit
     rule: unmanaged-new-file
@@ -2115,11 +2160,11 @@ exceptions:
     reason: 在已存在的 CLI 能力查询入口补充 GenUI 上下文能力检查，防止旧 CLI 静默丢弃状态；保持既有 services/agent 边界，不扩展本次修复为整个 raspberrycode-agent 模块接管。
   - id: connection-log-secret-token-unmanaged-edit
     rule: unmanaged-new-file
-    paths: [ packages/shared/src/source-server/connectionLog.ts ]
+    paths: [packages/shared/src/source-server/connectionLog.ts]
     reason: 已存在的连接日志过滤函数只把已知秘密从子串替换改为完整 token 匹配，修复短密码反推泄露；签名与模块边界不变，接管整个 shared 包不在本次修复范围内。
   - id: connection-errors-econnreset-unmanaged-edit
     rule: unmanaged-new-file
-    paths: [ packages/shared/src/source-server/connectionErrors.ts ]
+    paths: [packages/shared/src/source-server/connectionErrors.ts]
     reason: 已存在的连接错误归一化码表补一项 ECONNRESET → remote-host-unreachable，修复在线断连恢复失败被误报为预检失败；签名与模块边界不变，接管整个 shared 包不在本次修复范围内。
   - id: remote-authentication-unsupported-presentation-unmanaged-edit
     rule: unmanaged-new-file
@@ -2131,7 +2176,7 @@ exceptions:
     reason: 已有连接日志封装透传 TransportContext 已定义的 level，使低版本 glibc 提示保留 warn；Host 仍是唯一日志 owner，签名与模块边界不变，接管整个 desktop 包不在本次范围内。
   - id: client-config-public-field-unmanaged-edit
     rule: unmanaged-new-file
-    paths: [ packages/shared/src/clientConfig.ts ]
+    paths: [packages/shared/src/clientConfig.ts]
     reason: Existing upstream public config parser gains one validated recommendation field; ownership and module boundaries remain unchanged, and adopting the shared package is outside this change.
   - id: draft-model-migration-composer-files
     rule: unmanaged-new-file
@@ -2151,7 +2196,7 @@ exceptions:
     reason: 现有配置读取器新增宿主注入的可选 JWT，并隔离身份缓存和 CDN 请求头；不新增源码文件或改变服务与下载器的 owner，整包架构接管不属于本次请求头修复。
   - id: highspeed-fallback-snapshot-unmanaged-edit
     rule: unmanaged-new-file
-    paths: [ apps/raspberrycode-cli/packages/core/src/runtime/methods/turn-execution-fallback.ts ]
+    paths: [apps/raspberrycode-cli/packages/core/src/runtime/methods/turn-execution-fallback.ts]
     reason: 合并已存在于 staging 的加速卡回退模块，仅将可变 Session 读取替换为本轮固定候选；保持现有 Core 模块边界，不在同步分支时机械拆分整个 runtime。
   - id: session-owned-workflow-shutdown-existing-files
     rule: unmanaged-new-file
@@ -2188,7 +2233,8 @@ exceptions:
     reason: 已有 turn 工具可见性 owner 仅增加当前 automation 自暂停的反向可见性规则；不新增跨模块依赖或 owner，接管整个 raspberrycode-cli runtime 超出本次缺陷修复范围。
   - id: compact-bundle-reminder-builder-unmanaged-edit
     rule: unmanaged-new-file
-    paths: [apps/raspberrycode-cli/packages/core/src/runtime/methods/runtime-reminder-persistence.ts]
+    paths:
+      [apps/raspberrycode-cli/packages/core/src/runtime/methods/runtime-reminder-persistence.ts]
     reason: 已入库的隐藏提醒落盘函数拆出只构建记录的函数，供 compaction 把公告、summary 与附件交给同一个 store 事务；记录不再写 tools 字段，中断标记按普通 user 文本取正文；Core 模块边界不变，接管整个 runtime 目录不在本次范围内。
   - id: tool-search-schema-key-order-unmanaged-edit
     rule: unmanaged-new-file
@@ -2234,7 +2280,7 @@ exceptions:
     reason: Existing upstream shortcut components and keycap primitive edited for shared controls, responsive layout and save admission; adopting the entire settings directory requires a separate boundary refactor.
   - id: sidebar-workflow-tooltip-existing-ui-edit
     rule: unmanaged-new-file
-    paths: [ packages/ui/src/components/workflow-run-line/WorkflowRunRail.tsx ]
+    paths: [packages/ui/src/components/workflow-run-line/WorkflowRunRail.tsx]
     reason: Existing upstream workflow rail edited only to adapt native titles within the sidebar tooltip scope; workflow ownership and imports remain unchanged except for the shared UI tooltip adapter.
   - id: onboarding-existing-module-edit
     rule: unmanaged-new-file
@@ -2248,22 +2294,22 @@ exceptions:
     reason: 已有的主动任务推荐设置行只增加 SettingsRow 的稳定定位 id，不改变引导记录读写和模块依赖；搜索实现独立登记在 settings-search 模块，不把现有引导设置迁入搜索模块。
   - id: remote-connection-flow-existing-size
     rule: max-file-lines
-    paths: [ packages/ui/src/remote-connection-flow/index.ts ]
+    paths: [packages/ui/src/remote-connection-flow/index.ts]
     reason: Preserve the existing single hook owner and closure; module adoption must not mechanically split state to satisfy line counts.
   - id: project-repository-worktree-placeholder-size
     rule: max-file-lines
-    paths: [ packages/services/src/project-storage/project-repository.ts ]
+    paths: [packages/services/src/project-storage/project-repository.ts]
     reason: >-
       同步上游 worktree 放置（worktree_root / cwd / workspacePath 分离）时保留本仓库的
       placeholder_at 占位时刻语义，两套列与读取路径必须共用同一事务写入点；机械拆分会让
       tasks 表的唯一写入 owner 分裂，行数超出由本例外登记，后续单独重构再删除。
   - id: gen-ui-tweak-runtime-size
     rule: max-file-lines
-    paths: [ packages/desktop/src/renderer/src/plugin-sandbox/genUiTweakRuntime.js ]
+    paths: [packages/desktop/src/renderer/src/plugin-sandbox/genUiTweakRuntime.js]
     reason: Keep parameter binding and registration lifecycle together; runtime-manifest.json and tests verify file integrity.
   - id: gen-ui-tweak-runtime-lint
     rule: disable-count
-    paths: [ packages/desktop/src/renderer/src/plugin-sandbox/genUiTweakRuntime.js ]
+    paths: [packages/desktop/src/renderer/src/plugin-sandbox/genUiTweakRuntime.js]
     reason: Allow the control-character validation regex and the single-file parameter-control runtime.
   - id: workflow-amend-provider-boundary-unmanaged-edit
     rule: unmanaged-new-file
@@ -2572,11 +2618,14 @@ exceptions:
 
   - id: zcode-site-deploy-runtime-template
     rule: unmanaged-new-file
-    paths: [apps/raspberrycode-cli/packages/raspberrycode-site-plugin/skills/site-deploy/templates/static-server.mjs]
+    paths:
+      [
+        apps/raspberrycode-cli/packages/raspberrycode-site-plugin/skills/site-deploy/templates/static-server.mjs,
+      ]
     reason: site-deploy 技能复制进用户部署包的静态站服务器模板，只在 Sites runner 的容器里由 start.sh 执行；仓库代码不 import 它，也不属于任何运行时模块。同目录的 start.sh 模板是 shell，不受本规则约束。
   - id: self-hosted-windows-cua-implementation
     rule: unmanaged-new-file
-    paths: [ packages/raspberrycode-cua/src/** ]
+    paths: [packages/raspberrycode-cua/src/**]
     reason: 自研 Windows 电脑控制的实现文件（spec：docs/cua/2026-11-19-windows-cua-self-hosted-spec.md）。该包是独立的 producer 包，公共契约已由 package.json 的 exports 与根目录 .d.ts 完整声明，新增 src/ 是实现 private 内部而非新边界；不 adopt 为受管模块是为了让上游同步该目录时冲突面最小（同步策略见 spec §2）。
   - id: opensource-tool-search-comment-cleanup
     rule: unmanaged-new-file
@@ -2586,7 +2635,7 @@ exceptions:
     reason: 已有上游文件仅去掉两行产品对标注释；去除注释后的 TypeScript 输出与 staging 完全一致。契约、实现和模块边界不变，整目录接管不在本次开源整理范围内；后续逻辑修改须重新核对模块治理。
   - id: auto-update-service-size
     rule: max-file-lines
-    paths: [ packages/desktop/src/main/autoUpdate/autoUpdateService.ts ]
+    paths: [packages/desktop/src/main/autoUpdate/autoUpdateService.ts]
     reason: >-
       0.2.8 已把纯函数部分（isVersionSkipped / buildReleaseNotesPayload /
       deriveManualCheckResultFromState / resolveMirrorPrefix）拆到 updatePayloads.ts，
@@ -2597,7 +2646,7 @@ exceptions:
       应先把回退状态机整体迁成一个 class 再拆文件，而不是按行切割。
   - id: settings-machine-unmanaged-edit
     rule: unmanaged-new-file
-    paths: [ packages/ui/src/settings/SettingsMachine.tsx ]
+    paths: [packages/ui/src/settings/SettingsMachine.tsx]
     reason: Admitted upstream file edited only to remove settings notices; adopting packages/ui/src/settings needs a separate module boundary refactor.
   - id: raspberrycode-brand-string-sweep-unmanaged-edit
     rule: unmanaged-new-file
@@ -2697,3 +2746,29 @@ exceptions:
       - packages/shared/src/user-info.ts
     reason: 删除 OAuth 登录后，从 packages/shared/src/oauth.ts 拆出的三个小模块只保留仍被消费的共享事实（凭据解密错误判定、内置 Provider ID、用户信息类型），不新增边界；shared 为 legacy（managed:false），接管整个 shared 目录需要独立的模块边界重构，不在本次删除范围内。
 
+  - id: global-memory-unmanaged-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/raspberrycode-cli/packages/cli/src/command-center/handlers/memory.ts
+      - apps/raspberrycode-cli/packages/cli/src/memory-command.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-candidates.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-conflict.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-delete.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-fact.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-index.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-memory-service.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-memory-sync.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-promotion.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-reference.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-root.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-stale.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-sync-state.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-tombstone.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/global-write.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/machine-id.ts
+      - apps/raspberrycode-cli/packages/core/src/memory/global/secret-sanitizer.ts
+      - apps/raspberrycode-cli/packages/core/src/runtime/helpers/global-memory-index.ts
+      - apps/raspberrycode-cli/packages/core/src/runtime/helpers/global-memory-promotion.ts
+      - apps/raspberrycode-cli/packages/core/src/runtime/methods/global-memory-sync.ts
+      - packages/desktop/src/host/remoteGlobalMemorySync.ts
+    reason: Global Memory 功能新增的存储、晋升、同步与 CLI/Settings 入口文件，均落在既有 memory/runtime/host 职责链内，不新增跨模块边界；raspberrycode-cli 与 desktop 均为 legacy（managed:false），接管整个 core/cli/host 目录需要独立的模块边界重构，不在本次功能范围内。

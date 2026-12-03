@@ -6,6 +6,12 @@ import {
   type MemoryExtractionSnapshot,
 } from "../../memory/extraction.js";
 import { runMemoryAgentLoop } from "../../memory/memory-agent-loop.js";
+import { writeGlobalCandidatesFromProjectMemory } from "../../memory/global/global-candidates.js";
+import { writeGlobalReferenceCandidatesFromProjectMemory } from "../../memory/global/global-reference.js";
+import {
+  resolveGlobalCandidatesRoot,
+  resolveGlobalReferenceCandidatesRoot,
+} from "../../memory/global/global-root.js";
 import { scanMemoryManifest } from "../../memory/recall/index.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import {
@@ -43,6 +49,18 @@ export function scheduleProjectMemoryExtraction(
   if (runtime.isRemoteWorkspace()) return;
   if (!runtime.sessionStore || !runtime.fileSystemPort) return;
 
+  const globalCandidatesRoot =
+    runtime.config.memory?.global?.enabled === true && runtime.config.memory.cliStorageRoot
+      ? resolveGlobalCandidatesRoot({ cliStorageRoot: runtime.config.memory.cliStorageRoot })
+      : undefined;
+  const globalReferenceCandidatesRoot =
+    runtime.config.memory?.global?.enabled === true && runtime.config.memory.cliStorageRoot
+      ? resolveGlobalReferenceCandidatesRoot({
+          cliStorageRoot: runtime.config.memory.cliStorageRoot,
+        })
+      : undefined;
+  const projectKey = runtime.config.memory?.workspaceIdentity ?? runtime.workspaceRoot;
+
   const snapshotBase = captureProjectMemoryAgentContext(runtime, {
     memoryRoot,
     model: input.model,
@@ -71,6 +89,9 @@ export function scheduleProjectMemoryExtraction(
         ...snapshotBase,
         boundaryMessageId: snapshotBoundaryMessageId,
         durableMessages: activeMessages.slice(0, boundaryIndex + 1),
+        globalCandidatesRoot,
+        globalReferenceCandidatesRoot,
+        projectKey,
       };
     },
   );
@@ -155,6 +176,32 @@ async function executeProjectMemoryExtraction(
         workingDirectory: input.snapshot.workingDirectory,
         workspaceRoot: input.snapshot.workspaceRoot,
       });
+      if (input.snapshot.globalCandidatesRoot && input.snapshot.projectKey) {
+        const observedAt = runtime.now().toISOString();
+        const sinceMs = runtime.now().getTime() - 10 * 60 * 1000;
+        await writeGlobalCandidatesFromProjectMemory({
+          fileSystem: runtime.fileSystemPort!,
+          projectMemoryRoot: input.snapshot.memoryRoot,
+          candidatesRoot: input.snapshot.globalCandidatesRoot,
+          projectKey: input.snapshot.projectKey,
+          sessionId: runtime.sessionId,
+          observedAt,
+          sinceMs,
+          trace: input.snapshot.traceContext,
+        });
+        if (input.snapshot.globalReferenceCandidatesRoot) {
+          await writeGlobalReferenceCandidatesFromProjectMemory({
+            fileSystem: runtime.fileSystemPort!,
+            projectMemoryRoot: input.snapshot.memoryRoot,
+            candidatesRoot: input.snapshot.globalReferenceCandidatesRoot,
+            projectKey: input.snapshot.projectKey,
+            sessionId: runtime.sessionId,
+            observedAt,
+            sinceMs,
+            trace: input.snapshot.traceContext,
+          });
+        }
+      }
       telemetry.finishCompleted();
       return "success" as const;
     } catch (error) {

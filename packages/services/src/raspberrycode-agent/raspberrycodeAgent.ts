@@ -10,7 +10,11 @@ import type {
 /* eslint-disable max-lines -- RaspberryCode agent service 接口集中声明 protocol/session/workspace 方法，拆分会增加 service descriptor 迁移成本。 */
 import type { Event, IDisposable } from "@raspberrycode/rpc";
 import { ServiceChannels } from "@raspberrycode/shared";
-import type { AppUsageRange, AppUsageSnapshot, RaspberryCodeTaskTokenUsageResult } from "@raspberrycode/shared";
+import type {
+  AppUsageRange,
+  AppUsageSnapshot,
+  RaspberryCodeTaskTokenUsageResult,
+} from "@raspberrycode/shared";
 import type { DynamicWorkflowMode } from "@raspberrycode/shared";
 import type { RaspberryCodeAutomation, RaspberryCodeAutomationRun } from "@raspberrycode/shared";
 import type {
@@ -87,6 +91,8 @@ import type {
   RaspberryCodeWorkspaceGenerateTextParams,
   RaspberryCodeWorkspaceHookTrustGrantResult,
   RaspberryCodeAutomationBotDeliveryTarget,
+  RaspberryCodeGlobalMemorySyncSnapshot,
+  RaspberryCodeSessionSyncGlobalMemoryResult,
 } from "@raspberrycode/shared";
 import type {
   ClientHello,
@@ -219,7 +225,8 @@ export interface RaspberryCodeAgentWorkspaceRuntimeIdentity {
   workspaceKey: string;
 }
 
-export const RASPBERRYCODE_AGENT_RUNTIME_UNAVAILABLE_CODE = "RASPBERRYCODE_AGENT_RUNTIME_UNAVAILABLE";
+export const RASPBERRYCODE_AGENT_RUNTIME_UNAVAILABLE_CODE =
+  "RASPBERRYCODE_AGENT_RUNTIME_UNAVAILABLE";
 
 export type RaspberryCodeAgentRuntimePolicy = "start-if-needed" | "existing-only";
 
@@ -324,6 +331,10 @@ export interface RaspberryCodeAgentCompactParams extends RaspberryCodeAgentSessi
   inputId?: string;
   instructions?: string;
   expectedRevision?: number;
+}
+
+export interface RaspberryCodeAgentSyncGlobalMemoryParams extends RaspberryCodeAgentSessionTarget {
+  snapshot: RaspberryCodeGlobalMemorySyncSnapshot;
 }
 
 export interface RaspberryCodeAgentGoalParams extends RaspberryCodeAgentSessionTarget {
@@ -436,8 +447,7 @@ export interface RaspberryCodeAgentConversationRowsRangeParams extends Raspberry
 }
 
 /** 输入预测：只读草稿建议，不写会话状态。 */
-export interface RaspberryCodeAgentConversationInputPredictionParams
-  extends RaspberryCodeAgentSessionTarget {
+export interface RaspberryCodeAgentConversationInputPredictionParams extends RaspberryCodeAgentSessionTarget {
   /** 客户端可见的会话修订号；用于丢弃跨修订的过期建议。 */
   revision: number;
   draft?: string;
@@ -616,7 +626,10 @@ export type RaspberryCodeAgentServiceEvent =
       requestId: string;
       response: RaspberryCodeUserInputResponse;
     }
-  | { type: "providerRuntimeHeaders.request"; request: RaspberryCodeProviderRuntimeHeadersRequestParams }
+  | {
+      type: "providerRuntimeHeaders.request";
+      request: RaspberryCodeProviderRuntimeHeadersRequestParams;
+    }
   | { type: "snapshot"; snapshot: RaspberryCodeSessionStateSnapshot };
 
 export interface RaspberryCodeAgentAppRuntimePreferences {
@@ -646,7 +659,9 @@ export interface IRaspberryCodeAgentService {
   onDynamicStorageStartupState(
     params: RaspberryCodeAgentWorkspaceTarget,
   ): Event<RaspberryCodeAgentStorageStartupSnapshot>;
-  initialize(params: RaspberryCodeAgentWorkspaceTarget): Promise<RaspberryCodeAgentInitializeResult>;
+  initialize(
+    params: RaspberryCodeAgentWorkspaceTarget,
+  ): Promise<RaspberryCodeAgentInitializeResult>;
   /**
    * 同步 App 全局运行时偏好到所有已活动 workspace；不得为此启动空闲 Agent。
    */
@@ -660,20 +675,30 @@ export interface IRaspberryCodeAgentService {
   getWorkspaceRuntimeIdentity(
     params: RaspberryCodeAgentWorkspaceTarget,
   ): Promise<RaspberryCodeAgentWorkspaceRuntimeIdentity>;
-  createSession(params: RaspberryCodeAgentCreateSessionParams): Promise<RaspberryCodeSessionStateSnapshot>;
-  resumeSession(params: RaspberryCodeAgentResumeSessionParams): Promise<RaspberryCodeSessionStateSnapshot>;
+  createSession(
+    params: RaspberryCodeAgentCreateSessionParams,
+  ): Promise<RaspberryCodeSessionStateSnapshot>;
+  resumeSession(
+    params: RaspberryCodeAgentResumeSessionParams,
+  ): Promise<RaspberryCodeSessionStateSnapshot>;
   listSessions(params: RaspberryCodeAgentListSessionsParams): Promise<RaspberryCodeSessionInfo[]>;
   listSessionSubagents(
     params: RaspberryCodeAgentListSessionSubagentsParams,
   ): Promise<RaspberryCodeSessionSubagentsResult>;
   getAppUsageStats(params: RaspberryCodeAgentAppUsageParams): Promise<AppUsageSnapshot>;
-  getTaskTokenUsage(params: RaspberryCodeAgentTaskTokenUsageParams): Promise<RaspberryCodeTaskTokenUsageResult>;
-  readSession(params: RaspberryCodeAgentReadSessionParams): Promise<RaspberryCodeSessionStateSnapshot>;
+  getTaskTokenUsage(
+    params: RaspberryCodeAgentTaskTokenUsageParams,
+  ): Promise<RaspberryCodeTaskTokenUsageResult>;
+  readSession(
+    params: RaspberryCodeAgentReadSessionParams,
+  ): Promise<RaspberryCodeSessionStateSnapshot>;
   readSessionMessages(
     params: RaspberryCodeAgentReadSessionMessagesParams,
   ): Promise<RaspberryCodeMessageWithParts[]>;
   readSessionDebug(params: RaspberryCodeAgentSessionTarget): Promise<SessionDebugSnapshot>;
-  readSessionEvents(params: RaspberryCodeAgentReadSessionEventsParams): Promise<RaspberryCodeSessionEvent[]>;
+  readSessionEvents(
+    params: RaspberryCodeAgentReadSessionEventsParams,
+  ): Promise<RaspberryCodeSessionEvent[]>;
   readWorkspacePresentation(
     params: RaspberryCodeAgentReadWorkspacePresentationParams,
   ): Promise<RaspberryCodeWorkspacePresentation>;
@@ -681,7 +706,9 @@ export interface IRaspberryCodeAgentService {
   grantWorkspaceHookTrust(
     params: RaspberryCodeAgentGrantWorkspaceHookTrustParams,
   ): Promise<RaspberryCodeWorkspaceHookTrustGrantResult>;
-  listMcpServerStatuses(params: RaspberryCodeAgentListMcpServerStatusesParams): Promise<RaspberryCodeMcpListResult>;
+  listMcpServerStatuses(
+    params: RaspberryCodeAgentListMcpServerStatusesParams,
+  ): Promise<RaspberryCodeMcpListResult>;
   /** 只读测量会话/工作区数据占用；不拉起新 runtime，只观察现有载体。 */
   measureSessionData(
     params: RaspberryCodeAgentMeasureSessionDataParams,
@@ -721,7 +748,9 @@ export interface IRaspberryCodeAgentService {
   closeMcpUiInstance(
     params: import("../plugin-ui-bridge/contract.js").PluginUiPluginScope,
   ): Promise<void>;
-  readMcpResource(params: RaspberryCodeAgentReadMcpResourceParams): Promise<RaspberryCodeMcpReadResourceResult>;
+  readMcpResource(
+    params: RaspberryCodeAgentReadMcpResourceParams,
+  ): Promise<RaspberryCodeMcpReadResourceResult>;
   /** 插件 UI：UI 发起的工具调用；复用既有权限审批，不产生 transcript row。 */
   sampleMcpApp(
     params: import("../plugin-ui-bridge/samplingContract.js").PluginUiSamplingParams,
@@ -729,7 +758,9 @@ export interface IRaspberryCodeAgentService {
   cancelMcpAppSampling(
     params: import("../plugin-ui-bridge/samplingContract.js").PluginUiCancelSamplingParams,
   ): Promise<{ cancelled: boolean }>;
-  callMcpToolForUi(params: RaspberryCodeAgentCallMcpToolForUiParams): Promise<RaspberryCodeMcpUiCallToolResult>;
+  callMcpToolForUi(
+    params: RaspberryCodeAgentCallMcpToolForUiParams,
+  ): Promise<RaspberryCodeMcpUiCallToolResult>;
   /** 插件 UI 取消带 callId 的进行中 UI 工具调用；agent 侧 abort 到 MCP client。 */
   cancelMcpToolCallForUi(
     params: RaspberryCodeAgentCancelMcpToolCallForUiParams,
@@ -745,8 +776,12 @@ export interface IRaspberryCodeAgentService {
   listMcpResourceTemplatesForUi(
     params: RaspberryCodeAgentListMcpResourcesForUiParams,
   ): Promise<RaspberryCodeMcpUiListResourceTemplatesResult>;
-  subscribeMcpResourceForUi(params: RaspberryCodeAgentMcpResourceSubscriptionForUiParams): Promise<void>;
-  unsubscribeMcpResourceForUi(params: RaspberryCodeAgentMcpResourceSubscriptionForUiParams): Promise<void>;
+  subscribeMcpResourceForUi(
+    params: RaspberryCodeAgentMcpResourceSubscriptionForUiParams,
+  ): Promise<void>;
+  unsubscribeMcpResourceForUi(
+    params: RaspberryCodeAgentMcpResourceSubscriptionForUiParams,
+  ): Promise<void>;
   /** App-Provided Tools：页面工具登记 / 注销与模型调用的认领 / 回传（信箱投递走 v4 live 增量）。 */
   registerAppToolsForUi(
     params: RaspberryCodeAgentRegisterAppToolsForUiParams,
@@ -766,8 +801,12 @@ export interface IRaspberryCodeAgentService {
   ): Promise<RaspberryCodePluginsListUiSurfacesResult>;
   // 已保存工作流的 GUI 中枢：workspace 级、无会话，每次调用现扫 `<cwd>/.raspberrycode/workflows/`。
   // 全局档传 `scope: "global"`：带 workspace 就用它当载体，不带则由 services 层自选本机载体运行时。
-  listSavedWorkflows(params: RaspberryCodeAgentListSavedWorkflowsParams): Promise<RaspberryCodeWorkflowsListResult>;
-  getSavedWorkflow(params: RaspberryCodeAgentGetSavedWorkflowParams): Promise<RaspberryCodeWorkflowsGetResult>;
+  listSavedWorkflows(
+    params: RaspberryCodeAgentListSavedWorkflowsParams,
+  ): Promise<RaspberryCodeWorkflowsListResult>;
+  getSavedWorkflow(
+    params: RaspberryCodeAgentGetSavedWorkflowParams,
+  ): Promise<RaspberryCodeWorkflowsGetResult>;
   updateSavedWorkflowMeta(
     params: RaspberryCodeAgentUpdateSavedWorkflowMetaParams,
   ): Promise<RaspberryCodeWorkflowsUpdateMetaResult>;
@@ -779,7 +818,9 @@ export interface IRaspberryCodeAgentService {
   ): Promise<RaspberryCodeWorkflowsRunsResult>;
   // 在项目档 / 全局档之间移动同名文件：
   // `workspace` 是载体（移到项目传目标项目、移到全局传源项目），`to` 是落点档；不覆盖已存在的目标。
-  moveSavedWorkflow(params: RaspberryCodeAgentMoveSavedWorkflowParams): Promise<RaspberryCodeWorkflowsMoveResult>;
+  moveSavedWorkflow(
+    params: RaspberryCodeAgentMoveSavedWorkflowParams,
+  ): Promise<RaspberryCodeWorkflowsMoveResult>;
   // 完成卡的「直接保存」（docs/dynamic-workflow/transcript-and-notifications.md）：按 runId 从
   // journal 取这次 run 实际跑过的脚本落盘，不经模型回合。两者都必带 workspace（journal 在那里）。
   saveSavedWorkflowFromRun(
@@ -796,7 +837,9 @@ export interface IRaspberryCodeAgentService {
   onDynamicPluginOperationProgress(
     operationId: string,
   ): Event<RaspberryCodePluginOperationProgressNotification>;
-  getPluginsOverview(params: RaspberryCodeAgentPluginViewParams): Promise<RaspberryCodePluginsOverviewResult>;
+  getPluginsOverview(
+    params: RaspberryCodeAgentPluginViewParams,
+  ): Promise<RaspberryCodePluginsOverviewResult>;
   /**
    * 资源管理器：枚举本 Host 内全部本地 Agent 进程（含 plugin / mcp-status 泳道），
    * 并向每个存活 runtime 请求 `process/childProcesses`；单个 runtime 失败只让它的 children 为空。
@@ -813,32 +856,54 @@ export interface IRaspberryCodeAgentService {
   updatePluginMarketplace(
     params: RaspberryCodeAgentUpdatePluginMarketplaceParams,
   ): Promise<RaspberryCodePluginsMarketplaceMutationResult>;
-  installPlugin(params: RaspberryCodeAgentInstallPluginParams): Promise<RaspberryCodePluginsInstallResult>;
+  installPlugin(
+    params: RaspberryCodeAgentInstallPluginParams,
+  ): Promise<RaspberryCodePluginsInstallResult>;
   cancelPluginOperation(
     params: RaspberryCodeAgentCancelPluginOperationParams,
   ): Promise<RaspberryCodePluginsCancelOperationResult>;
-  uninstallPlugin(params: RaspberryCodeAgentUninstallPluginParams): Promise<RaspberryCodePluginsUninstallResult>;
-  updatePlugin(params: RaspberryCodeAgentUpdatePluginParams): Promise<RaspberryCodePluginsInstallResult>;
+  uninstallPlugin(
+    params: RaspberryCodeAgentUninstallPluginParams,
+  ): Promise<RaspberryCodePluginsUninstallResult>;
+  updatePlugin(
+    params: RaspberryCodeAgentUpdatePluginParams,
+  ): Promise<RaspberryCodePluginsInstallResult>;
   restoreBuiltinPlugin(
     params: RaspberryCodeAgentRestoreBuiltinPluginParams,
   ): Promise<RaspberryCodePluginsRestoreBuiltinResult>;
-  configurePlugin(params: RaspberryCodeAgentConfigurePluginParams): Promise<RaspberryCodePluginsConfigureResult>;
+  configurePlugin(
+    params: RaspberryCodeAgentConfigurePluginParams,
+  ): Promise<RaspberryCodePluginsConfigureResult>;
   resetPluginConfig(
     params: RaspberryCodeAgentResetPluginConfigParams,
   ): Promise<RaspberryCodePluginsConfigureResult>;
-  validatePlugin(params: RaspberryCodeAgentValidatePluginParams): Promise<RaspberryCodePluginsValidateResult>;
-  describePlugin(params: RaspberryCodeAgentDescribePluginParams): Promise<RaspberryCodePluginsDescribeResult>;
-  setPluginEnabled(params: RaspberryCodeAgentSetPluginEnabledParams): Promise<RaspberryCodePluginsSetEnabledResult>;
+  validatePlugin(
+    params: RaspberryCodeAgentValidatePluginParams,
+  ): Promise<RaspberryCodePluginsValidateResult>;
+  describePlugin(
+    params: RaspberryCodeAgentDescribePluginParams,
+  ): Promise<RaspberryCodePluginsDescribeResult>;
+  setPluginEnabled(
+    params: RaspberryCodeAgentSetPluginEnabledParams,
+  ): Promise<RaspberryCodePluginsSetEnabledResult>;
   // ---- 定时任务(automation)管理 ----
   listAutomations(params: RaspberryCodeAgentWorkspaceTarget): Promise<RaspberryCodeAutomation[]>;
   listAllAutomations(): Promise<RaspberryCodeAutomation[]>;
-  createAutomation(params: RaspberryCodeAgentCreateAutomationParams): Promise<RaspberryCodeAutomation>;
-  updateAutomation(params: RaspberryCodeAgentUpdateAutomationParams): Promise<RaspberryCodeAutomation | null>;
+  createAutomation(
+    params: RaspberryCodeAgentCreateAutomationParams,
+  ): Promise<RaspberryCodeAutomation>;
+  updateAutomation(
+    params: RaspberryCodeAgentUpdateAutomationParams,
+  ): Promise<RaspberryCodeAutomation | null>;
   deleteAutomation(params: RaspberryCodeAgentAutomationIdParams): Promise<void>;
   setAutomationEnabled(params: RaspberryCodeAgentSetAutomationEnabledParams): Promise<void>;
   restartAutomation(params: RaspberryCodeAgentAutomationIdParams): Promise<void>;
-  runAutomationNow(params: RaspberryCodeAgentAutomationIdParams): Promise<RaspberryCodeAgentRunAutomationNowResult>;
-  listAutomationRuns(params: RaspberryCodeAgentAutomationIdParams): Promise<RaspberryCodeAutomationRun[]>;
+  runAutomationNow(
+    params: RaspberryCodeAgentAutomationIdParams,
+  ): Promise<RaspberryCodeAgentRunAutomationNowResult>;
+  listAutomationRuns(
+    params: RaspberryCodeAgentAutomationIdParams,
+  ): Promise<RaspberryCodeAutomationRun[]>;
   deleteAutomationRun(params: RaspberryCodeAgentDeleteAutomationRunParams): Promise<void>;
   generateWorkspaceText(
     params: RaspberryCodeAgentGenerateWorkspaceTextParams,
@@ -852,13 +917,21 @@ export interface IRaspberryCodeAgentService {
    * pass-through；新代码禁止回用。
    */
   sendPrompt(params: RaspberryCodeAgentSendPromptParams): Promise<RaspberryCodeSessionSendResult>;
-  compactSession(params: RaspberryCodeAgentCompactParams): Promise<RaspberryCodeSessionCompactResult>;
+  compactSession(
+    params: RaspberryCodeAgentCompactParams,
+  ): Promise<RaspberryCodeSessionCompactResult>;
+  /** 远程 Global Memory 双向同步：推送本机快照并取回远程 namespace 快照。 */
+  syncGlobalMemory(
+    params: RaspberryCodeAgentSyncGlobalMemoryParams,
+  ): Promise<RaspberryCodeSessionSyncGlobalMemoryResult>;
   goalSession(params: RaspberryCodeAgentGoalParams): Promise<RaspberryCodeSessionGoalResult>;
   closeSession(
     params: RaspberryCodeAgentSessionTarget & { expectedPersistence?: "deferred" | "immediate" },
   ): Promise<boolean>;
   setModel(params: RaspberryCodeAgentSetModelParams): Promise<RaspberryCodeSessionStateSnapshot>;
-  setThoughtLevel(params: RaspberryCodeAgentSetThoughtLevelParams): Promise<RaspberryCodeSessionStateSnapshot>;
+  setThoughtLevel(
+    params: RaspberryCodeAgentSetThoughtLevelParams,
+  ): Promise<RaspberryCodeSessionStateSnapshot>;
   setMode(params: RaspberryCodeAgentSetModeParams): Promise<RaspberryCodeSessionStateSnapshot>;
   respondProviderRuntimeHeaders(
     params: RaspberryCodeAgentRespondProviderRuntimeHeadersParams,
@@ -907,7 +980,9 @@ export interface IRaspberryCodeAgentService {
    * 仅剩 raspberrycodeTaskServiceAdapter.onDynamicTaskEvent（replayable 读路径）消费。
    * 写路径已收敛 v4 命令面；本订阅是读路径投影源。
    */
-  onDynamicSessionEvent(params: RaspberryCodeAgentSessionSubscribeParams): Event<RaspberryCodeAgentServiceEvent>;
+  onDynamicSessionEvent(
+    params: RaspberryCodeAgentSessionSubscribeParams,
+  ): Event<RaspberryCodeAgentServiceEvent>;
   // ── v4 conversation 通道（竖切）──
   /** RPC attachment 建立后先读取 host 可信 hello。 */
   helloConversationV4(): Promise<HelloMessage>;
@@ -980,11 +1055,21 @@ export interface IRaspberryCodeAgentService {
   conversationFileRewindPreviewV4(
     params: RaspberryCodeAgentConversationFileRewindPreviewParams,
   ): Promise<V4ConversationFileRewindPreviewResult>;
-  sendConversationCommandV4(params: RaspberryCodeAgentConversationCommandParams): Promise<CommandAck>;
-  queryConversationCommandsV4(params: RaspberryCodeAgentCommandsQueryParams): Promise<CommandsQueryResult>;
-  attachmentBeginV4(params: RaspberryCodeAgentAttachmentBeginParams): Promise<V4AttachmentBeginResult>;
-  attachmentChunkV4(params: RaspberryCodeAgentAttachmentChunkParams): Promise<V4AttachmentChunkResult>;
-  attachmentCommitV4(params: RaspberryCodeAgentAttachmentTerminalParams): Promise<V4AttachmentCommitResult>;
+  sendConversationCommandV4(
+    params: RaspberryCodeAgentConversationCommandParams,
+  ): Promise<CommandAck>;
+  queryConversationCommandsV4(
+    params: RaspberryCodeAgentCommandsQueryParams,
+  ): Promise<CommandsQueryResult>;
+  attachmentBeginV4(
+    params: RaspberryCodeAgentAttachmentBeginParams,
+  ): Promise<V4AttachmentBeginResult>;
+  attachmentChunkV4(
+    params: RaspberryCodeAgentAttachmentChunkParams,
+  ): Promise<V4AttachmentChunkResult>;
+  attachmentCommitV4(
+    params: RaspberryCodeAgentAttachmentTerminalParams,
+  ): Promise<V4AttachmentCommitResult>;
   attachmentAbortV4(params: RaspberryCodeAgentAttachmentTerminalParams): Promise<void>;
   /** Desktop local 已发送视频 source query；远端与 Web 返回 chunked。 */
   attachmentPreviewSourceV4(
@@ -1035,7 +1120,9 @@ export interface IRaspberryCodeAgentService {
   resyncSessionsIndexV4(
     params: RaspberryCodeAgentConversationResyncParams,
   ): Promise<V4ConversationResyncResult>;
-  unsubscribeSessionsIndexV4(params: RaspberryCodeAgentConversationUnsubscribeParams): Promise<void>;
+  unsubscribeSessionsIndexV4(
+    params: RaspberryCodeAgentConversationUnsubscribeParams,
+  ): Promise<void>;
   /** workspace 级 sessions-index 下行帧流（与 conversation 同一通知，按 topic 前缀分流）。 */
   onDynamicSessionsIndexFrame(
     params: RaspberryCodeAgentWorkspaceTarget,
@@ -1047,7 +1134,9 @@ export interface IRaspberryCodeAgentService {
   resyncWorkspaceConfigV4(
     params: RaspberryCodeAgentConversationResyncParams,
   ): Promise<V4ConversationResyncResult>;
-  unsubscribeWorkspaceConfigV4(params: RaspberryCodeAgentConversationUnsubscribeParams): Promise<void>;
+  unsubscribeWorkspaceConfigV4(
+    params: RaspberryCodeAgentConversationUnsubscribeParams,
+  ): Promise<void>;
   /** workspace 级 workspace-config 下行帧流（与 conversation 同一通知，按 topic 前缀分流）。 */
   onDynamicWorkspaceConfigFrame(
     params: RaspberryCodeAgentWorkspaceTarget,

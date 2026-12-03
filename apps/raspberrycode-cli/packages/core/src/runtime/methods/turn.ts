@@ -74,6 +74,8 @@ import {
 } from "../helpers/project-memory-recall.js";
 import { ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH } from "../../memory/project-memory-retrieval-branch.js";
 import { scheduleProjectMemoryExtraction } from "../helpers/project-memory-extraction.js";
+import { scheduleGlobalMemoryIndexRebuild } from "../helpers/global-memory-index.js";
+import { scheduleGlobalMemoryPromotion } from "../helpers/global-memory-promotion.js";
 import { appendBrowserTurnScreenshot } from "./browser-turn-screenshot.js";
 import { clearBrowserTurnState } from "../../repl/browser-turn-state.js";
 import {
@@ -939,6 +941,8 @@ export async function executeTurnCommand(
             traceContext: turnTraceContext,
           });
         }
+        scheduleGlobalMemoryIndexRebuild(this);
+        scheduleGlobalMemoryPromotion(this);
 
         const result: TurnResult = {
           response: loopState.modelResponse,

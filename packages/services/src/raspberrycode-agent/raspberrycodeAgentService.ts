@@ -141,6 +141,7 @@ import {
   raspberrycodeSessionRuntimePreferencesResultSchema,
   raspberrycodeSessionStateSnapshotSchema,
   raspberrycodeSessionSubscribeResultSchema,
+  raspberrycodeSessionSyncGlobalMemoryResultSchema,
   raspberrycodeStateUpdatedNotificationSchema,
   raspberrycodeUserInputRequestParamsSchema,
   raspberrycodeWorkspacePresentationSchema,
@@ -171,9 +172,7 @@ import {
 } from "@raspberrycode/shared";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 import { createOfficialMcpIssuanceAudit } from "#src/official-mcp/officialMcpIssuanceAudit.js";
-import {
-  mergeAutomationMutationToolDenylist,
-} from "#src/raspberrycode-agent/automationToolPolicy.js";
+import { mergeAutomationMutationToolDenylist } from "#src/raspberrycode-agent/automationToolPolicy.js";
 import { RASPBERRYCODE_AGENT_RUNTIME_UNAVAILABLE_CODE } from "./raspberrycodeAgent.js";
 import type {
   RaspberryCodeProtocolRequestId,
@@ -221,6 +220,7 @@ import type {
   RaspberryCodeAgentSessionSubscribeParams,
   RaspberryCodeAgentSessionTarget,
   RaspberryCodeAgentSessionRuntimePreferencesRequest,
+  RaspberryCodeAgentSyncGlobalMemoryParams,
   RaspberryCodeAgentTaskTokenUsageParams,
   RaspberryCodeAgentSetModeParams,
   RaspberryCodeAgentSetModelParams,
@@ -499,7 +499,9 @@ export function supportsLegacyRemoteTaskAllowlist(workspaceIdentity: string | un
 }
 
 function isClosedStdioTransportError(error: unknown): boolean {
-  return error instanceof Error && error.message === "RaspberryCode agent stdio transport is closed";
+  return (
+    error instanceof Error && error.message === "RaspberryCode agent stdio transport is closed"
+  );
 }
 
 interface SessionEventSequenceState {
@@ -545,7 +547,11 @@ function savedWorkflowScopeParam(params: RaspberryCodeAgentSavedWorkflowTarget):
 }
 
 function ensurePluginManagementWorkspacePath(): string {
-  const workspacePath = join(getDataBaseDir(), ".raspberrycode", PLUGIN_MANAGEMENT_WORKSPACE_DIR_NAME);
+  const workspacePath = join(
+    getDataBaseDir(),
+    ".raspberrycode",
+    PLUGIN_MANAGEMENT_WORKSPACE_DIR_NAME,
+  );
   // 插件管理是控制面能力，不能复用可能因真实 workspace 被删而 EPIPE 的会话进程。
   // 这里给它固定一个内部 cwd；真实 workspace 仍通过协议参数传给 CLI 做 workspace-scope 判定。
   mkdirSync(workspacePath, { recursive: true });
@@ -678,7 +684,10 @@ function isProtocolRequestTimeout(error: unknown, method: string): boolean {
   if (error instanceof RaspberryCodeProtocolRequestTimeoutError) {
     return error.method === method;
   }
-  return error instanceof Error && error.message === `RaspberryCode Protocol request timed out: ${method}`;
+  return (
+    error instanceof Error &&
+    error.message === `RaspberryCode Protocol request timed out: ${method}`
+  );
 }
 
 function assertV4AttachmentNdjsonEnvelope(method: string, params: unknown): void {
@@ -848,7 +857,9 @@ function formatModelSelectionForLog(ref: ModelSelection | undefined): string | n
 
   const base = `${ref.providerId}/${ref.modelId}`;
   const reasoningLevel = ref.options?.reasoningLevel;
-  return reasoningLevel ? `${base}${RASPBERRYCODE_MODEL_REASONING_SEPARATOR}${reasoningLevel}` : base;
+  return reasoningLevel
+    ? `${base}${RASPBERRYCODE_MODEL_REASONING_SEPARATOR}${reasoningLevel}`
+    : base;
 }
 
 function sessionEventKey(params: RaspberryCodeAgentSessionTarget): string {
@@ -870,11 +881,15 @@ function rememberBoundedEventId(ids: Set<string>, order: string[], eventId: stri
   return true;
 }
 
-function permissionRequestKey(params: RaspberryCodeAgentSessionTarget & { requestId: string }): string {
+function permissionRequestKey(
+  params: RaspberryCodeAgentSessionTarget & { requestId: string },
+): string {
   return `${sessionEventKey(params)}\u0000${params.requestId}`;
 }
 
-function userInputRequestKey(params: RaspberryCodeAgentSessionTarget & { requestId: string }): string {
+function userInputRequestKey(
+  params: RaspberryCodeAgentSessionTarget & { requestId: string },
+): string {
   return `${sessionEventKey(params)}\u0000${params.requestId}`;
 }
 
@@ -1394,7 +1409,10 @@ export function createRaspberryCodeAgentService(
   /** desktop 推来的用户选择；只在没有本机设置权威（未注入 resolveDynamicWorkflowUserMode）时使用。 */
   let pushedDynamicWorkflowUserMode: DynamicWorkflowMode | undefined;
   /** 每个物理 CLI 的策略同步链：后入队的步骤在前一步落地后才读取生效模式并发送。 */
-  const dynamicWorkflowPolicySyncByClient = new WeakMap<RaspberryCodeProtocolClient, Promise<void>>();
+  const dynamicWorkflowPolicySyncByClient = new WeakMap<
+    RaspberryCodeProtocolClient,
+    Promise<void>
+  >();
   const waitingWorkspaceStartups = new Map<string, WaitingWorkspaceStartup>();
   function cancelWaitingWorkspaceStartup(workspaceKey: string): void {
     const waiting = waitingWorkspaceStartups.get(workspaceKey);
@@ -1414,7 +1432,10 @@ export function createRaspberryCodeAgentService(
   const sessionRuntimePreferencesAuthority = options?.sessionRuntimePreferencesAuthority ?? "local";
   const resolveSessionRuntimePreferences = options?.resolveSessionRuntimePreferences;
 
-  function invalidateWorkspaceClient(workspaceKey: string, client: RaspberryCodeProtocolClient): void {
+  function invalidateWorkspaceClient(
+    workspaceKey: string,
+    client: RaspberryCodeProtocolClient,
+  ): void {
     for (const [key, pending] of pendingPermissions) {
       if (pending.client === client) {
         pendingPermissions.delete(key);
@@ -1690,7 +1711,6 @@ export function createRaspberryCodeAgentService(
     return created;
   }
 
-
   function getSessionsIndexFrameEmitter(workspace: RaspberryCodeAgentWorkspaceTarget) {
     const key = resolveWorkspaceKey(workspace);
     const existing = sessionsIndexFrameEmitters.get(key);
@@ -1782,7 +1802,9 @@ export function createRaspberryCodeAgentService(
   }
 
   function resolveV4UnsubscribeRoute(
-    params: RaspberryCodeAgentConversationUnsubscribeParams | RaspberryCodeAgentConversationResyncParams,
+    params:
+      | RaspberryCodeAgentConversationUnsubscribeParams
+      | RaspberryCodeAgentConversationResyncParams,
     topicPrefix: string,
   ): V4SubscriptionRoute | null {
     const expectedWorkspaceKey = resolveWorkspaceKey(params);
@@ -1832,7 +1854,10 @@ export function createRaspberryCodeAgentService(
     if (isCurrentV4SubscriptionRoute(route)) forgetV4SubscriptionRoute(route);
   }
 
-  async function resyncV4Route(params: RaspberryCodeAgentConversationResyncParams, topicPrefix: string) {
+  async function resyncV4Route(
+    params: RaspberryCodeAgentConversationResyncParams,
+    topicPrefix: string,
+  ) {
     const route = resolveV4UnsubscribeRoute(params, topicPrefix);
     if (!route) throw new Error("fault.subscription.notOwned");
     const client = await getReadOnlyClient(params, params.runtimePolicy);
@@ -2049,7 +2074,9 @@ export function createRaspberryCodeAgentService(
           return;
         }
         if (message.method === raspberrycodeProtocolNotifications.providerRuntimeHeadersCancelled) {
-          const parsed = raspberrycodeProviderRuntimeHeadersCancelledSchema.safeParse(message.params);
+          const parsed = raspberrycodeProviderRuntimeHeadersCancelledSchema.safeParse(
+            message.params,
+          );
           if (
             !parsed.success ||
             resolveWorkspaceKey(parsed.data.workspace) !== resolveWorkspaceKey(workspace)
@@ -2108,7 +2135,9 @@ export function createRaspberryCodeAgentService(
         }
 
         if (message.method === raspberrycodeProtocolNotifications.pluginOperationProgress) {
-          const parsed = raspberrycodePluginOperationProgressNotificationSchema.safeParse(message.params);
+          const parsed = raspberrycodePluginOperationProgressNotificationSchema.safeParse(
+            message.params,
+          );
           if (parsed.success) {
             pluginOperationProgressEmitters.get(parsed.data.operationId)?.fire(parsed.data);
           } else {
@@ -2331,7 +2360,9 @@ export function createRaspberryCodeAgentService(
             data?.taskId ||
             data?.workspace)
         ) {
-          if (request.method === raspberrycodeProtocolMethods.interactionRequestOfficialMcpAuthHeaders) {
+          if (
+            request.method === raspberrycodeProtocolMethods.interactionRequestOfficialMcpAuthHeaders
+          ) {
             logger.warn(request.trace?.traceId, "官方 MCP 身份头请求未通过工作区路由", {
               lane,
               stage: "workspace-routing",
@@ -2349,7 +2380,9 @@ export function createRaspberryCodeAgentService(
         const workspace = routed ?? initialWorkspaceFallback;
         if (request.method === raspberrycodeProtocolMethods.subagentsReadRuntimeConfig) {
           void (async () => {
-            const parsed = raspberrycodeSubagentsReadRuntimeConfigParamsSchema.safeParse(request.params);
+            const parsed = raspberrycodeSubagentsReadRuntimeConfigParamsSchema.safeParse(
+              request.params,
+            );
             if (!parsed.success) {
               await client.respondError(request.id, {
                 code: -32602,
@@ -2453,7 +2486,8 @@ export function createRaspberryCodeAgentService(
                   (await resolveSessionRuntimePreferences?.(parsed.data.scope)) ?? {
                     askUserQuestionAutoResolutionEnabled: true,
                     nativeSearchEnhancementsEnabled: true,
-                    memoryEnabled: false,
+                    memoryEnabled: true,
+                    globalMemoryEnabled: false,
                   },
                 );
                 if (
@@ -2571,8 +2605,12 @@ export function createRaspberryCodeAgentService(
           return;
         }
 
-        if (request.method === raspberrycodeProtocolMethods.interactionRequestProviderRuntimeHeaders) {
-          const parsed = raspberrycodeProviderRuntimeHeadersRequestParamsSchema.safeParse(request.params);
+        if (
+          request.method === raspberrycodeProtocolMethods.interactionRequestProviderRuntimeHeaders
+        ) {
+          const parsed = raspberrycodeProviderRuntimeHeadersRequestParamsSchema.safeParse(
+            request.params,
+          );
           if (!parsed.success) {
             void client.respondError(request.id, {
               code: -32602,
@@ -2625,8 +2663,12 @@ export function createRaspberryCodeAgentService(
 
         // 官方 Server MCP 身份头：纯 RPC 中继，host 自动解析并响应。
         // 不 emitSessionEvent、不进 pending map——该请求没有 UI 语义，renderer 不参与。
-        if (request.method === raspberrycodeProtocolMethods.interactionRequestOfficialMcpAuthHeaders) {
-          const parsed = raspberrycodeOfficialMcpAuthHeadersRequestParamsSchema.safeParse(request.params);
+        if (
+          request.method === raspberrycodeProtocolMethods.interactionRequestOfficialMcpAuthHeaders
+        ) {
+          const parsed = raspberrycodeOfficialMcpAuthHeadersRequestParamsSchema.safeParse(
+            request.params,
+          );
           if (!parsed.success) {
             void client.respondError(request.id, {
               code: -32602,
@@ -2924,7 +2966,9 @@ export function createRaspberryCodeAgentService(
         }
 
         if (request.method === raspberrycodeProtocolMethods.automationCheckTaskBinding) {
-          const parsed = raspberrycodeAutomationCheckTaskBindingParamsSchema.safeParse(request.params);
+          const parsed = raspberrycodeAutomationCheckTaskBindingParamsSchema.safeParse(
+            request.params,
+          );
           if (!parsed.success) {
             void client.respondError(request.id, {
               code: -32602,
@@ -3735,7 +3779,9 @@ export function createRaspberryCodeAgentService(
     hasActiveCuaOperationTurn(): boolean {
       return cuaOperationTurnTracker?.hasActiveTurn() ?? false;
     },
-    async initialize(params: RaspberryCodeAgentWorkspaceTarget): Promise<RaspberryCodeAgentInitializeResult> {
+    async initialize(
+      params: RaspberryCodeAgentWorkspaceTarget,
+    ): Promise<RaspberryCodeAgentInitializeResult> {
       const workspaceKey = resolveWorkspaceKey(params);
       const startedAt = Date.now();
       logger.info(undefined, "开始初始化 RaspberryCode agent", {
@@ -3761,7 +3807,9 @@ export function createRaspberryCodeAgentService(
         const providerNotReady = isProviderNotReadyError(error);
         logger[providerNotReady ? "info" : "warn"](
           undefined,
-          providerNotReady ? "RaspberryCode agent 等待 provider/model 就绪" : "RaspberryCode agent 初始化失败",
+          providerNotReady
+            ? "RaspberryCode agent 等待 provider/model 就绪"
+            : "RaspberryCode agent 初始化失败",
           {
             durationMs: Date.now() - startedAt,
             message: error instanceof Error ? error.message : String(error),
@@ -3777,7 +3825,9 @@ export function createRaspberryCodeAgentService(
           protocolName: RASPBERRYCODE_PROTOCOL_NAME,
           protocolVersion: RASPBERRYCODE_PROTOCOL_VERSION,
           reason: error instanceof Error ? error.message : String(error),
-          ...(providerNotReady ? { reasonCode: RASPBERRYCODE_AGENT_PROVIDER_NOT_READY_REASON } : {}),
+          ...(providerNotReady
+            ? { reasonCode: RASPBERRYCODE_AGENT_PROVIDER_NOT_READY_REASON }
+            : {}),
         };
       }
     },
@@ -3794,7 +3844,9 @@ export function createRaspberryCodeAgentService(
       );
     },
 
-    async syncAppRuntimePreferences(preferences: RaspberryCodeAgentAppRuntimePreferences): Promise<void> {
+    async syncAppRuntimePreferences(
+      preferences: RaspberryCodeAgentAppRuntimePreferences,
+    ): Promise<void> {
       const normalizedPreferences: RaspberryCodeAgentAppRuntimePreferences = {
         ...preferences,
         modelIoFullRetentionEnabled: preferences.modelIoFullRetentionEnabled === true,
@@ -3893,10 +3945,7 @@ export function createRaspberryCodeAgentService(
         // 可选字段降级重试，避免 thoughtLevel/persistence 版本差阻塞首发创建。
         const snapshot = await client.request(
           raspberrycodeProtocolMethods.sessionCreate,
-          buildSessionCreateParams(
-            { ...params, ...dynamicWorkflowFlags },
-            new Set(compatFields),
-          ),
+          buildSessionCreateParams({ ...params, ...dynamicWorkflowFlags }, new Set(compatFields)),
           raspberrycodeSessionStateSnapshotSchema,
           sessionTraceId ? { trace: { traceId: sessionTraceId } } : undefined,
         );
@@ -4001,10 +4050,7 @@ export function createRaspberryCodeAgentService(
         });
         const snapshot = await client.request(
           raspberrycodeProtocolMethods.sessionResume,
-          buildSessionResumeParams(
-            { ...params, ...dynamicWorkflowFlags },
-            new Set(compatFields),
-          ),
+          buildSessionResumeParams({ ...params, ...dynamicWorkflowFlags }, new Set(compatFields)),
           raspberrycodeSessionStateSnapshotSchema,
         );
         const sessionTraceId = rememberSessionTrace(params, snapshot) ?? cachedTraceId;
@@ -4196,7 +4242,9 @@ export function createRaspberryCodeAgentService(
           }
         }
         if (!presentation) {
-          throw new Error("RaspberryCode Protocol workspace/readPresentation did not return a result");
+          throw new Error(
+            "RaspberryCode Protocol workspace/readPresentation did not return a result",
+          );
         }
         logger.info(undefined, "RaspberryCode Protocol workspace/readPresentation 完成", {
           durationMs: Date.now() - startedAt,
@@ -4578,7 +4626,9 @@ export function createRaspberryCodeAgentService(
       );
     },
 
-    async unsubscribeMcpResourceForUi(params: RaspberryCodeAgentMcpResourceSubscriptionForUiParams) {
+    async unsubscribeMcpResourceForUi(
+      params: RaspberryCodeAgentMcpResourceSubscriptionForUiParams,
+    ) {
       const client = await getReadOnlyClient(params);
       await client.request(
         raspberrycodeProtocolMethods.mcpUiUnsubscribeResource,
@@ -4778,7 +4828,9 @@ export function createRaspberryCodeAgentService(
       );
     },
 
-    async resolveSuggestedPluginReference(params: RaspberryCodeAgentResolveSuggestedPluginReferenceParams) {
+    async resolveSuggestedPluginReference(
+      params: RaspberryCodeAgentResolveSuggestedPluginReferenceParams,
+    ) {
       const client = await getPluginManagementClient();
       return client.request(
         raspberrycodeProtocolMethods.pluginsResolveSuggestedReference,
@@ -5297,25 +5349,45 @@ export function createRaspberryCodeAgentService(
             timeoutMs: SESSION_COMPACT_REQUEST_TIMEOUT_MS,
           },
         );
-        logger.info(sessionTraceId ?? params.inputId, "RaspberryCode Protocol session/compact ACK", {
-          durationMs: Date.now() - startedAt,
-          inputId: params.inputId,
-          sessionId: params.sessionId,
-          workspaceKey: resolveWorkspaceKey(params),
-          workspacePath: params.workspacePath,
-        });
+        logger.info(
+          sessionTraceId ?? params.inputId,
+          "RaspberryCode Protocol session/compact ACK",
+          {
+            durationMs: Date.now() - startedAt,
+            inputId: params.inputId,
+            sessionId: params.sessionId,
+            workspaceKey: resolveWorkspaceKey(params),
+            workspacePath: params.workspacePath,
+          },
+        );
         return result;
       } catch (error) {
-        logger.warn(sessionTraceId ?? params.inputId, "RaspberryCode Protocol session/compact 失败", {
-          durationMs: Date.now() - startedAt,
-          error: error instanceof Error ? error.message : String(error),
-          inputId: params.inputId,
-          sessionId: params.sessionId,
-          workspaceKey: resolveWorkspaceKey(params),
-          workspacePath: params.workspacePath,
-        });
+        logger.warn(
+          sessionTraceId ?? params.inputId,
+          "RaspberryCode Protocol session/compact 失败",
+          {
+            durationMs: Date.now() - startedAt,
+            error: error instanceof Error ? error.message : String(error),
+            inputId: params.inputId,
+            sessionId: params.sessionId,
+            workspaceKey: resolveWorkspaceKey(params),
+            workspacePath: params.workspacePath,
+          },
+        );
         throw error;
       }
+    },
+
+    async syncGlobalMemory(params: RaspberryCodeAgentSyncGlobalMemoryParams) {
+      const client = await getClient(params);
+      return client.request(
+        raspberrycodeProtocolMethods.sessionSyncGlobalMemory,
+        {
+          sessionId: params.sessionId,
+          snapshot: params.snapshot,
+        },
+        raspberrycodeSessionSyncGlobalMemoryResultSchema,
+      );
     },
 
     async goalSession(params: RaspberryCodeAgentGoalParams) {
@@ -5467,7 +5539,9 @@ export function createRaspberryCodeAgentService(
           module: "services.raspberrycode_agent",
           requestId: params.requestId,
         });
-        throw new Error(`RaspberryCode session runtime preferences request not found: ${params.requestId}`);
+        throw new Error(
+          `RaspberryCode session runtime preferences request not found: ${params.requestId}`,
+        );
       }
       const responseContext = {
         event: "raspberrycode_agent.runtime_preferences.host_response_received",
@@ -5545,7 +5619,9 @@ export function createRaspberryCodeAgentService(
       const key = providerRuntimeHeadersRequestKey(params);
       const pending = pendingProviderRuntimeHeaders.get(key);
       if (!pending) {
-        throw new Error(`RaspberryCode provider runtime headers request not found: ${params.requestId}`);
+        throw new Error(
+          `RaspberryCode provider runtime headers request not found: ${params.requestId}`,
+        );
       }
       if (!pending.interactionRequired) {
         throw new Error("Provider runtime headers request does not require interaction");
@@ -6281,7 +6357,9 @@ export function createRaspberryCodeAgentService(
 
     // 输入预测：只读 query；绝不为它拉起运行时（existing-only）。开关关闭、无运行时、
     // 旧 CLI 不认识方法、模型失败都降级为空结果——ghost hint 是可有可无的建议。
-    async conversationInputPredictionV4(params: RaspberryCodeAgentConversationInputPredictionParams) {
+    async conversationInputPredictionV4(
+      params: RaspberryCodeAgentConversationInputPredictionParams,
+    ) {
       if (!isRemoteInputPredictionEnabled()) {
         return emptyInputPredictionResult("unavailable", params.requestId);
       }
@@ -6305,7 +6383,9 @@ export function createRaspberryCodeAgentService(
     // workflow run 事件日志：同样是只读 query，沿现有 workspace attachment 透传。
     // 分页发生在存储层（JournalStorePort.listEvents 带 afterSequence/limit），这里不切片；
     // 在 RPC 层切等于每翻一页把整条 journal 读进内存。
-    async conversationWorkflowRunEventsV4(params: RaspberryCodeAgentConversationWorkflowRunEventsParams) {
+    async conversationWorkflowRunEventsV4(
+      params: RaspberryCodeAgentConversationWorkflowRunEventsParams,
+    ) {
       const client = await getReadOnlyClient(params);
       return client.request(
         V4_METHODS.conversationWorkflowRunEvents,
@@ -6457,7 +6537,9 @@ export function createRaspberryCodeAgentService(
       );
     },
 
-    async conversationFileRewindPreviewV4(params: RaspberryCodeAgentConversationFileRewindPreviewParams) {
+    async conversationFileRewindPreviewV4(
+      params: RaspberryCodeAgentConversationFileRewindPreviewParams,
+    ) {
       const client = await getReadOnlyClient(params);
       return client.request(
         V4_METHODS.conversationFileRewindPreview,

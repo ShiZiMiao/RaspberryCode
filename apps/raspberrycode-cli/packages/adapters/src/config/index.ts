@@ -129,6 +129,8 @@ class ConfigStore {
     }
     if (config.memory) {
       if (config.memory.use !== undefined) this.set(ConfigKey.MemoryUse, config.memory.use, scope);
+      if (config.memory.global?.enabled !== undefined)
+        this.set(ConfigKey.MemoryGlobalEnabled, config.memory.global.enabled, scope);
     }
     if (config.mcp) {
       if (config.mcp.servers !== undefined)
@@ -290,6 +292,10 @@ export class ConfigPortImpl implements ConfigPort {
       },
       memory: {
         use: this.store.get(ConfigKey.MemoryUse) ?? DefaultConfig.memory.use,
+        global: {
+          enabled:
+            this.store.get(ConfigKey.MemoryGlobalEnabled) ?? DefaultConfig.memory.global.enabled,
+        },
       },
       mcp: {
         servers: this.store.get(ConfigKey.McpServers) ?? DefaultConfig.mcp.servers,
@@ -407,6 +413,8 @@ function getDefaultValue(key: ConfigKey): unknown {
       return defaults.features.mcp;
     case ConfigKey.MemoryUse:
       return defaults.memory.use;
+    case ConfigKey.MemoryGlobalEnabled:
+      return defaults.memory.global.enabled;
     case ConfigKey.McpServers:
       return defaults.mcp.servers;
     case ConfigKey.PluginsEnabled:

@@ -15,6 +15,9 @@ export interface MemoryExtractionSnapshot {
   memoryRoot: string;
   workingDirectory: string;
   workspaceRoot: string;
+  globalCandidatesRoot?: string;
+  globalReferenceCandidatesRoot?: string;
+  projectKey?: string;
 }
 
 export type MemoryExtractionDecision =

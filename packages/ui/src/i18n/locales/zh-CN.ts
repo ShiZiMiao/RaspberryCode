@@ -1578,6 +1578,7 @@ const zhCN: Record<string, string> = {
   "occupationOnboarding.back": "返回",
   "occupationOnboarding.error": "保存失败，请重试。",
   "occupationOnboarding.stepPreferences": "助手偏好",
+  "occupationOnboarding.stepMigration": "数据迁移",
   "occupationOnboarding.heroTitle": "简单、迅捷、氛围十足！",
   "occupationOnboarding.heroDescription": "多智能体协作完成复杂目标，随时随地尽在掌控。",
   "occupationOnboarding.preferences": "选择你的工作助手偏好",
@@ -1591,6 +1592,9 @@ const zhCN: Record<string, string> = {
 
   "occupationOnboarding.memory": "开启工作区记忆",
   "occupationOnboarding.memoryDescription": "让 RaspberryCode 记住你的偏好与工作上下文。",
+  "occupationOnboarding.globalMemory": "开启全局记忆",
+  "occupationOnboarding.globalMemoryDescription":
+    "记住适用于所有工作区的偏好和协作习惯。开启后可能增加模型调用和 Token 用量。",
   "occupationOnboarding.suggestions": "开启主动任务推荐",
   "occupationOnboarding.suggestionsDescription": "在新对话中显示任务建议，点击后填入输入框。",
   "occupationOnboarding.close": "退出引导",
@@ -3615,6 +3619,13 @@ const zhCN: Record<string, string> = {
   "settings.personalization.sizeOverLimit":
     "内容超出 Agent 读取上限 100 KB，超出部分不会生效；请精简后再保存。",
   "settings.memory.workspaceMemory": "工作区记忆",
+  "settings.memory.globalMemory": "全局记忆",
+  "settings.memory.globalMemoryDescription":
+    "记住适用于所有工作区的偏好和协作习惯。开启后可能增加模型调用和 Token 用量。",
+  "settings.memory.viewer.global": "全局",
+  "settings.memory.viewer.clearAll": "清空全部",
+  "settings.memory.viewer.verify": "标记已验证",
+  "settings.memory.viewer.delete": "删除",
   "settings.memoryDescription":
     "在工作区中保存并复用长期上下文，新会话生效。开启后可能增加模型调用和 Token 成本。",
   "settings.memory.viewer.remoteUnavailable": "暂不支持查看远程设备的记忆详情。",

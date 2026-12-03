@@ -72,9 +72,7 @@ describe("onboardingRecordService", () => {
     expect(await service.getRecords()).toMatchObject({
       version: 2,
       entries: [],
-      decisions: [
-        { userId: "u1", status: "existing_local_user", reason: "existing_local_task" },
-      ],
+      decisions: [{ userId: "u1", status: "existing_local_user", reason: "existing_local_task" }],
     });
   });
 
@@ -304,6 +302,7 @@ describe("onboardingRecordService", () => {
     expect(await service.syncSettingsFromRecord()).toEqual({
       proactiveSuggestionsEnabled: false,
       memoryEnabled: false,
+      globalMemoryEnabled: false,
     });
 
     const serviceU2 = await createServiceInHome(home, "u2");
@@ -316,11 +315,16 @@ describe("onboardingRecordService", () => {
     const service = await createServiceInHome(home, "u1");
     await service.appendRecord(
       "device-a",
-      makeEntry({ interfaceMode: "office", memoryEnabled: true, proactiveSuggestionsEnabled: true }),
+      makeEntry({
+        interfaceMode: "office",
+        memoryEnabled: true,
+        proactiveSuggestionsEnabled: true,
+      }),
     );
     expect(await service.syncSettingsFromRecord()).toEqual({
       proactiveSuggestionsEnabled: true,
       memoryEnabled: true,
+      globalMemoryEnabled: false,
     });
   });
 

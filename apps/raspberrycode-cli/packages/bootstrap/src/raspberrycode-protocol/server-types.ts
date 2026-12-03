@@ -86,6 +86,8 @@ export interface RaspberryCodeProtocolSessionRecord {
   app: RaspberryCodeApp;
   subagentRuntimeConfigEnabled?: boolean;
   memoryEnabled: boolean;
+  globalMemoryEnabled: boolean;
+  globalMemoryMachineId?: string;
   nativeSearchEnhancementsEnabled: boolean;
   toolSearchMode: AppToolSearchMode;
   modelContextBudgetStrategy: RaspberryCodeModelContextBudgetStrategy;

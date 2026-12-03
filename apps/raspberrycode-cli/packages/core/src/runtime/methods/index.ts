@@ -83,7 +83,7 @@ import { discardPersistedPendingSteerInputs } from "./steering.js";
 import { createDefaultSubagentPort } from "./subagent.js";
 import { ensureContextInitialized, getSkillCatalog } from "./context.js";
 import { createContextBuilderFromSnapshot } from "./context.js";
-import { loadProjectMemoryRoot } from "./context.js";
+import { loadGlobalMemoryRoot, loadProjectMemoryRoot } from "./context.js";
 import { logMemorySkipped } from "./context.js";
 import { injectPluginReferenceReminderFromTurn } from "./plugin-reference.js";
 import { initializeMcp, refreshMcpToolsIfChanged } from "./mcp.js";
@@ -200,6 +200,7 @@ import {
   drainMemoryExtractions,
   isProjectMemoryEnabled,
 } from "../helpers/project-memory-extraction.js";
+import { syncGlobalMemory } from "./global-memory-sync.js";
 
 type AgentRuntimeConstructor = { prototype: object };
 
@@ -291,6 +292,7 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.getSkillCatalog = getSkillCatalog;
   proto.createContextBuilderFromSnapshot = createContextBuilderFromSnapshot;
   proto.loadProjectMemoryRoot = loadProjectMemoryRoot;
+  proto.loadGlobalMemoryRoot = loadGlobalMemoryRoot;
   proto.logMemorySkipped = logMemorySkipped;
   proto.injectPluginReferenceReminderFromTurn = injectPluginReferenceReminderFromTurn;
   proto.initializeMcp = initializeMcp;
@@ -406,4 +408,5 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.sampleModel = sampleModel;
   proto.drainMemoryExtractions = drainMemoryExtractions;
   proto.isProjectMemoryEnabled = isProjectMemoryEnabled;
+  proto.syncGlobalMemory = syncGlobalMemory;
 }

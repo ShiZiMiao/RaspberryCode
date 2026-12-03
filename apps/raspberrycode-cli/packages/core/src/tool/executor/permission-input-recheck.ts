@@ -55,6 +55,7 @@ export function recheckPermissionHookModifiedInput(input: {
     decision,
     executionInput: input.modifiedInput,
     memoryRoot: input.deps.getMemoryRoot?.(),
+    globalMemoryRoot: input.deps.getGlobalMemoryRoot?.(),
     toolName: input.toolCall.name,
     workingDirectory,
     workspaceRoot,
@@ -71,6 +72,7 @@ export function recheckPermissionHookModifiedInput(input: {
       !targetsMemoryFile({
         executionInput: input.modifiedInput,
         memoryRoot: input.deps.getMemoryRoot?.(),
+        globalMemoryRoot: input.deps.getGlobalMemoryRoot?.(),
         toolName: input.toolCall.name,
         workingDirectory,
         workspaceRoot,

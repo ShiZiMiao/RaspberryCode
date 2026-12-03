@@ -4,7 +4,10 @@
 
 import { join } from "node:path";
 
-import { formatProjectMemoryIndexContent } from "../../memory/index-content.js";
+import {
+  formatMemoryIndexContent,
+  formatProjectMemoryIndexContent,
+} from "../../memory/index-content.js";
 import type {
   ContextSection,
   ResolvedUserInstructionSource,
@@ -16,6 +19,8 @@ export function buildRequestUserContextSection(input: {
   userInstructions?: ResolvedUserInstructions;
   memoryIndexContent?: string;
   memoryRoot?: string;
+  globalMemoryIndexContent?: string;
+  globalMemoryRoot?: string;
 }): ContextSection | null {
   const content = buildRequestUserContextContent(input);
   if (!content) {
@@ -38,6 +43,8 @@ function buildRequestUserContextContent(input: {
   userInstructions?: ResolvedUserInstructions;
   memoryIndexContent?: string;
   memoryRoot?: string;
+  globalMemoryIndexContent?: string;
+  globalMemoryRoot?: string;
 }): string | null {
   const sections: string[] = [];
 
@@ -46,6 +53,14 @@ function buildRequestUserContextContent(input: {
     : null;
   if (instructionContent) {
     sections.push(instructionContent);
+  }
+
+  const globalMemoryIndexContent = buildGlobalMemoryIndexContent(
+    input.globalMemoryRoot,
+    input.globalMemoryIndexContent,
+  );
+  if (globalMemoryIndexContent) {
+    sections.push(globalMemoryIndexContent);
   }
 
   const memoryIndexContent = buildProjectMemoryIndexContent(
@@ -64,6 +79,21 @@ function buildRequestUserContextContent(input: {
     "Codebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written.",
     "",
     sections.join("\n\n"),
+  ].join("\n");
+}
+
+function buildGlobalMemoryIndexContent(
+  globalMemoryRoot: string | undefined,
+  indexContent: string | undefined,
+): string | null {
+  if (!globalMemoryRoot || indexContent === undefined) return null;
+  const formatted = formatMemoryIndexContent(indexContent);
+  if (!formatted) return null;
+
+  return [
+    `Contents of ${join(globalMemoryRoot, "MEMORY.md")} (user's global auto-memory, applies to all projects):`,
+    "",
+    formatted,
   ].join("\n");
 }
 

@@ -110,6 +110,10 @@ export interface AgentRuntimeInternal
   latestContextBuildResult?: ContextBuildResult;
   memoryRoot?: string;
   memoryIndexContent?: string;
+  globalMemoryRoot?: string;
+  globalMemoryIndexContent?: string;
+  globalMemoryIndexRebuildTimer?: ReturnType<typeof setTimeout>;
+  globalMemoryLastPromotionAtMs: number;
   memoryRecallState: MemoryRecallState;
   memoryRecallPrefetch?: ProjectMemoryRecallPrefetch;
   memoryExtractionScheduler?: ProjectMemoryExtractionScheduler;

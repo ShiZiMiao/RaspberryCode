@@ -10,6 +10,7 @@ import { handleEffortCommand } from "./handlers/effort.js";
 import { handleExpertCommand } from "./handlers/expert.js";
 import { handleLocaleCommand } from "./handlers/locale.js";
 import { handleMcpCommand } from "./handlers/mcp.js";
+import { handleMemoryCommand } from "./handlers/memory.js";
 import { handleModeCommand } from "./handlers/mode.js";
 import { handleModelCommand } from "./handlers/model.js";
 import { handlePluginsCommand } from "./handlers/plugins.js";
@@ -71,6 +72,10 @@ export function createCommandCenter(deps: CommandCenterDeps): TuiSubmitPrompt {
         const app = await deps.getApp();
         const prompt = command.args ? `/compact ${command.args}` : "/compact";
         return attachCurrentSessionMetadata(await app.submitPrompt(prompt, options), deps, app);
+      }
+
+      if (command.name === "memory") {
+        return handleMemoryCommand(command.args, deps);
       }
 
       if (command.name === "init") {

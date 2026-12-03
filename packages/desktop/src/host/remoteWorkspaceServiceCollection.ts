@@ -162,6 +162,8 @@ export function createServerRemoteWorkspaceServiceCollection(params: {
   targetKind: RemoteTarget["kind"];
   /** 本机 Local Host 服务；提供 Provider Provisioning Source，缺失时 Provisioning 按 unsupported 处理。 */
   sourceServices?: ServiceCollection;
+  /** 远程 Global Memory 同步等横切能力：包装 Agent service 而不改变 RPC 合同。 */
+  agentServiceDecorator?: (service: IRaspberryCodeAgentService) => IRaspberryCodeAgentService;
 }): ServiceCollection {
   assertRemoteWorkspaceRpcContract(params.connectionServices);
   // Server remote 连接的是一个已经运行的完整 RaspberryCode server。
@@ -186,7 +188,12 @@ export function createServerRemoteWorkspaceServiceCollection(params: {
     .register(ICredentialService, params.connectionServices.credentialService)
     .register(IBroadcastService, params.connectionServices.broadcastService)
     .register(IRaspberryCodeTaskService, params.connectionServices.raspberrycodeTaskService)
-    .register(IRaspberryCodeAgentService, params.connectionServices.raspberrycodeAgentService)
+    .register(
+      IRaspberryCodeAgentService,
+      params.agentServiceDecorator
+        ? params.agentServiceDecorator(params.connectionServices.raspberrycodeAgentService)
+        : params.connectionServices.raspberrycodeAgentService,
+    )
     .register(IRaspberryCodeSessionService, params.connectionServices.raspberrycodeSessionService)
     .register(IBotsService, params.connectionServices.botsService)
     .register(IFileWatcherService, params.connectionServices.fileWatcherService)
@@ -194,10 +201,7 @@ export function createServerRemoteWorkspaceServiceCollection(params: {
     .register(IModelSelectionService, params.connectionServices.modelSelectionService)
     .register(ISourceServerWorkspaceService, params.connectionServices.sourceServerWorkspaceService)
     .register(IUsageStatsService, params.connectionServices.usageStatsService)
-    .register(
-      IPlatformClientConfigService,
-      params.connectionServices.platformClientConfigService,
-    )
+    .register(IPlatformClientConfigService, params.connectionServices.platformClientConfigService)
     .register(IClientConfigService, params.clientConfigService)
     .register(IClientScenesService, params.connectionServices.clientScenesService)
     .register(ISkillsService, params.connectionServices.skillsService)

@@ -41,6 +41,11 @@ const featuresSchema = z.object({
 
 const memorySchema = z.object({
   use: z.boolean().optional(),
+  global: z
+    .object({
+      enabled: z.boolean().optional(),
+    })
+    .optional(),
 });
 
 const mcpServerBaseSchema = {

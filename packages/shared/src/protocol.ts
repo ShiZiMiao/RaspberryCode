@@ -385,8 +385,10 @@ export interface AppSettings {
   nativeSearchEnhancementsEnabled?: boolean;
   /** 新建或冷恢复时读取；已有 Runtime 保持原策略。 */
   toolSearchMode?: AppToolSearchMode;
-  /** 新建或冷恢复 Session 是否启用 Memory；默认关闭。 */
+  /** 新建或冷恢复 Session 是否启用 Memory；默认开启。 */
   memoryEnabled?: boolean;
+  /** 新建或冷恢复 Session 是否启用 Global Memory；默认关闭。 */
+  globalMemoryEnabled?: boolean;
   /** Agent 是否始终在后台运行；默认开启。 */
   agentAlwaysBackgroundEnabled?: boolean;
   /** 新建或冷恢复 Session 是否启用总 token 提醒；默认关闭。 */

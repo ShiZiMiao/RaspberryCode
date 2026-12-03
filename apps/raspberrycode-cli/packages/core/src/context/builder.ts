@@ -156,10 +156,11 @@ export class ContextBuilder {
       }
 
       // Memory
-      if (this.config.memoryRoot) {
+      if (this.config.memoryRoot || this.config.globalMemoryRoot) {
         const memorySection = buildMemorySection(
           this.config.memoryRoot,
           ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH,
+          this.config.globalMemoryRoot,
         );
         if (memorySection) {
           sections.push(memorySection);
@@ -197,6 +198,8 @@ export class ContextBuilder {
       userInstructions: this.config.userInstructions,
       memoryIndexContent: this.config.memoryIndexContent,
       memoryRoot: this.config.memoryRoot,
+      globalMemoryIndexContent: this.config.globalMemoryIndexContent,
+      globalMemoryRoot: this.config.globalMemoryRoot,
     });
     if (requestUserContextSection) {
       sections.push(requestUserContextSection);

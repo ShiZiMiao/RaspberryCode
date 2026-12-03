@@ -205,12 +205,16 @@ export function createOnboardingRecordService(
       return {
         proactiveSuggestionsEnabled: latest.proactiveSuggestionsEnabled ?? false,
         memoryEnabled: latest.memoryEnabled ?? false,
+        globalMemoryEnabled: latest.globalMemoryEnabled ?? false,
       };
     },
 
     async updateRecordPreferences(
       patch: Partial<
-        Pick<OnboardingRecordEntryInput, "memoryEnabled" | "proactiveSuggestionsEnabled">
+        Pick<
+          OnboardingRecordEntryInput,
+          "memoryEnabled" | "globalMemoryEnabled" | "proactiveSuggestionsEnabled"
+        >
       >,
     ): Promise<void> {
       const userId = await options.loadUserId();

@@ -16,6 +16,7 @@ import {
   testId,
 } from "@raspberrycode/shared/test-ids";
 import { Alert, AlertDescription } from "@/components/ui/alert.js";
+import { Button } from "@/components/ui/button.js";
 import { useRaspberryCodeIntl } from "@/i18n/IntlProvider.js";
 import { FileDisplayIcon, resolveFileDisplayDescriptor } from "@/lib/fileDisplay.js";
 import { PluginScopeMenu } from "@/settings/PluginScopeMenu.js";
@@ -30,16 +31,24 @@ export type MemoryViewerLoadingState = "idle" | "loading" | "ready" | "error";
 export function MemorySettingsViewer({
   catalogError,
   catalogState,
+  isGlobalScope = false,
   selectedWorkspace,
   workspaces,
   onRefresh,
+  onDeleteFile,
+  onVerifyFile,
+  onClearAll,
   onScopeKeyChange,
 }: {
   catalogError: string | null;
   catalogState: MemoryViewerLoadingState;
+  isGlobalScope?: boolean;
   selectedWorkspace: ProjectMemoryWorkspaceSummary | undefined;
   workspaces: ProjectMemoryWorkspaceSummary[];
   onRefresh: () => Promise<void>;
+  onDeleteFile?: (fileName: string) => Promise<void>;
+  onVerifyFile?: (fileName: string) => Promise<void>;
+  onClearAll?: () => Promise<void>;
   onScopeKeyChange: (workspaceId: string) => void;
 }) {
   const { intl, locale } = useRaspberryCodeIntl();
@@ -141,14 +150,21 @@ export function MemorySettingsViewer({
             <h3 className="text-ui-base font-medium text-foreground">
               {intl.formatMessage({ id: "settings.memory.viewer.files" })}
             </h3>
-            <SettingsResourceHeaderActions
-              onRefresh={() => void onRefresh()}
-              refreshing={catalogState === "loading"}
-              refreshTestId={TID_SETTINGS_MEMORY_REFRESH}
-              refreshLabel={intl.formatMessage({
-                id: "settings.memory.viewer.refresh",
-              })}
-            />
+            <div className="flex items-center gap-2">
+              {isGlobalScope && onClearAll ? (
+                <Button variant="ghost" size="sm" onClick={() => void onClearAll()}>
+                  {intl.formatMessage({ id: "settings.memory.viewer.clearAll" })}
+                </Button>
+              ) : null}
+              <SettingsResourceHeaderActions
+                onRefresh={() => void onRefresh()}
+                refreshing={catalogState === "loading"}
+                refreshTestId={TID_SETTINGS_MEMORY_REFRESH}
+                refreshLabel={intl.formatMessage({
+                  id: "settings.memory.viewer.refresh",
+                })}
+              />
+            </div>
           </div>
           <div className="overflow-hidden rounded-xl bg-surface">
             {visibleFiles.map((file, index) => (
@@ -189,11 +205,28 @@ export function MemorySettingsViewer({
                       </span>
                     </span>
                   </div>
-                  <span
-                    data-testid={testId(TID_SETTINGS_MEMORY_FILE_EDITOR_ACTIONS, file.name)}
-                    className="mr-3 shrink-0"
-                  >
-                    <WorkspaceEditorButtonGroup workspaceAbsPath={file.path} />
+                  <span className="mr-3 flex shrink-0 items-center gap-1">
+                    {isGlobalScope && file.kind === "item" ? (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void onVerifyFile?.(file.name)}
+                        >
+                          {intl.formatMessage({ id: "settings.memory.viewer.verify" })}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void onDeleteFile?.(file.name)}
+                        >
+                          {intl.formatMessage({ id: "settings.memory.viewer.delete" })}
+                        </Button>
+                      </>
+                    ) : null}
+                    <span data-testid={testId(TID_SETTINGS_MEMORY_FILE_EDITOR_ACTIONS, file.name)}>
+                      <WorkspaceEditorButtonGroup workspaceAbsPath={file.path} />
+                    </span>
                   </span>
                 </div>
               </Fragment>

@@ -59,6 +59,7 @@ import {
   setThoughtLevel,
   stopSession,
   subscribeSession,
+  syncGlobalMemory,
 } from "./server-operations.js";
 import { listChildProcesses } from "./process-child-processes.js";
 import { ProtocolRuntimeResources } from "./runtime-resources.js";
@@ -759,6 +760,8 @@ export class RaspberryCodeProtocolAgentServer {
         return await setMode(this.context, request.params);
       case raspberrycodeProtocolMethods.sessionClose:
         return await closeSession(this.context, request.params);
+      case raspberrycodeProtocolMethods.sessionSyncGlobalMemory:
+        return await syncGlobalMemory(this.context, request.params);
       case raspberrycodeProtocolMethods.workspaceReadPresentation:
         return await readWorkspacePresentation(this.context, request.params);
       case raspberrycodeProtocolMethods.workspaceHookTrustGrant: {

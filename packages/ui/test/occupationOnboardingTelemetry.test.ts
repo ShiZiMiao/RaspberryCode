@@ -70,8 +70,12 @@ function mount() {
 function next() {
   fireEvent.click(screen.getByRole("button", { name: mocks.locale === "zh" ? "下一步" : "Next" }));
 }
-/** 引导已收敛为两步：模式页 → 偏好页。 */
+/** 引导为三步：模式页 → 偏好页 → 数据迁移页。 */
 function preferences() {
+  next();
+}
+function migration() {
+  next();
   next();
 }
 beforeEach(() => {
@@ -107,7 +111,7 @@ describe("onboarding telemetry through real component interactions", () => {
   it.each(["start", "skip"])("uses actual English %s text", async (action) => {
     mocks.locale = "en";
     mount();
-    preferences();
+    migration();
     const text = action === "start" ? "Get started" : "Skip";
     fireEvent.click(screen.getByRole("button", { name: text }));
     await waitFor(() => expect(events("onboarding_end")).toHaveLength(1));
@@ -161,9 +165,10 @@ describe("onboarding telemetry through real component interactions", () => {
   it.each(["start", "skip"])("reports %s snapshot only after successful save", async (action) => {
     mount();
     preferences();
-    // 偏好页现在只有「主动推荐」「工作区记忆」两个复选框；迁移已改成来源单选。
+    // 偏好页现在有「主动推荐」「工作区记忆」「全局记忆」三个复选框；迁移在第三步。
     const checks = screen.getAllByRole("checkbox");
     fireEvent.click(checks[0]!);
+    next();
     fireEvent.click(screen.getByRole("checkbox", { name: "Claude Code" }));
     let finish!: () => void;
     mocks.update.mockImplementationOnce(
@@ -185,9 +190,10 @@ describe("onboarding telemetry through real component interactions", () => {
           ui_mode: "work",
           proactive_task_recommendations_enabled: "false",
           workspace_memory_enabled: "true",
+          global_memory_enabled: "false",
           claude_code_history_migration_selected: "true",
           exit_action: action,
-          exit_step: "2",
+          exit_step: "3",
         },
       }),
     ]);
@@ -233,6 +239,7 @@ describe("onboarding telemetry through real component interactions", () => {
     mocks.store.interfaceMode = "coding";
     mount();
     fireEvent.click(screen.getByRole("button", { name: "跳过" }));
+    fireEvent.click(screen.getByRole("button", { name: "跳过" }));
     fireEvent.click(screen.getByRole("button", { name: "开始使用" }));
     await waitFor(() => expect(events("onboarding_end")).toHaveLength(1));
     expect(events("onboarding_end")[0]?.eventExtraDetail).toMatchObject({
@@ -243,13 +250,33 @@ describe("onboarding telemetry through real component interactions", () => {
   it("does not report failed save; a retry succeeds once", async () => {
     mocks.update.mockRejectedValueOnce(new Error("save failed"));
     mount();
-    preferences();
+    migration();
     fireEvent.click(screen.getByRole("button", { name: "开始使用" }));
     await screen.findByRole("alert");
     expect(events("onboarding_end")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "开始使用" }));
     await waitFor(() => expect(events("onboarding_end")).toHaveLength(1));
   });
+  it("shows the global memory toggle and disables it when workspace memory is off", async () => {
+    mount();
+    preferences();
+    // 偏好页顺序：主动推荐、工作区记忆、全局记忆。
+    const checkboxes = screen.getAllByRole("checkbox");
+    const memoryCheckbox = checkboxes[1]!;
+    const globalCheckbox = checkboxes[2]!;
+    expect(globalCheckbox.hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(memoryCheckbox);
+    expect(globalCheckbox.hasAttribute("disabled")).toBe(true);
+
+    fireEvent.click(memoryCheckbox);
+    fireEvent.click(globalCheckbox);
+    next();
+    fireEvent.click(screen.getByRole("button", { name: "开始使用" }));
+    await waitFor(() => expect(events("onboarding_end")).toHaveLength(1));
+    expect(events("onboarding_end")[0]?.eventExtraDetail.global_memory_enabled).toBe("true");
+  });
+
   it("English close text, reopen and reporting failure do not block UI", () => {
     mocks.locale = "en";
     mocks.report.mockRejectedValue(new Error("offline"));

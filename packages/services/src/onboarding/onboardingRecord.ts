@@ -11,6 +11,7 @@ import { createServiceDescriptor } from "../descriptors.js";
 export interface OnboardingSettingsSyncPatch {
   proactiveSuggestionsEnabled?: boolean;
   memoryEnabled?: boolean;
+  globalMemoryEnabled?: boolean;
 }
 
 export interface IOnboardingRecordService {
@@ -44,7 +45,10 @@ export interface IOnboardingRecordService {
    */
   updateRecordPreferences(
     patch: Partial<
-      Pick<OnboardingRecordEntryInput, "memoryEnabled" | "proactiveSuggestionsEnabled">
+      Pick<
+        OnboardingRecordEntryInput,
+        "memoryEnabled" | "globalMemoryEnabled" | "proactiveSuggestionsEnabled"
+      >
     >,
   ): Promise<void>;
   /** 读取整份记录文件（后续上传服务器使用）；文件不存在返回 null。 */

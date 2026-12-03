@@ -503,6 +503,8 @@ async function writeEditResult(input: {
     content: input.newContent,
     filePath: input.filePath,
     memoryRoot: input.context.memoryRoot,
+    globalMemoryRoot: input.context.globalMemoryRoot,
+    projectKey: input.context.workspaceIdentity ?? input.context.workspaceRoot,
     sessionId: input.context.sessionId,
   });
   const writeStartedAt = Date.now();

@@ -333,7 +333,8 @@ function migrateLegacyOnboardingOccupation(value: unknown): unknown {
   return { ...rest, onboardingCompleted: true };
 }
 
-const legacyRemoteWorkspaceHistoryEntrySchema = z.object({  id: nonEmptyStringSchema,
+const legacyRemoteWorkspaceHistoryEntrySchema = z.object({
+  id: nonEmptyStringSchema,
   workspacePath: nonEmptyStringSchema,
   localWorkspacePath: nonEmptyStringSchema.optional(),
   workspaceIdentity: nonEmptyStringSchema.optional(),
@@ -550,9 +551,7 @@ const appSettingsObjectSchema = z.object({
   //
   // 默认值保持最保守（balanced + 不授权）：老用户升级后行为不变，
   // 必须显式打开才会抢占键鼠。
-  computerUseInterferenceBudget: z
-    .enum(["quiet", "balanced", "unrestricted"])
-    .default("balanced"),
+  computerUseInterferenceBudget: z.enum(["quiet", "balanced", "unrestricted"]).default("balanced"),
   computerUseAllowPhysicalInjection: z.boolean().default(false),
   // 窗口恢复授权：restore 阶段会把最小化窗口拉回前台，属于可见干扰，
   // 与物理注入分开授权。默认关闭；打开时同样把预算提到 unrestricted。
@@ -592,7 +591,8 @@ const appSettingsObjectSchema = z.object({
   pluginAutoRecommendationEnabled: z.boolean().default(false),
   // 下一步输入预测（spec：specs/next-input-suggestions.md）：默认开启。
   nextInputPredictionEnabled: z.boolean().default(true),
-  memoryEnabled: z.boolean().default(false),
+  memoryEnabled: z.boolean().default(true),
+  globalMemoryEnabled: z.boolean().default(false),
   totalTokensReminderEnabled: z.boolean().default(false),
   agentAlwaysBackgroundEnabled: z.boolean().default(true),
   replyLanguage: replyLanguageSchema.optional().catch(undefined),
@@ -631,16 +631,24 @@ const appSettingsObjectSchema = z.object({
 /** Web 远控已随云端功能下线：旧 settings 文件里的远控键静默丢弃（读兼容）。 */
 function stripRetiredWebRemoteControlSettings(value: unknown): unknown {
   if (typeof value !== "object" || value === null) return value;
-  const { webRemoteControlRelayV2Device: _a, webRemoteControlExternalRelayDevice: _b, webRemoteControlLastEnabledContext: _c, ...rest } =
-    value as Record<string, unknown>;
+  const {
+    webRemoteControlRelayV2Device: _a,
+    webRemoteControlExternalRelayDevice: _b,
+    webRemoteControlLastEnabledContext: _c,
+    ...rest
+  } = value as Record<string, unknown>;
   return rest;
 }
 
 /** providerFamilyDomain 随账号域 family 体系退役：旧 settings 文件里的该组键静默丢弃（读兼容）。 */
 function stripRetiredProviderFamilyDomainSettings(value: unknown): unknown {
   if (typeof value !== "object" || value === null) return value;
-  const { providerFamilyDomain: _a, providerFamilyDomainUpdatedAt: _b, providerFamilyDomainMigrated: _c, ...rest } =
-    value as Record<string, unknown>;
+  const {
+    providerFamilyDomain: _a,
+    providerFamilyDomainUpdatedAt: _b,
+    providerFamilyDomainMigrated: _c,
+    ...rest
+  } = value as Record<string, unknown>;
   return rest;
 }
 
@@ -648,16 +656,19 @@ export const appSettingsSchema = z.preprocess(
   (value) =>
     stripRetiredWebRemoteControlSettings(
       stripRetiredProviderFamilyDomainSettings(
-      sanitizeEmbeddedBrowserViewportPreference(
-        sanitizeDesktopWindowSize(
-          migrateMessageStreamShowReasoningDefault(
-            migrateCloseToTrayOnWindowsDefault(
-              migrateLegacyOnboardingOccupation(
-                migrateLegacyLocalePreference(
-                  sanitizeRaspberryCodeEndpointOrigin(
-                    migrateLegacyWorkspaceSession(
-                      migrateLegacyBuiltinAgentCliProviders(
-                        migrateRemoteBoundaryIntroAcknowledgement(migrateTaskAutoArchiveReset(value)),
+        sanitizeEmbeddedBrowserViewportPreference(
+          sanitizeDesktopWindowSize(
+            migrateMessageStreamShowReasoningDefault(
+              migrateCloseToTrayOnWindowsDefault(
+                migrateLegacyOnboardingOccupation(
+                  migrateLegacyLocalePreference(
+                    sanitizeRaspberryCodeEndpointOrigin(
+                      migrateLegacyWorkspaceSession(
+                        migrateLegacyBuiltinAgentCliProviders(
+                          migrateRemoteBoundaryIntroAcknowledgement(
+                            migrateTaskAutoArchiveReset(value),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -666,7 +677,6 @@ export const appSettingsSchema = z.preprocess(
             ),
           ),
         ),
-      ),
       ),
     ),
   appSettingsObjectSchema,
@@ -719,6 +729,7 @@ export const appSettingsPatchSchema = z.object({
   pluginAutoRecommendationEnabled: z.boolean().optional(),
   nextInputPredictionEnabled: z.boolean().optional(),
   memoryEnabled: z.boolean().optional(),
+  globalMemoryEnabled: z.boolean().optional(),
   agentAlwaysBackgroundEnabled: z.boolean().optional(),
   replyLanguage: replyLanguageSchema.optional(),
   lastWorkspaceSession: z.array(appWorkspaceSessionEntrySchema).optional(),

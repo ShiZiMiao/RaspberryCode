@@ -278,9 +278,16 @@ export interface AgentRuntimeCoreMethods {
   createContextBuilderFromSnapshot(
     snapshot: ContextSourceSnapshot,
     memoryRoot?: string,
-    options?: { memoryIndexContent?: string; model?: Model; persistEnvInfo?: boolean },
+    options?: {
+      memoryIndexContent?: string;
+      globalMemoryRoot?: string;
+      globalMemoryIndexContent?: string;
+      model?: Model;
+      persistEnvInfo?: boolean;
+    },
   ): ContextBuilder;
   loadProjectMemoryRoot(traceContext: TraceContext): Promise<string | undefined>;
+  loadGlobalMemoryRoot(traceContext: TraceContext): Promise<string | undefined>;
   logMemorySkipped(
     traceContext: TraceContext,
     reason: string,

@@ -9,7 +9,7 @@ export function OnboardingHeader({
   onBack,
   onClose,
 }: {
-  step: 0 | 1;
+  step: 0 | 1 | 2;
   saving: boolean;
   t: (key: string) => string;
   onBack: () => void;
@@ -32,7 +32,7 @@ export function OnboardingHeader({
         aria-label={t("preferences")}
         className="col-start-2 row-start-1 flex w-20 items-center gap-2"
       >
-        {["stepMode", "stepPreferences"].map((key, index) => (
+        {["stepMode", "stepPreferences", "stepMigration"].map((key, index) => (
           <li
             key={key}
             aria-current={step === index ? "step" : undefined}

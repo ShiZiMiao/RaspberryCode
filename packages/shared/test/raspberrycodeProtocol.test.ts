@@ -26,6 +26,8 @@ import {
   raspberrycodeSessionRuntimePreferencesResultSchema,
   raspberrycodeSessionSettingsStateSchema,
   raspberrycodeSessionStateSnapshotSchema,
+  raspberrycodeSessionSyncGlobalMemoryParamsSchema,
+  raspberrycodeSessionSyncGlobalMemoryResultSchema,
   raspberrycodeStateUpdatedNotificationSchema,
   raspberrycodeWorkspacePresentationSchema,
   raspberrycodeWorkspaceReadPresentationParamsSchema,
@@ -48,7 +50,10 @@ import {
   isReadonlyAgentSessionKind,
   raspberrycodeUserMessageInfoSchema,
 } from "../src/raspberrycode-protocol-legacy-types.js";
-import { conversationRowSchema, workflowLaunchMetaSchema } from "../src/raspberrycode-protocol-v4/rows.js";
+import {
+  conversationRowSchema,
+  workflowLaunchMetaSchema,
+} from "../src/raspberrycode-protocol-v4/rows.js";
 import { errorAttributionSchema } from "../src/raspberrycode-protocol-v4/snapshot.js";
 
 const workspace = {
@@ -171,7 +176,9 @@ describe("RaspberryCode Protocol", () => {
       sampleWithTelemetryFields,
     );
     // lane 由 app 侧 services 按所属进程管理器打标，CLI 不知道自己的 lane，也不允许自报。
-    expect(() => raspberrycodeProcessResourceSampleSchema.parse({ ...sample, lane: "chat" })).toThrow();
+    expect(() =>
+      raspberrycodeProcessResourceSampleSchema.parse({ ...sample, lane: "chat" }),
+    ).toThrow();
     // instanceToken 只用于 main 统计进程数，绝不能被拿来夹带 pid、路径或 workspace 标识。
     expect(() =>
       raspberrycodeProcessResourceSampleSchema.parse({ ...sample, instanceToken: "/private/repo" }),
@@ -179,7 +186,9 @@ describe("RaspberryCode Protocol", () => {
     expect(() =>
       raspberrycodeProcessResourceSampleSchema.parse({ ...sample, instanceToken: "" }),
     ).toThrow();
-    expect(() => raspberrycodeProcessResourceSampleSchema.parse({ ...sample, heapUsedKb: -1 })).toThrow();
+    expect(() =>
+      raspberrycodeProcessResourceSampleSchema.parse({ ...sample, heapUsedKb: -1 }),
+    ).toThrow();
     expect(() =>
       raspberrycodeProcessResourceSampleSchema.parse({ ...sample, uptimeMinutes: 1.5 }),
     ).toThrow();
@@ -271,7 +280,9 @@ describe("RaspberryCode Protocol", () => {
     ];
 
     expect(raspberrycodeProtocolNotifications.mcpTelemetry).toBe("process/mcpTelemetry");
-    expect(events.map((event) => raspberrycodeMcpTelemetryEventSchema.parse(event))).toEqual(events);
+    expect(events.map((event) => raspberrycodeMcpTelemetryEventSchema.parse(event))).toEqual(
+      events,
+    );
     expect(() =>
       raspberrycodeMcpTelemetryEventSchema.parse({
         ...events[0],
@@ -401,7 +412,6 @@ describe("RaspberryCode Protocol", () => {
     ).toThrow();
   });
 
-
   it("session/send and automation/create validate the bot delivery target strictly", () => {
     const botDeliveryTarget = {
       provider: "weixin" as const,
@@ -451,7 +461,9 @@ describe("RaspberryCode Protocol", () => {
   });
 
   it("validates the strict Computer Use operation lifecycle notification", () => {
-    expect(raspberrycodeProtocolMethods.computerUseOperationEvent).toBe("computer-use/operation-event");
+    expect(raspberrycodeProtocolMethods.computerUseOperationEvent).toBe(
+      "computer-use/operation-event",
+    );
 
     const base = {
       eventId: "evt-1",
@@ -526,7 +538,9 @@ describe("RaspberryCode Protocol", () => {
         runtimeModel: {},
       }),
     ).toThrow();
-    expect(raspberrycodeWorkspaceReadPresentationParamsSchema.parse({ workspace })).toEqual({ workspace });
+    expect(raspberrycodeWorkspaceReadPresentationParamsSchema.parse({ workspace })).toEqual({
+      workspace,
+    });
   });
 
   it("preserves automation runtime config in strict protocol schemas", () => {
@@ -886,9 +900,9 @@ describe("RaspberryCode Protocol", () => {
       },
     ];
 
-    expect(raspberrycodeSessionCreateParamsSchema.parse({ workspace, mcpServers }).mcpServers).toEqual(
-      mcpServers,
-    );
+    expect(
+      raspberrycodeSessionCreateParamsSchema.parse({ workspace, mcpServers }).mcpServers,
+    ).toEqual(mcpServers);
     expect(
       raspberrycodeSessionResumeParamsSchema.parse({
         sessionId: "sess_1",
@@ -912,7 +926,10 @@ describe("RaspberryCode Protocol", () => {
   it("accepts session create tool lists while staying strict", () => {
     const parsed = raspberrycodeSessionCreateParamsSchema.parse({
       workspace,
-      toolAllowlist: ["mcp__raspberrycode-cua__request_access", "mcp__raspberrycode-cua__list_apps"],
+      toolAllowlist: [
+        "mcp__raspberrycode-cua__request_access",
+        "mcp__raspberrycode-cua__list_apps",
+      ],
       toolDenylist: ["Bash"],
     });
 
@@ -1179,7 +1196,10 @@ describe("RaspberryCode Protocol", () => {
         // 旧 CLI 没有消息归属字段时仍须兼容；新 CLI 的字段不能导致整条调度事件丢失。
         expect(raspberrycodeSessionEventSchema.parse(event).payload).toEqual(event.payload);
         const payload = { ...event.payload, assistantMessageId: "msg_assistant" };
-        expect(raspberrycodeSessionEventSchema.parse({ ...event, payload })).toEqual({ ...event, payload });
+        expect(raspberrycodeSessionEventSchema.parse({ ...event, payload })).toEqual({
+          ...event,
+          payload,
+        });
 
         for (const assistantMessageId of ["", null, 42]) {
           expect(
@@ -2626,8 +2646,9 @@ describe("RaspberryCode Protocol", () => {
 
   it("validates ToolSearch startup preferences and defaults old Host responses off", () => {
     expect(
-      raspberrycodeSessionRuntimePreferencesResultSchema.parse({ nativeSearchEnhancementsEnabled: true })
-        .toolSearchMode,
+      raspberrycodeSessionRuntimePreferencesResultSchema.parse({
+        nativeSearchEnhancementsEnabled: true,
+      }).toolSearchMode,
     ).toBe("off");
     for (const mode of ["auto", "local", "off"]) {
       expect(
@@ -2653,7 +2674,9 @@ describe("RaspberryCode Protocol", () => {
       }),
     ).toMatchObject({
       askUserQuestionAutoResolutionEnabled: true,
-      memoryEnabled: false,
+      // 工作区记忆默认开启；全局记忆仍默认关闭。
+      memoryEnabled: true,
+      globalMemoryEnabled: false,
       modelContextBudgetStrategy: DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     });
     expect(
@@ -2870,5 +2893,53 @@ describe("session kind policies", () => {
   ] as const)("%s preserves its project/list and input policy", (kind, auxiliary, readonly) => {
     expect(isAuxiliarySessionKind(kind)).toBe(auxiliary);
     expect(isReadonlyAgentSessionKind(kind)).toBe(readonly);
+  });
+});
+
+describe("session/syncGlobalMemory schema", () => {
+  const snapshot = {
+    version: 1 as const,
+    machineId: "machine-a",
+    facts: [{ name: "user-backend", content: "---\nname: user-backend\n---\n", hash: "abc" }],
+    tombstones: [
+      {
+        name: "old-fact",
+        description: "Old fact.",
+        deletedAt: "2026-01-02T00:00:00.000Z",
+      },
+    ],
+  };
+
+  it("parses a versioned snapshot with facts and tombstones", () => {
+    const params = raspberrycodeSessionSyncGlobalMemoryParamsSchema.parse({
+      sessionId: "sess_1",
+      snapshot,
+    });
+    expect(params.snapshot.machineId).toBe("machine-a");
+    expect(params.snapshot.facts).toHaveLength(1);
+  });
+
+  it("rejects unknown snapshot versions and empty machine ids", () => {
+    expect(
+      raspberrycodeSessionSyncGlobalMemoryParamsSchema.safeParse({
+        sessionId: "sess_1",
+        snapshot: { ...snapshot, version: 2 },
+      }).success,
+    ).toBe(false);
+    expect(
+      raspberrycodeSessionSyncGlobalMemoryParamsSchema.safeParse({
+        sessionId: "sess_1",
+        snapshot: { ...snapshot, machineId: "" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("parses an accepted result with an optional snapshot", () => {
+    expect(raspberrycodeSessionSyncGlobalMemoryResultSchema.parse({ accepted: false })).toEqual({
+      accepted: false,
+    });
+    expect(
+      raspberrycodeSessionSyncGlobalMemoryResultSchema.parse({ accepted: true, snapshot }),
+    ).toMatchObject({ accepted: true, snapshot: { machineId: "machine-a" } });
   });
 });

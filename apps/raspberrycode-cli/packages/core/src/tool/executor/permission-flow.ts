@@ -191,6 +191,7 @@ export async function resolveToolPermission(
       decision,
       executionInput,
       memoryRoot: deps.getMemoryRoot?.(),
+      globalMemoryRoot: deps.getGlobalMemoryRoot?.(),
       toolName: toolCall.name,
       workingDirectory: context.workingDirectory,
       workspaceRoot: context.workspaceRoot,

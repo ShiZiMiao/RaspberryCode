@@ -325,6 +325,10 @@ export interface MemoryRuntimeConfig {
   enabled?: boolean;
   /** 是否调度成功 Main turn 后的自动 Extraction；缺省按 true 处理。 */
   extractionEnabled?: boolean;
+  global?: {
+    enabled?: boolean;
+    machineId?: string;
+  };
   storageRoot?: string;
   use?: boolean;
   workspaceIdentity?: string;
@@ -408,6 +412,7 @@ export interface AgentRuntimeDeps {
   now?: () => Date;
   isRemoteWorkspace?: () => boolean;
   memoryRoot?: string;
+  globalMemoryRoot?: string;
 }
 
 export interface RuntimeModelFactoryInput {

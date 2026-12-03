@@ -19,7 +19,10 @@ import { v4ConversationFileRewindPreviewResultSchema } from "./transport.js";
 import { modelSelectionSchema } from "../model-selection.js";
 import { modelExecutionSchema } from "../model-execution.js";
 import { submissionModeSchema } from "./submission.js";
-import { botGroupInputSourceSchema, raspberrycodeAutomationBotDeliveryTargetSchema } from "../bots.js";
+import {
+  botGroupInputSourceSchema,
+  raspberrycodeAutomationBotDeliveryTargetSchema,
+} from "../bots.js";
 import { DYNAMIC_WORKFLOW_MODES } from "../dynamic-workflow-feature.js";
 import {
   amendWorkflowRunSettingsPayloadSchema,
@@ -539,6 +542,8 @@ export type CommandResult = z.infer<typeof commandResultSchema>;
 export const commandAckSchema = z.object({
   /** 会话创建期采用的 App Memory 开关；旧发送端缺省表示未知。 */
   memoryEnabled: z.boolean().optional(),
+  /** 会话创建期采用的 Global Memory 开关；旧发送端缺省表示未知。 */
+  globalMemoryEnabled: z.boolean().optional(),
   ttftExcluded: z.literal("capacity").optional(),
   commandId: z.string(),
   // accepted 不承诺跨 CLI 进程存活；最终收口以权威数据（sourceCommandId）为准。

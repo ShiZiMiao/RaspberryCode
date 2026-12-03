@@ -28,8 +28,9 @@ import { channelReplyHostRequestSchema, channelReplyResultSchema } from "@raspbe
 // Node.js service implementations — NOT safe to import in browser code
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   createNodeProviderRuntimePathEnv,
   NodeModelSelectionConfigRepository,
@@ -43,6 +44,7 @@ import {
 } from "./onboarding/localUsageEvidence.js";
 import {
   buildLocalMediaPreviewUrl,
+  createUuid,
   type DynamicWorkflowMode,
   type ProviderProvisioningSourceTrigger,
   type ProviderProvisioningTrigger,
@@ -62,6 +64,24 @@ export {
   createTopicResourcePeers,
   type TopicResourcePeers,
 } from "./raspberrycode-agent/topicResourcePeers.js";
+
+export async function resolveLocalGlobalMemoryMachineId(): Promise<string> {
+  const filePath = join(projectDataRoot(), "cli", "machine-id");
+  try {
+    const value = (await readFile(filePath, "utf8")).trim();
+    if (value.length > 0) return value;
+  } catch {
+    // 缺失时生成并落盘。
+  }
+  const machineId = createUuid();
+  try {
+    await mkdir(dirname(filePath), { recursive: true });
+    await writeFile(filePath, `${machineId}\n`, "utf8");
+  } catch {
+    // 写盘失败仍返回内存值；下次启动再尝试。
+  }
+  return machineId;
+}
 export { createTopicResourceRelayChannel } from "./raspberrycode-agent/topicResourceRelayChannel.js";
 
 export { createFileService } from "./file/fileService.js";
@@ -362,10 +382,7 @@ import { AutomationRepo } from "./session/automationRepo.js";
 import type { AppSettings } from "@raspberrycode/shared";
 import { createBotsService } from "./bots/botsService.js";
 import { BotsRepo } from "./bots/repo.js";
-import {
-  createBotProjectRuntime,
-  type BotProjectConnection,
-} from "./bot-project-runtime/index.js";
+import { createBotProjectRuntime, type BotProjectConnection } from "./bot-project-runtime/index.js";
 export type { BotProjectConnection } from "./bot-project-runtime/contract.js";
 import type { SessionMessageSendRequested } from "./session/sessionMailbox.js";
 import { createFileWatcherService } from "./fileWatcher/fileWatcherService.js";
@@ -405,7 +422,10 @@ import {
   createPluginUiAppToolsService,
   createPluginUiBridgeService,
 } from "./plugin-ui-bridge/index.js";
-import type { PluginSandboxHandle, PluginSandboxRegisterInput } from "@raspberrycode/shared/mcp-apps";
+import type {
+  PluginSandboxHandle,
+  PluginSandboxRegisterInput,
+} from "@raspberrycode/shared/mcp-apps";
 import { createPluginSyncService } from "./plugin-sync/pluginSyncService.js";
 import { createPluginsService } from "./plugins/pluginsService.js";
 import { createPluginManagementService } from "./plugins/pluginManagementService.js";
@@ -431,7 +451,10 @@ import {
   buildAgentRuntimeEnv,
 } from "./runtime-tools/agentProxyEnv.js";
 import { ensureAppCaCert } from "./runtime-tools/appCaCert.js";
-import { buildHelperOpenArgs, isCuaLocalDevelopmentRuntime } from "@raspberrycode/raspberrycode-cua/broker/server";
+import {
+  buildHelperOpenArgs,
+  isCuaLocalDevelopmentRuntime,
+} from "@raspberrycode/raspberrycode-cua/broker/server";
 import { createServiceLogger, type ServiceLogger } from "./logger/serviceLogger.js";
 import { ensureTelemetryDeviceMid } from "./telemetry/telemetryCore.js";
 import {
@@ -955,7 +978,8 @@ export function createDefaultCuaProductHelper(
   };
 }
 
-export const RASPBERRYCODE_CUA_BUNDLED_HELPER_APP_PATH_ENV = "RASPBERRYCODE_CUA_BUNDLED_HELPER_APP_PATH";
+export const RASPBERRYCODE_CUA_BUNDLED_HELPER_APP_PATH_ENV =
+  "RASPBERRYCODE_CUA_BUNDLED_HELPER_APP_PATH";
 
 export function resolveBundledCuaHelperAppPath(
   env: NodeJS.ProcessEnv = process.env,
@@ -1323,8 +1347,10 @@ export function createLocalServices(options: {
     listMcpResourcesForUi: (params) => raspberrycodeAgentService.listMcpResourcesForUi(params),
     listMcpResourceTemplatesForUi: (params) =>
       raspberrycodeAgentService.listMcpResourceTemplatesForUi(params),
-    subscribeMcpResourceForUi: (params) => raspberrycodeAgentService.subscribeMcpResourceForUi(params),
-    unsubscribeMcpResourceForUi: (params) => raspberrycodeAgentService.unsubscribeMcpResourceForUi(params),
+    subscribeMcpResourceForUi: (params) =>
+      raspberrycodeAgentService.subscribeMcpResourceForUi(params),
+    unsubscribeMcpResourceForUi: (params) =>
+      raspberrycodeAgentService.unsubscribeMcpResourceForUi(params),
     listPluginUiSurfaces: (params) => raspberrycodeAgentService.listPluginUiSurfaces(params),
     registerSandbox: options?.registerPluginSandbox,
   });
@@ -1620,7 +1646,8 @@ export function createLocalServices(options: {
         }
         // standalone Helper 上直接查权限真值（身份模式，无 token）。
         try {
-          const { callBrokerMethod } = await import("@raspberrycode/raspberrycode-cua/broker/helperHealth");
+          const { callBrokerMethod } =
+            await import("@raspberrycode/raspberrycode-cua/broker/helperHealth");
           const report = await callBrokerMethod<{
             grant_owner: string;
             owner?: { display_name?: string };
@@ -1821,11 +1848,13 @@ export function createLocalServices(options: {
       port: createProjectDataPort({
         agent: {
           measure: (params) => {
-            if (!raspberrycodeAgentService.measureSessionData) throw new Error("project.data-unavailable");
+            if (!raspberrycodeAgentService.measureSessionData)
+              throw new Error("project.data-unavailable");
             return raspberrycodeAgentService.measureSessionData(params);
           },
           purge: (params) => {
-            if (!raspberrycodeAgentService.purgeSessionData) throw new Error("project.data-unavailable");
+            if (!raspberrycodeAgentService.purgeSessionData)
+              throw new Error("project.data-unavailable");
             return raspberrycodeAgentService.purgeSessionData(params);
           },
         },
@@ -1880,8 +1909,7 @@ export function createLocalServices(options: {
     },
     // 仅返回目录列表；sessionId 由调用方按 payload 决定（Host 侧若无则自行生成）。
     prepareSessionCreation: async (target) =>
-      (
-        await taskIndexRepo.getProjectRepository()).reserveCreatedTask({
+      (await taskIndexRepo.getProjectRepository()).reserveCreatedTask({
         task: { ...target, taskId: target.sessionId },
         projectId: target.projectId,
         creationCommand: target.creationCommand,
@@ -2047,7 +2075,8 @@ export function createLocalServices(options: {
         ...createNodeProviderRuntimePathEnv({
           // Built-in Active 路径按当前 Endpoint 隔离，不能通过同步的固定路径
           // getter 读取；Agent spawn 必须等待本轮 Endpoint Source 完成解析和物化。
-          raspberrycodeBuiltinFilePath: await providerConfigRuntime.resolveRaspberryCodeBuiltinActiveFilePath(),
+          raspberrycodeBuiltinFilePath:
+            await providerConfigRuntime.resolveRaspberryCodeBuiltinActiveFilePath(),
           personalFilePath: join(resolveAppConfigDir(), PERSONAL_PROVIDER_CONFIG_FILE_NAME),
         }),
       };
@@ -2073,7 +2102,9 @@ export function createLocalServices(options: {
               toolSearchMode: settings.toolSearchMode ?? "off",
               totalTokensReminderEnabled: settings.totalTokensReminderEnabled === true,
               agentAlwaysBackgroundEnabled: settings.agentAlwaysBackgroundEnabled !== false,
-              memoryEnabled: settings.memoryEnabled === true,
+              memoryEnabled: settings.memoryEnabled !== false,
+              globalMemoryEnabled: settings.globalMemoryEnabled === true,
+              globalMemoryMachineId: await resolveLocalGlobalMemoryMachineId(),
               modelContextBudgetStrategy,
               // user-execution 只消费 Shell；共享默认策略是统一 result schema 的兼容占位，
               // 不会覆盖 runtime-materialization 阶段已经固定的 strategy。
@@ -2299,7 +2330,8 @@ export function createLocalServices(options: {
     .register(
       IHooksService,
       createHooksService({
-        grantWorkspaceHookTrust: (params) => raspberrycodeAgentService.grantWorkspaceHookTrust(params),
+        grantWorkspaceHookTrust: (params) =>
+          raspberrycodeAgentService.grantWorkspaceHookTrust(params),
       }),
     )
     .register(IMemoryService, createMemoryService())

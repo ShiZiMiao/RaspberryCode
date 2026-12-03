@@ -28,6 +28,7 @@ import { isDwfChildInvocation, runDwfChildCommand } from "./dwf-child-command.js
 import { runPrompt } from "./prompt-command.js";
 import { runPluginsCommand, type PluginsCommandFlags } from "./plugins-command.js";
 import { runSkillsCommand } from "./skills-command.js";
+import { runMemoryCommand } from "./memory-command.js";
 import { runTuiCommand } from "./tui-command.js";
 import {
   DEFAULT_CLI_WORKFLOW_MODE,
@@ -628,6 +629,8 @@ export const run = async (ctx: RunContext, deps: RunDependencies = {}): Promise<
       );
     case "skills":
       return await runSkillsCommand(ctx, options, commandDeps, parsed.positionals.slice(1));
+    case "memory":
+      return await runMemoryCommand(ctx, options, parsed.positionals.slice(1));
     case "tui":
       return await runTuiCommand(
         ctx,

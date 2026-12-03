@@ -140,7 +140,8 @@ export class MemoryFileSystem implements FileSystemPort {
   }
 
   async listDirectory(request: { path: string }) {
-    const prefix = `${request.path.replace(/\/+$/, "")}/`;
+    // Windows 下 path.join 生成反斜杠；文件键已归一化为正斜杠，目录前缀也必须归一化。
+    const prefix = `${canonicalPathKey(request.path).replace(/\/+$/, "")}/`;
     const seen = new Set<string>();
     const entries = Object.keys(this.files).flatMap((path) => {
       if (!path.startsWith(prefix)) return [];
@@ -171,7 +172,7 @@ export class MemoryFileSystem implements FileSystemPort {
       path: request.path,
       pattern: request.pattern,
     });
-    const prefix = `${request.path.replace(/\/+$/, "")}/`;
+    const prefix = `${canonicalPathKey(request.path).replace(/\/+$/, "")}/`;
     const files = Object.keys(this.files)
       .filter((path) => path.startsWith(prefix))
       .filter((path) => !path.slice(prefix.length).includes("/"))

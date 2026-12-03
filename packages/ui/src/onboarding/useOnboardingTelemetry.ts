@@ -8,8 +8,6 @@ type Exposure = {
   ended: boolean;
   modeVisited: boolean;
   preferencesVisited: boolean;
-  mode: InterfaceMode | null;
-  preferenceValues: string;
 };
 
 /** 业务选择仍由引导组件持有；这里只记录本次真实展示范围和上报去重。 */
@@ -19,14 +17,16 @@ export function useOnboardingTelemetry({
   step,
   mode,
   memory,
+  globalMemory,
   suggestions,
   migration,
 }: {
   platform: Pick<IPlatformService, "reportTelemetryEvent">;
   visible: boolean;
-  step: 0 | 1;
+  step: 0 | 1 | 2;
   mode: InterfaceMode | null;
   memory: boolean;
+  globalMemory: boolean;
   suggestions: boolean;
   migration: boolean;
 }) {
@@ -36,14 +36,11 @@ export function useOnboardingTelemetry({
       exposure.current = null;
       return;
     }
-    const preferenceValues = `${memory}:${suggestions}:${migration}`;
     if (!exposure.current) {
       exposure.current = {
         ended: false,
         modeVisited: false,
         preferencesVisited: false,
-        mode,
-        preferenceValues,
       };
       void reportAppTelemetryEvent(
         platform,
@@ -58,16 +55,16 @@ export function useOnboardingTelemetry({
       );
     }
     const current = exposure.current;
-    // 返回改模式后旧偏好不再代表用户看到的选项；切回原模式也必须重新展示偏好页。
-    if (current.mode !== mode || (step !== 1 && current.preferenceValues !== preferenceValues)) {
+    // 返回模式页后旧偏好不再代表用户当前看到的选项；重新进入偏好页前按未访问处理。
+    // 不能只在偏好值变化时重置：用户改完偏好再返回时，值已在偏好页更新过。
+    if (step === 0) {
       current.preferencesVisited = false;
+      current.modeVisited = true;
+    } else {
+      current.preferencesVisited = true;
     }
-    current.preferenceValues = preferenceValues;
-    current.mode = mode;
-    if (step === 0) current.modeVisited = true;
-    if (step === 1) current.preferencesVisited = true;
     // 不在 cleanup 重置：StrictMode 的 effect 重放不是一次新的产品曝光。
-  }, [visible, step, mode, platform, memory, suggestions, migration]);
+  }, [visible, step, platform]);
 
   return useCallback(
     (action: ExitAction, eventText: string) => {
@@ -77,6 +74,7 @@ export function useOnboardingTelemetry({
         proactive_task_recommendations_enabled:
           current?.preferencesVisited && mode === "office" ? String(suggestions) : "null",
         workspace_memory_enabled: current?.preferencesVisited ? String(memory) : "null",
+        global_memory_enabled: current?.preferencesVisited ? String(globalMemory) : "null",
         claude_code_history_migration_selected: current?.preferencesVisited
           ? String(migration)
           : "null",
@@ -100,6 +98,6 @@ export function useOnboardingTelemetry({
         );
       };
     },
-    [platform, mode, memory, suggestions, migration, step],
+    [platform, mode, memory, globalMemory, suggestions, migration, step],
   );
 }

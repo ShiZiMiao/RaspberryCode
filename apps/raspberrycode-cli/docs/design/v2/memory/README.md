@@ -27,21 +27,27 @@ message history 或其他中间对象。
 
 旧文件不迁移、不删除、不双读。
 
+Global Memory 是 Project Memory 之上的 user-level 层，按主机保存，远程按 `machineId` 隔离同步；详见第 9 节。
+
 ## 2. 目标与边界
 
-Memory 包含五个能力：
+Memory 包含六个能力：
 
 1. Main Agent 的持久 Memory 文件协议与 provider-visible system section。
 2. 由内部全局常量互斥选择的 default index 或 Semantic Recall；当前选择 default index。
 3. 成功 Main turn 后的后台 Extraction。
 4. Dream consolidation handler 与 `memory_update`；当前产品链路不自动触发。
 5. custom agent 的 `user | project | local` 持久 Memory。
+6. Global Memory：跨 workspace 的 user-level 持久记忆，按主机保存，远程按 `machineId` 隔离同步。
+
+Global Memory 只保存 `user`、`feedback`、`reference`；`project` 永不进入。Global Memory 是上下文，不是硬规则；优先级为 `AGENTS.md` > Project Memory > Global Memory。子代理不继承 Main Global Memory。
 
 Project Memory 文件和后台运行态的权威仍属于 CLI storage / Runtime。Desktop Main、Host Process、
 Renderer、mobile remote relay 不复制或持久化 Memory 文件、Recall 状态、Extraction cursor 或
 Dream lock。Desktop/Host 持有 app-global 开关，并通过现有
 `session/requestRuntimePreferences` 在根 Runtime 创建边界下发一个布尔值；不在 Agent 协议中
-传递 Memory 正文或后台状态。
+传递 Project Memory 正文或后台状态。Global Memory 的远程同步使用独立的版本化同步消息，
+见第 9.10 节。
 
 Desktop Settings 通过本地 Host 的现有 Memory service 按需读取当前本地 profile 下的 Project
 Memory 目录，向 Renderer 返回只读 catalog 或单文件快照。Web Remote / Mobile 不调用该
@@ -64,7 +70,10 @@ Memory 与 compact 分工固定：compact 维持当前 session 连续性；Memor
     "memory": true
   },
   "memory": {
-    "use": true
+    "use": true,
+    "global": {
+      "enabled": false
+    }
   }
 }
 ```
@@ -72,9 +81,20 @@ Memory 与 compact 分工固定：compact 维持当前 session 连续性；Memor
 - `features.memory=false`：完全关闭 Memory。
 - `memory.use=false`：不创建或读取 project Memory，不注入 Memory prompt，不运行 Recall、
   Extraction 或 Dream。
+- `memory.global.enabled=false`：不创建或读取 Global Memory，不注入 Global prompt/index，
+  不运行 Global candidate、晋升或远程同步。
 
-`features.memory`、`use` 默认均为 `true`。Memory 只有启用和未启用，不提供
-read-only/writable capability，不提供旧配置 alias，也不提供自定义保存路径。
+`features.memory`、`use` 默认均为 `true`；`memory.global.enabled` 默认 `false`。
+Desktop app-global `memoryEnabled` 默认 `true`，`globalMemoryEnabled` 默认 `false`。
+引导页第二页同时展示工作区记忆和全局记忆；工作区记忆默认开启，全局记忆默认关闭；用户可勾选，后续可在
+Settings → Memory 修改。修改只对新 Session / cold resume 生效，已有 Runtime 不热更新。
+Global Memory 依赖工作区记忆：`features.memory=false`、`memory.use=false` 或
+`memoryEnabled=false` 时不可用；工作区记忆关闭时，全局开关禁用并提示。
+CLI 配置文件默认值保持 `features.memory=true` / `memory.use=true`；
+`memory.global.enabled` 默认 `false`。产品引导页和 Settings 的 app-global 中，工作区记忆默认开启，
+全局记忆默认关闭。
+Memory 只有启用和未启用，不提供 read-only/writable capability，不提供旧配置 alias，
+也不提供自定义保存路径。
 
 `-p` / `--prompt` 与 `--target` 共用的 non-interactive `runPrompt` 在创建 Runtime 时固定注入内部
 `memory.extractionEnabled=false`。该字段不是用户配置、CLI flag、环境变量、runtime preference 或
@@ -82,7 +102,7 @@ read-only/writable capability，不提供旧配置 alias，也不提供自定义
 Main turn 后的自动 Background Extraction；Main Memory prompt、`MEMORY.md`、Selector/Recall、Dream
 handler、custom-agent Memory 与 session persistence 均保持原行为，也不提供远端 rollout gate。
 
-Desktop/Web Settings 另提供 app-global `memoryEnabled` 开关，默认为 `false`。它是
+Desktop/Web Settings 另提供 app-global `memoryEnabled` 开关，默认为 `true`。它是
 现有 CLI Memory 配置外层的 kill switch：
 
 ```text
@@ -111,7 +131,7 @@ Settings 写入 memoryEnabled
   不改变开关优先级或 continuous/replayable 采集边界。
 - 开关只在根 Runtime materialization 时读取一次；Session 创建后切换不热更新、
   不重建 Runtime。
-- 新安装或现有 `setting.json` 缺少 `memoryEnabled` 时默认关闭；已经持久化的显式
+- 新安装或现有 `setting.json` 缺少 `memoryEnabled` 时默认开启；已经持久化的显式
   `true` / `false` 继续保留，不做一次性迁移。
 - 新建根 Session 和应用重启后的真正 cold resume 读取最新值。fork、
   selection side chat 与 subagent 继承父 Runtime 已冻结的值，不再读 Settings。
@@ -122,8 +142,11 @@ Settings 写入 memoryEnabled
   Memory 专用模型请求。
 - `memoryEnabled=true` 不覆盖 `features.memory=false` 或 `memory.use=false`。三者任一
   关闭都使 Memory 失效。
+- Global Memory 另有 app-global `globalMemoryEnabled`，默认 `false`，依赖 `memoryEnabled`；
+  只在根 Runtime materialization 时读取一次，fork/selection side chat/subagent 继承父值。
+  详见第 9.2 节。
 - 协议 result 字段为 `memoryEnabled: boolean`。旧 responder 未返回该新字段时
-  按当前产品默认值 `false` 解析；显式非布尔值仍视为无效响应。
+  按当前产品默认值 `true` 解析；显式非布尔值仍视为无效响应。
 - Settings 提供独立的 Memory 模块。开关说明下常驻显示普通辅助文本语义的用量提示，不根据
   开关状态隐藏。中文文案为：“用量提示：开启 Memory 后，系统可能会发起额外的模型请求来
   提取和召回长期记忆，从而增加 Token 用量和使用成本。”视觉与其他设置说明一致，使用现有
@@ -174,6 +197,8 @@ Main-equivalent task type 仅为：
 `workflow_child`、`subagent_child`、`nested_workflow_child` 不获得 project Memory prompt、
 Recall、Extraction、Dream 或 project Memory 权限。声明 custom-agent Memory 的
 `subagent_child` 只访问自己的 custom root。
+
+Global Memory root 与远程 per-machine namespace 见第 9 节。
 
 ### 3.3 Settings Project Memory viewer
 
@@ -296,6 +321,9 @@ session ID，它不由模型生成：Foreground、Extraction、Dream 和 Custom 
 同步一行 `- [Title](file.md) — hook` pointer；Dream 负责后续整理和裁剪该索引。Recall 始终
 排除 basename 精确等于 `MEMORY.md` 的文件。
 
+Global Memory 使用同一文件协议，增加 `metadata.scope: global`、`explicit`、
+`lastVerifiedAt`、`modifiedAt`、`sources`、`referenceKind`；详见第 9.4 节。
+
 `default-index` 分支在 Main session 初始化时读取一次 `<project-memory-root>/MEMORY.md`，并与
 AGENTS instructions 共用现有 request user context 注入链路。非空索引在最终 Messages
 request 开头的公告组（`context_prefix`）中使用以下 provider-visible 结构；`<MEMORY_ROOT>` 是唯一
@@ -331,8 +359,8 @@ Contents of <MEMORY_ROOT>/MEMORY.md (user's auto-memory, persists across convers
   seed `readFileState`。它只通过第 5 节的 Selector/Recall 消费事实文件。
 
 除缺失 `metadata.originSessionId` 时同次补齐 `metadata.node_type` 的写入边界外，保存规则只通过
-prompt 约束；Runtime 不增加
-写后 schema validator、自动修复、secret/PII 扫描或 prompt-injection 分类器。
+prompt 约束；Project Memory 不增加写后 schema validator、自动修复、secret/PII 扫描或
+prompt-injection 分类器。Global Memory 的 secret redaction 见第 9.12 节。
 
 ### 索引截断提示
 
@@ -376,6 +404,8 @@ lifecycle 只能消费映射后的 branch，不能再次各自解释 boolean。
 切换只改变 Core 内部常量，不新增 Settings、配置 schema、runtime preference、协议字段、环境变量或
 测试 setter。Extraction、Dream handler、foreground 写入、Custom Agent Memory 与 app-global
 Memory 总开关在两个 retrieval 分支中保持不变。
+
+Global Memory 始终使用 index 注入，不参与 Project Memory 的 semantic-recall 分支；详见第 9.5 节。
 
 以下 5.1-5.4 描述 `semantic-recall` 分支的冻结行为；实现保留并持续接受 focused tests，当前
 `default-index` active path 不执行这些 provider 请求。
@@ -600,6 +630,9 @@ tools 不因受限执行策略被裁剪。工具在执行前按以下窄策略�
 - 允许 project Memory root 内、非递归、无 glob/redirect/env 的 `rm` `.md`。
 - 拒绝 MCP、Agent、网络访问和 workspace mutation。
 
+Extraction 在写 Project Memory 的同时，对 `user`/`feedback` 事实写 Global candidate event；
+`reference` 只写 Project Memory。候选、晋升和 180 天窗口见第 9.7 节。
+
 拒绝结果会作为 tool result 进入下一轮 Memory Agent provider request，因此文本也是冻结合同：
 
 - Bash 拒绝：`Only read-only shell commands and rm with all paths inside <MEMORY_ROOT> are permitted in this context (ls, find, grep, cat, stat, wc, head, tail, and similar)`。
@@ -662,6 +695,7 @@ bounded drain 等待取消收口
 
 - 当前产品链路不自动触发 Dream，成功 Main turn 只调度 Extraction。builtin command registry
   没有 `/dream`，RaspberryCode CLI、Desktop、mobile 和 shared protocol 也不新增命令入口。
+- Dream 只处理 Project Memory；Global Memory 的晋升任务独立于 Dream，见第 9.7 节。
 - Dream handler、lock、prompt、受限执行和 `memory_update` 保留，等待产品侧确定 project
   transcript 隔离形态后再接入触发点；本轮不增加临时入口或替代命令。
 - handler 内保留 gate 语义：每 10 分钟最多扫描一次；距上次成功 Dream 至少
@@ -761,7 +795,315 @@ profile 自身的 `disallowedTools`。不得补 Read，不应用 global disallow
 `features.memory=false` 或 `use=false` 时不创建 custom root、不注入 prompt、不补工具。
 不支持 private/team scope。
 
-## 9. Provider-visible 合同
+Custom Agent 的 `memory: user` 与 Main Global Memory 是两套独立目录；Main Global Memory
+不进入子代理，见第 9.11 节。
+
+## 9. Global Memory
+
+### 9.1 目标与边界
+
+Global Memory 是 Main Agent 的 user-level 持久记忆，跨 workspace 复用用户偏好和协作习惯。
+它与 Project Memory 并列，不是 Project Memory 的合并或替代。
+
+- 只保存 `user`、`feedback`、`reference`；`project` 永不进入 Global Memory。
+- 本地优先：Global Memory 保存在运行 CLI Runtime 的主机的 CLI storage root；不同步到云端，
+  不做多设备同步。
+- 远程 workspace：按 `machineId` 隔离同步；只同步 `user` + `feedback`；`reference` 不同步。
+- 子代理不继承 Main Global Memory；custom agent 的 `memory: user` 是独立目录。
+- Global Memory 是上下文，不是硬规则；优先级为 `AGENTS.md` > Project Memory > Global Memory。
+- Global Memory 始终使用 index 注入，不参与 Project Memory 的 semantic-recall 分支。
+
+### 9.2 配置与默认值
+
+```json
+{
+  "features": { "memory": true },
+  "memory": {
+    "use": true,
+    "global": { "enabled": false }
+  }
+}
+```
+
+- `memory.global.enabled` 默认 `false`。
+- Desktop app-global `memoryEnabled` 默认 `true`；`globalMemoryEnabled` 默认 `false`。
+- 引导页第二页同时展示工作区记忆和全局记忆；工作区记忆默认开启，全局记忆默认关闭；用户可勾选。
+- Settings → Memory 可随时修改；修改只对新 Session / cold resume 生效，已有 Runtime 不热更新。
+- Global Memory 依赖工作区记忆：`features.memory=false`、`memory.use=false` 或
+  `memoryEnabled=false` 时不可用；工作区记忆关闭时，全局开关禁用并提示。
+- CLI 配置文件默认值保持 `features.memory=true` / `memory.use=true`；
+  `memory.global.enabled` 默认 `false`。产品引导页和 Settings 的 app-global 中，工作区记忆默认开启，
+  全局记忆默认关闭。
+- 不提供 `--no-memory` flag；不提供自定义 global root。
+
+### 9.3 目录与隔离
+
+```text
+<cli-storage-root>/memories/global/
+  memory/
+    MEMORY.md
+    <fact-name>.md
+  candidates/
+    <timestamp>-<sessionId>-<name>.md
+  reference-candidates/
+    <timestamp>-<sessionId>-<name>.md
+  .rejected/
+    <name>.md
+  .sync-state.json
+```
+
+- 本机 Global Memory root：`<cli-storage-root>/memories/global/memory/`。
+- 候选事件：`<cli-storage-root>/memories/global/candidates/`，append-only，唯一文件名。
+- Tombstone：`<cli-storage-root>/memories/global/.rejected/<name>.md`。
+- 远程 per-machine namespace：
+  `<remote-cli-storage>/memories/global/machines/<machineId>/memory/`、`candidates/`、`.rejected/`。
+- 远程主机自己的 Global Memory：`<remote-cli-storage>/memories/global/memory/`，与 `machines/*`
+  完全隔离。
+- `machineId` 是本地持久化的随机 UUID，不使用硬件 ID；只做隔离键，不是密钥。
+- Global Memory 不按 workspace identity 隔离；它跨 workspace 共享。
+
+### 9.4 文件协议与索引
+
+Global fact 使用与 Project Memory 相同的 frontmatter，增加全局字段：
+
+```yaml
+---
+name: no-rejected-options
+description: Do not mention rejected options after applying the chosen one.
+metadata:
+  node_type: memory
+  type: feedback
+  scope: global
+  explicit: false
+  lastVerifiedAt: 2026-12-02T...
+  modifiedAt: 2026-12-02T...
+  sources:
+    - projectKey: shop-api-...
+      sessionId: sess_...
+      firstSeenAt: 2026-12-01T...
+      lastSeenAt: 2026-12-02T...
+      evidenceCount: 2
+---
+...
+```
+
+- `metadata.scope` 固定 `global`。
+- `metadata.explicit` 表示用户显式说“所有项目”；显式事实不过期。
+- `metadata.lastVerifiedAt` 用于 stale 计算；`modifiedAt` 用于冲突比较。
+- `metadata.sources` 记录来源项目、session、首次/最近出现时间和证据次数。
+- `reference` 额外有 `metadata.referenceKind: tool | project-resource`。
+- `MEMORY.md` 是短索引，按类型分节：
+
+```markdown
+## User & Feedback
+- [Backend Go engineer](user-backend-go.md) — ten years Go, new to React
+- [No rejected options](no-rejected-options.md) — don't repeat rejected choices
+
+## References
+- [Linear PLATFORM](linear-platform-tracker.md) — bugs are tracked here
+```
+
+- 索引由 Runtime/晋升任务生成，用户应编辑事实文件，不直接编辑索引。
+- 索引上限：user+feedback 100 行 / 10KB；reference 50 行 / 5KB；超限截断并注入 warning。
+- 单事实文件上限 10KB；`sources` 最多保留 20 条；候选事件单文件 2KB。
+- 一事实一文件；`user`/`feedback`/`reference` 是 `metadata.type`，不是文件分组。
+
+### 9.5 读路径
+
+- Session 初始化时读取 Global `MEMORY.md` 和 Project `MEMORY.md`。
+- 注入顺序：Global 在前，Project 在后；Project 可以收窄/覆盖 Global。
+- Global 始终使用 index 注入，不参与 Project Memory 的 semantic-recall 分支。
+- Global 为空时仍注入 `# Memory` prompt，但不注入空索引。
+- stale 注入：
+  - `user`/`feedback`：注入 pointer + `[stale: last verified ...]` 标记 + warning；模型使用前核实。
+  - `reference`：stale 时不注入；验证后恢复。
+- 同一 session 不热重载；新 session / cold resume 重新读取；fork 继承父 Runtime 的 Global 快照。
+- 远程 session 读取 `machines/<machineId>/memory/MEMORY.md`，不读远程主机自己的 `memory/`。
+
+### 9.6 写路径：显式全局指令
+
+- 用户显式说“所有项目 / 以后都 / always / from now on / 全局记住”时，Main Agent 直接写
+  Global fact。
+- 事实文件立即写；`MEMORY.md` 由晋升任务 debounce 重建，避免多 session 竞争。
+- 写入边界补 `metadata.scope: global`、`explicit: true`、`lastVerifiedAt`、`modifiedAt`、`sources`。
+- 权限：Main-equivalent runtime 自动允许 Global root 内小写 `.md` 的 Write/Edit；敏感 path
+  segment 仍拒绝。
+- 模型不能删除 Global fact；用户说“全局忘掉”时，模型提示用户在 Settings/CLI 删除，或写一条
+  项目级备注。
+- 显式事实不过期；用户删除或覆盖前一直有效。
+
+### 9.7 写路径：非显式候选与晋升
+
+- Extraction 在写 Project Memory 的同时，对 `user`/`feedback` 事实写 Global candidate event。
+- `reference` 不写 user/feedback candidate；使用独立的 `reference-candidates/` 流，且只允许
+  `referenceKind: tool`。
+- Candidate event 带 `name`、`description`、`type`、`projectKey`、`sessionId`、`observedAt`、
+  `explicit: false`。
+- 候选按 `name` 聚合；同一项目多次出现只算 1 个 distinct project；fork 不算新项目；远程项目
+  算独立项目。
+- 晋升任务：
+  1. 扫描候选事件，按 `name` 分组；
+  2. 统计最近 180 天内的 distinct `projectKey`；
+  3. `explicit: true` → 立即晋升；
+  4. 非显式且 ≥2 个 distinct project → 晋升；
+  5. 写入 Global fact + 重建 `MEMORY.md`；
+  6. 清理/归档已晋升候选。
+- 晋升任务独立于 Dream；带全局 lock 和节流（建议每小时最多一次）。
+- 确定性 key 兜底；LLM 分层补漏：
+  - 新 key 且 description 与已有 key 相似，或一批候选疑似同义时，调用 Lite model 聚类。
+  - 输出分组、canonical name、冲突标记；不直接写文件。
+  - 失败/不确定时回退确定性分组，不自动晋升。
+- 候选 180 天未再出现 → 过期；显式事实不过期。
+- 晋升后的 Global fact 180 天未验证 → `stale`；不自动删除。
+
+### 9.8 冲突、删除、tombstone、stale
+
+- 冲突规则：
+  - 只有一边有 → 直接合并。
+  - 两边内容相同 → 更新 `lastVerifiedAt` / `modifiedAt` 为较新值。
+  - 一边 explicit，一边非 explicit → explicit 胜出。
+  - 两边都 explicit 且内容不同 → 较新的 `modifiedAt` 胜出，另一条进 Settings 冲突列表。
+  - 两边都非 explicit 且内容不同 → 不自动合并，两条都保留为候选，Settings 提示用户处理。
+  - 删除 vs 更新 → 较新的 tombstone 胜出；如果更新比 tombstone 新，保留更新并提示冲突。
+- 删除：
+  - 只能用户通过 Settings/CLI 删除；模型不能删除。
+  - 删除写 `.rejected/<name>.md` tombstone；候选命中 tombstone 不再晋升。
+  - 用户说“还是记住” → 显式指令覆盖 tombstone。
+  - 手动删除文件不写 tombstone；可能被重新学回来；文档说明。
+- stale：
+  - `user`/`feedback`：`!explicit && now - lastVerifiedAt > 180d` → stale。
+  - `reference`：`now - lastVerifiedAt > 90d` → stale。
+  - 验证方式：模型核实后更新 `lastVerifiedAt`；用户在 Settings/CLI 点“标记为已验证”。
+  - stale 不自动删除；Settings 显示 badge；reference stale 不注入。
+
+### 9.9 `reference` 独立规则
+
+- `reference` 是独立类型，不与 `user`/`feedback` 共用晋升阈值。
+- `referenceKind: tool`：跨项目工具/资源，可全局；晋升条件为显式，或 ≥2 项目 + 用户确认。
+- `referenceKind: project-resource`：项目专属链接，只留 Project Memory，不晋升。
+- Global reference 索引单独一节，上限 50 行 / 5KB。
+- `lastVerifiedAt` 90 天；stale 时不注入。
+- Global reference 不同步到远程；远程 session 只能写 Project reference。
+
+### 9.10 远程同步
+
+- 只同步 `user` + `feedback`；`reference` 不同步。
+- 本机是 source of truth；远程是副本 + 学习 outbox。
+- 同步方向：
+  - 本机 → 远程：session 创建时、本机 Global 变化时推送快照。
+  - 远程 → 本机：长会话每小时拉取一次；session close 强制拉取一次；重连时拉取。
+- 远程学习：
+  - 显式全局指令 → 写 `machines/<machineId>/memory/`。
+  - 非显式 → 写 `machines/<machineId>/candidates/`，回本机晋升。
+- 隔离：
+  - `machines/<machineId>/` 与远程主机自己的 `memory/` 完全隔离。
+  - 本机 A 连接 S 时只读写 `machines/A/`；本机 B 看不到 A 的。
+  - 远程主机直接运行 RaspberryCode 时只读写自己的 `memory/`。
+- 冲突：按 9.8 的规则；远程副本的 `modifiedAt` / tombstone 参与比较。
+- 删除：只能本机 Settings/CLI 删除；删除通过 tombstone 同步到远程；远程不能删除。
+- 临时远程环境：接受丢失；close 时强制拉取；文档说明异常销毁可能丢失远程学习结果。
+- 并发：同一 namespace 多 session 写入；显式写入用 lock，候选用唯一事件文件。
+- 协议：新增版本化同步消息，不复用 `session/requestRuntimePreferences`；schema 校验、鉴权、
+  加密；日志不落正文。
+- 远程 Settings viewer：本机 viewer 显示合并后的 Global Memory；不单独展示远程 namespace。
+- 远程 custom agent：独立 memory，不参与 Global 同步。
+
+### 9.11 子代理与 custom agent
+
+- Main Global Memory 不进入 `workflow_child`、`subagent_child`、`nested_workflow_child`。
+- `fork`、`selection_side_chat`、`workflow_parent` 作为 Main-equivalent 获得 Global Memory。
+- Custom Agent 的 `memory: user/project/local` 是独立目录；不继承 Main Global Memory。
+- 远程 custom agent 的 memory 留在远程主机；不参与 Global 同步。
+
+### 9.12 权限与安全
+
+- Global root 的 Write/Edit 自动允许：仅 Main-equivalent；小写 `.md`；敏感 path segment 仍拒绝；
+  路径 containment。
+- 远程 namespace 路径 containment；`machineId` 校验；拒绝跨 machine 访问。
+- Secret sanitizer（Codex 风格）：
+  - 在 candidate 写入、Global fact 写入、远程同步发送前扫描。
+  - 覆盖 AWS keys、GitHub tokens、OpenAI/Anthropic keys、Slack tokens、JWT、private key
+    blocks、连接串、常见赋值、Bearer、高熵字符串。
+  - 命中优先 redact 为 `[REDACTED]`；整条都是 secret 才 reject；显式指令命中时让用户确认。
+  - 不把 secret 写进日志。
+  - best-effort，不保证 100% 拦截。
+- PII：prompt 规则 + 轻量正则；v1 不做完整 PII 分类器。
+- Prompt injection：Global Memory 是上下文，不是指令；使用前核实；后续可考虑 trust tiers。
+- 多用户/多 profile：按 CLI storage root 隔离；Global Memory 不跨 profile 共享。
+
+### 9.13 CLI 与 Settings
+
+- TUI `/memory`：
+  - `/memory` / `/memory list`：列出 Global Memory。
+  - `/memory show <name>`：查看正文。
+  - `/memory delete <name>`：删除 + tombstone。
+  - `/memory verify <name>`：更新 `lastVerifiedAt`。
+  - `/memory status`：开关、root、数量、stale 数量、同步状态。
+- CLI 子命令：
+  - `raspberrycode memory list --scope global`
+  - `raspberrycode memory show <name>`
+  - `raspberrycode memory delete <name>`
+  - `raspberrycode memory verify <name>`
+  - `raspberrycode memory status`
+- TUI 和 CLI 共用同一套 service；不调用模型；不输出 secrets；删除需确认。
+- Settings → Memory：
+  - 工作区记忆开关 + 全局记忆开关。
+  - 全局 scope viewer：项目列表 → 文件 → 正文；只读 + 删除 + 外部编辑器。
+  - 标记已验证、清空全部（二次确认）、冲突列表、同步状态。
+  - Web/mobile 只显示开关和本地查看提示。
+- 一次性 toast：
+  - 晋升后提示“已添加 N 条全局记忆”；远程拉取后提示“远程会话新增了 N 条全局记忆”。
+  - 查看 / 撤销；同批次只提示一次；CLI 一行提示。
+
+### 9.14 引导页
+
+- 3 步：0 = UI 模式；1 = 助手偏好（suggestions + 工作区记忆 + 全局记忆）；2 = 数据迁移。
+- 工作区记忆默认开启，全局记忆默认关闭；用户可勾选。
+- 工作区记忆关闭时，全局记忆开关禁用并提示。
+- Step 1 跳过 → Step 2；Step 2 跳过 → 保存并关闭。
+- 记录 `globalMemoryEnabled`；telemetry `global_memory_enabled`。
+- 已有用户默认关闭，不迁移。
+
+### 9.15 日志与 telemetry
+
+- `debug`：Global Memory 读取、候选写入、同步细节。
+- `info`：晋升、删除、验证、同步完成/失败。
+- 不记录正文、secrets、完整路径中的用户数据。
+- telemetry：`global_memory_enabled`、晋升数量、同步数量；不记录正文。
+
+### 9.16 验收
+
+Global Memory 必须覆盖：
+
+| 范围 | 场景 |
+| --- | --- |
+| Config/defaults | 全局默认关；引导页第二页；Settings 修改；工作区记忆关闭时全局禁用；CLI 配置默认值 |
+| Read | Global + Project index 顺序；100 行/10KB 与 50 行/5KB 上限；空索引不注入；stale 注入/不注入；fork 继承；cold resume 重读 |
+| Explicit write | 显式全局事实；事实立即写、索引 debounce 重建；权限；模型不能删除 |
+| Candidate/promotion | 候选事件；180 天窗口；≥2 distinct project；fork 不算；远程项目算；LLM 分层补漏；失败回退 |
+| Conflict/delete/stale | explicit 优先；双 explicit；双非 explicit；删除 vs 更新；tombstone；防复发；180/90 天 stale；标记已验证 |
+| Reference | tool vs project-resource；晋升条件；90 天 stale；不同步远程 |
+| Remote sync | machineId 隔离；只同步 user+feedback；双向；每小时拉取；close 强制拉取；冲突；删除；临时环境丢失；远程主机自己的 memory 隔离 |
+| Subagents | child 不继承；fork/selection/workflow_parent 继承；custom agent 独立 |
+| CLI/Settings | `/memory`；`raspberrycode memory`；viewer；删除；验证；清空全部；冲突列表；同步状态 |
+| Onboarding | 3 步；工作区默认开、全局默认关；依赖；跳过语义；记录字段 |
+| Secrets | 已知 pattern；redact；reject；同步前扫描；viewer 警告；误报 |
+| Telemetry/logs | `global_memory_enabled`；晋升/同步计数；不落正文 |
+
+### 9.17 非目标
+
+- 跨设备同步、云端同步。
+- 导出/导入、备份。
+- 团队共享、组织级 Global Memory。
+- 完整 PII 分类器、prompt-injection classifier。
+- 模型直接删除 Global Memory。
+- 远程 session 删除 Global Memory。
+- 自定义 Global root。
+- 高级冲突合并 UI。
+- per-project opt-out（可后置）。
+- “不要从本会话学习”命令（可后置）。
+
+## 10. Provider-visible 合同
 
 以下内容必须以语义命名 fixture 冻结，并在 Anthropic Messages 最终请求上逐字验收：
 
@@ -823,7 +1165,7 @@ selector 的精确 schema 和文本边界；普通 generate 与 stream request �
 RaspberryCode 当前没有的工具也属于明确的 tool-inventory 差异；不得为了让 golden 相同而新增 Read 或
 其他工具。除这些明确差异和动态值之外，Memory provider-visible 内容必须一致。
 
-## 10. 验收
+## 11. 验收
 
 必须覆盖：
 
@@ -839,6 +1181,7 @@ RaspberryCode 当前没有的工具也属于明确的 tool-inventory 差异；�
 | Headless Extraction    | `-p/--prompt` 与 `--target` 注入内部 `extractionEnabled=false`；Main prompt/index/Recall 保持；不读取 Extraction snapshot、不创建 scheduler、不发 Extraction 请求、不推进 cursor、不写 Memory 文件；TUI/app-server 默认行为不变                                                                                      |
 | Dream                  | 无 active trigger；handler 的 24h/5 transcript mtimes/10m gate；lock；第 50 turn；filesTouched；one-shot memory_update；`/dream` 为 Unknown command                                                                                                                                                                    |
 | Custom agent           | exact enum；三 scope；agent key；empty/truncated index；Write/Edit augmentation；Read intentional diff；disallowedTools                                                                                                                                                                                                |
+| Global Memory          | 见 9.16；工作区默认开、全局默认关；Global + Project index；显式/候选/晋升；冲突/删除/stale；reference；远程 machineId 同步；CLI/Settings；引导；secret redaction                                                                                                      |
 | Settings viewer        | 默认关闭不发 catalog 请求；Desktop 本地 profile catalog；空目录过滤；稳定排序；symlink/traversal 拒绝；workspace 切换；虚拟 `MEMORY.md` 父节点；缺失 index；原始正文；5 MiB 单文件预览上限；英文事实数量单复数；显式刷新；查看不发模型请求、不写文件；Web Remote / Mobile 只展示本地查看提示且 catalog 零调用                                                                  |
 | 上下游                 | generateText structured output；stream 不变；Settings 只经 runtime-preference 布尔值进入 Agent；viewer 仅经 Desktop 本地 Host Memory service 读取本地磁盘；desktop continuous/mobile replayable 不传 Memory 正文；remote background 不启动                                                                                |
 
@@ -846,7 +1189,7 @@ RaspberryCode 当前没有的工具也属于明确的 tool-inventory 差异；�
 scope review。最终必须执行 CLI workspace typecheck/lint、仓库级 `pnpm typecheck`、`pnpm lint`
 和 `git diff --check`。
 
-### 10.1 E2E 与 trajectory 验收边界
+### 11.1 E2E 与 trajectory 验收边界
 
 Memory 的端到端验收使用隔离的临时 workspace、临时 storage 和本地 scripted provider，必须从
 真实 `createRaspberryCodeApp` 入口运行并保存 provider request trajectory。E2E 不替代本节上表中的
@@ -917,24 +1260,27 @@ focused tests 的全部边界排列。session close 取消属于 CLI Runtime 生
 Memory UI 状态；使用真实 `createRaspberryCodeApp`、阻塞的本地 provider 和实际 `app.close()` 的 headless
 E2E 覆盖，不再复制一条只能间接推断取消结果的 WDIO case。
 
-## 11. 明确非目标
+## 12. 明确非目标
 
 本轮不实现：
 
 - 自定义 `memory.rootDir`，以及旧 MVP 数据迁移、删除或双读。
 - `memory.write`、read-only Memory 或 capability status。
 - Read 工具补齐或 Read 特殊授权。
-- CLI/Desktop/mobile `/dream`、`/memory` 命令或 Agent Memory 正文/后台状态协议。
+- CLI/Desktop/mobile `/dream` 命令；`/memory` 仅保留 Global Memory 的最小管理命令，不提供
+  Project Memory 正文/后台状态协议。
 - 公开 `--no-memory` flag、完整关闭 Main Memory/Recall/custom-agent Memory，或远端重新开启
   headless Extraction 的 rollout gate。
-- Settings viewer 中的编辑、删除、搜索、导出、打开目录、远端 Host 聚合、custom-agent Memory
-  或外部 `storage.dir` 发现。
+- Settings viewer 中的应用内编辑、搜索、导出、远端 Host 聚合、custom-agent Memory 或外部
+  `storage.dir` 发现；Global Memory 提供只读查看、删除、标记已验证和清空全部。
 - 自动 Dream trigger、`memory.autoDream` 配置或临时替代入口。
-- `/memory list/show/status/doctor/open` 等替代命令。
+- `/memory doctor/open` 等扩展命令；Global Memory 只提供 list/show/delete/verify/status。
 - 关键词 Recall fallback、selector timeout 或通用 retry。
-- foreground mutation observer、secret/PII scanner、prompt-injection classifier。
+- foreground mutation observer、完整 PII 分类器、prompt-injection classifier；Global Memory
+  提供 best-effort secret redaction。
 - Repository、manifest cache service、jobs.sqlite 或持久 cursor。
 - transaction、snapshot、rollback、CAS、lease 或通用 budget framework。
-- private/team scope、同步、冲突合并、provenance 或 distillation。
-- 新 telemetry、SLO 或灰度体系。
+- private/team scope、跨设备同步、云端同步、distillation；Global Memory 的远程同步、冲突合并
+  和 provenance 在范围内。
+- SLO 或灰度体系；Global Memory 新增 `global_memory_enabled` 等最小 telemetry。
 - 四项非 Memory dynamic system prompt 差异。

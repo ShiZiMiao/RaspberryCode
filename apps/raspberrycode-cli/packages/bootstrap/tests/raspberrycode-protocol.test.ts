@@ -3781,7 +3781,7 @@ describe("RaspberryCodeProtocolAgentServer", () => {
     },
   );
 
-  it("keeps native search on but defaults Memory off when no Host client is attached", async () => {
+  it("keeps native search and Memory on when no Host client is attached", async () => {
     const createdAppOptions: RaspberryCodeAppOptions[] = [];
     const server = new RaspberryCodeProtocolAgentServer({
       createRaspberryCodeApp: (options) => {
@@ -3800,11 +3800,12 @@ describe("RaspberryCodeProtocolAgentServer", () => {
 
     expect(createdAppOptions[0]?.readSubagentRuntimeConfig).toBeUndefined();
     expect(createdAppOptions[0]?.runtimeConfig?.nativeSearchEnhancementsEnabled).toBe(true);
-    expect(createdAppOptions[0]?.runtimeConfig?.memory?.enabled).toBe(false);
+    // 工作区记忆默认开启：没有 Host 覆盖时不写 enabled=false。
+    expect(createdAppOptions[0]?.runtimeConfig?.memory?.enabled).toBeUndefined();
     expect(createdAppOptions[0]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
   });
 
-  it("defaults Memory off for an old Host but rejects other preference failures", async () => {
+  it("keeps Memory on for an old Host but rejects other preference failures", async () => {
     const oldHostOptions: RaspberryCodeAppOptions[] = [];
     const oldHostServer = new RaspberryCodeProtocolAgentServer({
       createRaspberryCodeApp: (options) => {
@@ -3832,7 +3833,7 @@ describe("RaspberryCodeProtocolAgentServer", () => {
       params: { workspace },
     });
     expect(oldHostOptions[0]?.runtimeConfig?.nativeSearchEnhancementsEnabled).toBe(true);
-    expect(oldHostOptions[0]?.runtimeConfig?.memory?.enabled).toBe(false);
+    expect(oldHostOptions[0]?.runtimeConfig?.memory?.enabled).toBeUndefined();
     expect(oldHostOptions[0]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
 
     for (const response of [
@@ -3919,7 +3920,7 @@ describe("RaspberryCodeProtocolAgentServer", () => {
     }
   });
 
-  it("defaults Memory off when an older responder omits the preference field", async () => {
+  it("keeps Memory on when an older responder omits the preference field", async () => {
     const createdAppOptions: RaspberryCodeAppOptions[] = [];
     const server = new RaspberryCodeProtocolAgentServer({
       createRaspberryCodeApp: (options) => {
@@ -3941,7 +3942,7 @@ describe("RaspberryCodeProtocolAgentServer", () => {
 
     expect(createdAppOptions[0]?.readSubagentRuntimeConfig).toBeUndefined();
     expect(createdAppOptions[0]?.runtimeConfig?.nativeSearchEnhancementsEnabled).toBe(true);
-    expect(createdAppOptions[0]?.runtimeConfig?.memory?.enabled).toBe(false);
+    expect(createdAppOptions[0]?.runtimeConfig?.memory?.enabled).toBeUndefined();
   });
 
   it("settles queued Session creation when the Host disconnects during preference resolution", async () => {
@@ -8113,3 +8114,69 @@ function createShellRecordingFakeApp(
     },
   };
 }
+
+describe("session/syncGlobalMemory", () => {
+  it("routes the snapshot to the runtime and returns its snapshot", async () => {
+    const snapshot = {
+      version: 1 as const,
+      machineId: "machine-a",
+      facts: [{ name: "user-backend", content: "---\nname: user-backend\n---\n", hash: "abc" }],
+      tombstones: [],
+    };
+    const syncGlobalMemory = vi.fn(async () => snapshot);
+    const server = new RaspberryCodeProtocolAgentServer({
+      createRaspberryCodeApp: (options) => {
+        const app = createFakeApp(options);
+        (app.runtime as unknown as { syncGlobalMemory: typeof syncGlobalMemory }).syncGlobalMemory =
+          syncGlobalMemory;
+        return app;
+      },
+      cwd: workspace.workspacePath,
+      version: "test-version",
+    });
+
+    const created = await requestResult(server, {
+      id: 1,
+      method: raspberrycodeProtocolMethods.sessionCreate,
+      params: { workspace },
+    });
+    const result = await requestResult(server, {
+      id: 2,
+      method: raspberrycodeProtocolMethods.sessionSyncGlobalMemory,
+      params: { sessionId: created.session.sessionId, snapshot },
+    });
+
+    expect(syncGlobalMemory).toHaveBeenCalledWith(snapshot, expect.anything());
+    expect(result).toEqual({ accepted: true, snapshot });
+  });
+
+  it("returns accepted=false when the runtime rejects the snapshot", async () => {
+    const syncGlobalMemory = vi.fn(async () => undefined);
+    const server = new RaspberryCodeProtocolAgentServer({
+      createRaspberryCodeApp: (options) => {
+        const app = createFakeApp(options);
+        (app.runtime as unknown as { syncGlobalMemory: typeof syncGlobalMemory }).syncGlobalMemory =
+          syncGlobalMemory;
+        return app;
+      },
+      cwd: workspace.workspacePath,
+      version: "test-version",
+    });
+
+    const created = await requestResult(server, {
+      id: 1,
+      method: raspberrycodeProtocolMethods.sessionCreate,
+      params: { workspace },
+    });
+    const result = await requestResult(server, {
+      id: 2,
+      method: raspberrycodeProtocolMethods.sessionSyncGlobalMemory,
+      params: {
+        sessionId: created.session.sessionId,
+        snapshot: { version: 1, machineId: "machine-b", facts: [], tombstones: [] },
+      },
+    });
+
+    expect(result).toEqual({ accepted: false });
+  });
+});

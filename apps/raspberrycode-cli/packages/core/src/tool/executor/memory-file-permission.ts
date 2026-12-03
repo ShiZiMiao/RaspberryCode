@@ -7,6 +7,7 @@ import {
 interface MemoryFileTargetInput {
   executionInput: unknown;
   memoryRoot?: string;
+  globalMemoryRoot?: string;
   toolName: string;
   workingDirectory: string;
   workspaceRoot: string;
@@ -20,13 +21,15 @@ export function applyMemoryFilePermission(
   input: MemoryFilePermissionInput,
 ): PermissionDecisionResult {
   const target = resolveMemoryFileTarget(input);
-  if (!target || !input.memoryRoot) return input.decision;
+  if (!target) return input.decision;
+  const rootDir = resolveMemoryRootForTarget(input, target);
+  if (!rootDir) return input.decision;
 
   if (
     !target.endsWith(".md") ||
     resolveSafeMemoryFilePath({
       filePath: target,
-      rootDir: input.memoryRoot,
+      rootDir,
       workingDirectory: input.workingDirectory,
       workspaceRoot: input.workspaceRoot,
     }) === undefined
@@ -53,16 +56,45 @@ function resolveMemoryFileTarget(
   input: MemoryFileTargetInput,
 ): string | undefined {
   if (input.toolName !== "Write" && input.toolName !== "Edit") return undefined;
-  if (!input.memoryRoot) return undefined;
 
   const requestedPath = filePathFromInput(input.executionInput);
   if (!requestedPath) return undefined;
-  return resolveContainedMemoryFilePath({
-    filePath: requestedPath,
-    rootDir: input.memoryRoot,
-    workingDirectory: input.workingDirectory,
-    workspaceRoot: input.workspaceRoot,
-  });
+
+  for (const rootDir of memoryRoots(input)) {
+    const resolved = resolveContainedMemoryFilePath({
+      filePath: requestedPath,
+      rootDir,
+      workingDirectory: input.workingDirectory,
+      workspaceRoot: input.workspaceRoot,
+    });
+    if (resolved) return resolved;
+  }
+  return undefined;
+}
+
+function resolveMemoryRootForTarget(
+  input: MemoryFileTargetInput,
+  target: string,
+): string | undefined {
+  for (const rootDir of memoryRoots(input)) {
+    if (
+      resolveContainedMemoryFilePath({
+        filePath: target,
+        rootDir,
+        workingDirectory: input.workingDirectory,
+        workspaceRoot: input.workspaceRoot,
+      })
+    ) {
+      return rootDir;
+    }
+  }
+  return undefined;
+}
+
+function memoryRoots(input: MemoryFileTargetInput): string[] {
+  return [input.memoryRoot, input.globalMemoryRoot].filter(
+    (root): root is string => typeof root === "string" && root.length > 0,
+  );
 }
 
 function filePathFromInput(input: unknown): string | undefined {

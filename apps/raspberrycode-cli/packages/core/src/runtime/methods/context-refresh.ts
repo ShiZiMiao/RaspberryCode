@@ -43,6 +43,8 @@ export function rebuildContextPrefix(
         runtime.memoryRoot,
         {
           memoryIndexContent: runtime.memoryIndexContent,
+          globalMemoryRoot: runtime.globalMemoryRoot,
+          globalMemoryIndexContent: runtime.globalMemoryIndexContent,
           model: options.model,
           persistEnvInfo: false,
         },
@@ -57,7 +59,12 @@ export function rebuildContextPrefix(
   runtime.contextBuilder = runtime.createContextBuilderFromSnapshot(
     contextSnapshot,
     runtime.memoryRoot,
-    { memoryIndexContent: runtime.memoryIndexContent, model: options.model },
+    {
+      memoryIndexContent: runtime.memoryIndexContent,
+      globalMemoryRoot: runtime.globalMemoryRoot,
+      globalMemoryIndexContent: runtime.globalMemoryIndexContent,
+      model: options.model,
+    },
   );
   const effectiveContextResult = runtime.contextBuilder.build();
   const contextEntries = buildContextHistoryEntries(effectiveContextResult);

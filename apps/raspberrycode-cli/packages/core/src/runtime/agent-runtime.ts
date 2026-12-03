@@ -141,6 +141,8 @@ import type { MemoryRecallState } from "../memory/recall/index.js";
 import type { ChildClientPortsContext, ClientFacingPorts } from "./helpers/child-client-ports.js";
 import type { ProjectMemoryRecallPrefetch } from "./helpers/project-memory-recall.js";
 import type { ProjectMemoryExtractionScheduler } from "./helpers/project-memory-extraction.js";
+import { cancelGlobalMemoryIndexRebuild } from "./helpers/global-memory-index.js";
+import type { GlobalMemorySyncSnapshot } from "../memory/global/global-memory-sync.js";
 import type { ProjectMemoryUpdate } from "./helpers/project-memory-dream.js";
 import { projectPersistentAgentMemoryTools } from "../subagent/persistent-memory.js";
 import { RuntimeTelemetryFacade } from "../telemetry/runtime-telemetry.js";
@@ -189,6 +191,10 @@ export class AgentRuntime {
   private latestContextBuildResult?: ContextBuildResult;
   private memoryRoot?: string;
   private memoryIndexContent?: string;
+  private globalMemoryRoot?: string;
+  private globalMemoryIndexContent?: string;
+  globalMemoryIndexRebuildTimer?: ReturnType<typeof setTimeout>;
+  private globalMemoryLastPromotionAtMs = 0;
   private memoryRecallState: MemoryRecallState;
   private memoryRecallPrefetch?: ProjectMemoryRecallPrefetch;
   private memoryExtractionScheduler?: ProjectMemoryExtractionScheduler;
@@ -469,6 +475,7 @@ export class AgentRuntime {
     // 因此必须先终止该 runtime 的 Extraction，不能只在超时后放弃等待。
     this.memoryExtractionScheduler?.shutdown();
     this.memoryRecallPrefetch?.abortController.abort();
+    cancelGlobalMemoryIndexRebuild(this);
   }
 }
 
@@ -843,6 +850,11 @@ export interface AgentRuntime {
     options?: { abortSignal?: AbortSignal; traceContext?: TraceContext },
   ): Promise<void>;
   isProjectMemoryEnabled(): boolean;
+  /** 远程 Global Memory 双向同步：应用 Host 快照并返回本机 namespace 快照。 */
+  syncGlobalMemory(
+    snapshot: GlobalMemorySyncSnapshot,
+    traceContext?: TraceContext,
+  ): Promise<GlobalMemorySyncSnapshot | undefined>;
   /** 缺省等待最多 60 秒；null 等待全部已调度提取结束，不设置 drain deadline。 */
   drainMemoryExtractions(timeoutMs?: number | null): Promise<void>;
 }

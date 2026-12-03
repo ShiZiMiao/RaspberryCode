@@ -39,6 +39,7 @@ export const ConfigKey = {
 
   // Memory
   MemoryUse: "memory.use",
+  MemoryGlobalEnabled: "memory.global.enabled",
 
   // MCP
   McpServers: "mcp.servers",
@@ -112,7 +113,7 @@ export type ConfigValue<K extends ConfigKey> = K extends "modelStream.idleTimeou
                   | "skills.enabled"
                   | "skills.includeInstructions"
               ? boolean
-              : K extends "memory.use"
+              : K extends "memory.use" | "memory.global.enabled"
                 ? boolean
                 : K extends "skills.metadataBudget"
                   ? number
@@ -228,6 +229,9 @@ export interface RuntimeConfig {
   };
   memory: {
     use: boolean;
+    global: {
+      enabled: boolean;
+    };
   };
   mcp: {
     servers: Record<string, McpServerConfig>;
@@ -263,7 +267,13 @@ export interface RuntimeConfigPatch {
   storage?: Partial<RuntimeConfig["storage"]>;
   network?: Partial<RuntimeConfig["network"]>;
   features?: Partial<RuntimeConfig["features"]>;
-  memory?: Partial<RuntimeConfig["memory"]>;
+  // memory.global 是嵌套对象；Partial 只放宽顶层字段，配置文件允许只写 global.enabled。
+  memory?: {
+    use?: boolean;
+    global?: {
+      enabled?: boolean;
+    };
+  };
   mcp?: Partial<RuntimeConfig["mcp"]>;
   plugins?: Partial<RuntimeConfig["plugins"]>;
   skills?: Partial<RuntimeConfig["skills"]>;
@@ -315,6 +325,9 @@ export const DefaultRuntimeConfig: RuntimeConfig = {
   },
   memory: {
     use: true,
+    global: {
+      enabled: false,
+    },
   },
   mcp: {
     servers: {},

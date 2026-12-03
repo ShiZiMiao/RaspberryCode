@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type IMemoryService, type ProjectMemoryWorkspaceSummary } from "@raspberrycode/services";
+import {
+  type GlobalMemorySummary,
+  type IMemoryService,
+  type ProjectMemoryWorkspaceSummary,
+} from "@raspberrycode/services";
 import { TID_SETTINGS_MEMORY_SWITCH } from "@raspberrycode/shared/test-ids";
 import { runUserAction, runUserActionAsync } from "@/lib/userActionTelemetry.js";
 import { Switch } from "@/components/ui/switch.js";
@@ -10,7 +14,14 @@ import {
 } from "@/settings/MemorySettingsViewer.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
 
-type MemoryCatalogService = Pick<IMemoryService, "listProjectMemories">;
+type MemoryCatalogService = Pick<
+  IMemoryService,
+  | "listProjectMemories"
+  | "listGlobalMemories"
+  | "deleteGlobalMemory"
+  | "verifyGlobalMemory"
+  | "clearGlobalMemories"
+>;
 
 function normalizeWorkspaceDisplayName(value: string): string {
   const slug = value
@@ -45,14 +56,18 @@ function getErrorMessage(error: unknown): string {
 
 export function MemorySettingsSection({
   memoryEnabled,
+  globalMemoryEnabled,
   memoryService,
   onMemoryEnabledChange,
+  onGlobalMemoryEnabledChange,
   projectMemoryViewerAvailable,
   workspaceDisplayNames = [],
 }: {
   memoryEnabled: boolean;
+  globalMemoryEnabled: boolean;
   memoryService: MemoryCatalogService;
   onMemoryEnabledChange: (enabled: boolean) => Promise<void>;
+  onGlobalMemoryEnabledChange: (enabled: boolean) => Promise<void>;
   projectMemoryViewerAvailable: boolean;
   workspaceDisplayNames?: readonly string[];
 }) {
@@ -61,6 +76,7 @@ export function MemorySettingsSection({
   const [catalogState, setCatalogState] = useState<MemoryViewerLoadingState>("idle");
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [workspaces, setWorkspaces] = useState<ProjectMemoryWorkspaceSummary[]>([]);
+  const [globalSummary, setGlobalSummary] = useState<GlobalMemorySummary | null>(null);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
 
   const refreshCatalog = useCallback(async (): Promise<ProjectMemoryWorkspaceSummary[] | null> => {
@@ -69,11 +85,15 @@ export function MemorySettingsSection({
     setCatalogState("loading");
     setCatalogError(null);
     try {
-      const result = await memoryService.listProjectMemories();
+      const [result, globalResult] = await Promise.all([
+        memoryService.listProjectMemories(),
+        globalMemoryEnabled ? memoryService.listGlobalMemories() : Promise.resolve(null),
+      ]);
       if (catalogRequestIdRef.current !== requestId) {
         return null;
       }
       setWorkspaces(result);
+      setGlobalSummary(globalResult);
       setCatalogState("ready");
       return result;
     } catch (error) {
@@ -81,12 +101,13 @@ export function MemorySettingsSection({
         return null;
       }
       setWorkspaces([]);
+      setGlobalSummary(null);
       setSelectedWorkspaceId(null);
       setCatalogError(getErrorMessage(error));
       setCatalogState("error");
       return null;
     }
-  }, [memoryService]);
+  }, [globalMemoryEnabled, memoryService]);
 
   useEffect(() => {
     if (memoryEnabled && projectMemoryViewerAvailable) {
@@ -98,8 +119,9 @@ export function MemorySettingsSection({
     setCatalogState("idle");
     setCatalogError(null);
     setWorkspaces([]);
+    setGlobalSummary(null);
     setSelectedWorkspaceId(null);
-  }, [memoryEnabled, projectMemoryViewerAvailable, refreshCatalog]);
+  }, [memoryEnabled, globalMemoryEnabled, projectMemoryViewerAvailable, refreshCatalog]);
 
   const displayWorkspaces = useMemo(() => {
     const displayNameBySlug = buildWorkspaceDisplayNameMap(workspaceDisplayNames);
@@ -108,7 +130,16 @@ export function MemorySettingsSection({
       const slug = normalizeWorkspaceDisplayName(name);
       if (!orderBySlug.has(slug)) orderBySlug.set(slug, index);
     }
-    return workspaces
+    const globalWorkspace: ProjectMemoryWorkspaceSummary | undefined = globalSummary
+      ? {
+          id: "__global__",
+          label: intl.formatMessage({ id: "settings.memory.viewer.global" }),
+          updatedAt: globalSummary.updatedAt,
+          files: globalSummary.files,
+        }
+      : undefined;
+    const allWorkspaces = globalWorkspace ? [globalWorkspace, ...workspaces] : workspaces;
+    return allWorkspaces
       .map((workspace, catalogIndex) => {
         const slug = normalizeWorkspaceDisplayName(workspace.label);
         return {
@@ -122,7 +153,7 @@ export function MemorySettingsSection({
       })
       .sort((left, right) => left.order - right.order || left.catalogIndex - right.catalogIndex)
       .map(({ workspace }) => workspace);
-  }, [workspaceDisplayNames, workspaces]);
+  }, [globalSummary, intl, workspaceDisplayNames, workspaces]);
   const selectedWorkspace = useMemo(
     () => displayWorkspaces.find((workspace) => workspace.id === selectedWorkspaceId),
     [displayWorkspaces, selectedWorkspaceId],
@@ -175,6 +206,26 @@ export function MemorySettingsSection({
             />
           }
         />
+        <SettingsRow
+          label={intl.formatMessage({
+            id: "settings.memory.globalMemory",
+          })}
+          description={intl.formatMessage({
+            id: "settings.memory.globalMemoryDescription",
+          })}
+          control={
+            <Switch
+              aria-label={intl.formatMessage({
+                id: "settings.memory.globalMemory",
+              })}
+              checked={globalMemoryEnabled}
+              disabled={!memoryEnabled}
+              onCheckedChange={(checked) => {
+                void onGlobalMemoryEnabledChange(checked);
+              }}
+            />
+          }
+        />
       </SettingsGroupCard>
 
       {!projectMemoryViewerAvailable ? (
@@ -185,9 +236,22 @@ export function MemorySettingsSection({
         <MemorySettingsViewer
           catalogError={catalogError}
           catalogState={catalogState}
+          isGlobalScope={selectedWorkspace?.id === "__global__"}
           selectedWorkspace={selectedWorkspace}
           workspaces={displayWorkspaces}
           onRefresh={handleRefresh}
+          onDeleteFile={async (fileName) => {
+            await memoryService.deleteGlobalMemory({ fileName });
+            await refreshCatalog();
+          }}
+          onVerifyFile={async (fileName) => {
+            await memoryService.verifyGlobalMemory({ fileName });
+            await refreshCatalog();
+          }}
+          onClearAll={async () => {
+            await memoryService.clearGlobalMemories();
+            await refreshCatalog();
+          }}
           onScopeKeyChange={(workspaceId) =>
             runUserAction({
               input: {

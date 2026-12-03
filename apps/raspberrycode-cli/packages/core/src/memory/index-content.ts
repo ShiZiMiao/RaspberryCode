@@ -16,28 +16,43 @@ export function formatProjectMemoryIndexContent(content: string): string {
   return formatMemoryIndexContent(stripTopLevelMarkdownHtmlComments(withoutFrontmatter));
 }
 
+export interface MemoryIndexLimits {
+  lineLimit: number;
+  characterLimit: number;
+}
+
 export function formatMemoryIndexContent(content: string): string {
+  return formatMemoryIndexContentWithLimits(content, {
+    lineLimit: MEMORY_INDEX_LINE_LIMIT,
+    characterLimit: MEMORY_INDEX_CHARACTER_LIMIT,
+  });
+}
+
+export function formatMemoryIndexContentWithLimits(
+  content: string,
+  limits: MemoryIndexLimits,
+): string {
   const trimmed = content.trim();
   if (!trimmed) return "";
 
   const lines = trimmed.split("\n");
   const lineCount = lines.length;
   const characterCount = trimmed.length;
-  const lineTruncated = lineCount > MEMORY_INDEX_LINE_LIMIT;
-  const characterTruncated = characterCount > MEMORY_INDEX_CHARACTER_LIMIT;
+  const lineTruncated = lineCount > limits.lineLimit;
+  const characterTruncated = characterCount > limits.characterLimit;
   if (!lineTruncated && !characterTruncated) return trimmed;
 
-  let truncated = lineTruncated ? lines.slice(0, MEMORY_INDEX_LINE_LIMIT).join("\n") : trimmed;
-  if (truncated.length > MEMORY_INDEX_CHARACTER_LIMIT) {
-    const finalNewline = truncated.lastIndexOf("\n", MEMORY_INDEX_CHARACTER_LIMIT);
-    truncated = truncated.slice(0, finalNewline > 0 ? finalNewline : MEMORY_INDEX_CHARACTER_LIMIT);
+  let truncated = lineTruncated ? lines.slice(0, limits.lineLimit).join("\n") : trimmed;
+  if (truncated.length > limits.characterLimit) {
+    const finalNewline = truncated.lastIndexOf("\n", limits.characterLimit);
+    truncated = truncated.slice(0, finalNewline > 0 ? finalNewline : limits.characterLimit);
   }
 
   const sizeDescription =
     characterTruncated && !lineTruncated
-      ? `${formatBytes(characterCount)} (limit: ${formatBytes(MEMORY_INDEX_CHARACTER_LIMIT)}) — index entries are too long`
+      ? `${formatBytes(characterCount)} (limit: ${formatBytes(limits.characterLimit)}) — index entries are too long`
       : lineTruncated && !characterTruncated
-        ? `${lineCount} lines (limit: ${MEMORY_INDEX_LINE_LIMIT})`
+        ? `${lineCount} lines (limit: ${limits.lineLimit})`
         : `${lineCount} lines and ${formatBytes(characterCount)}`;
 
   const retainedLines = trimmed[truncated.length] === "\n" ? truncated.split("\n").length : 0;

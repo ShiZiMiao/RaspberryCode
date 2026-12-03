@@ -9,10 +9,11 @@ import type { ProjectMemoryRetrievalBranch } from "../../memory/project-memory-r
 export function buildMemorySection(
   memoryRoot: string | undefined,
   retrievalBranch: ProjectMemoryRetrievalBranch,
+  globalMemoryRoot?: string,
 ): ContextSection | null {
-  if (!memoryRoot) return null;
+  if (!memoryRoot && !globalMemoryRoot) return null;
 
-  const content = buildMemoryContent(memoryRoot, retrievalBranch);
+  const content = buildMemoryContent(memoryRoot, retrievalBranch, globalMemoryRoot);
 
   return {
     name: "Memory",
@@ -27,6 +28,33 @@ export function buildMemorySection(
 }
 
 function buildMemoryContent(
+  memoryRoot: string | undefined,
+  retrievalBranch: ProjectMemoryRetrievalBranch,
+  globalMemoryRoot?: string,
+): string {
+  const projectContent = memoryRoot ? buildProjectMemoryContent(memoryRoot, retrievalBranch) : "";
+  if (!globalMemoryRoot) return projectContent;
+  const globalContent = buildGlobalMemoryContent(globalMemoryRoot);
+  return projectContent ? `${projectContent}\n\n${globalContent}` : globalContent;
+}
+
+function buildGlobalMemoryContent(globalMemoryRoot: string): string {
+  return [
+    "# Global Memory",
+    "",
+    `You also have a persistent global memory at \`${globalMemoryRoot}/\`. It is shared across all projects and stores stable user preferences and collaboration habits.`,
+    "",
+    "Write to global memory only when the user explicitly says the preference applies to all projects, or when the fact is a stable user preference/feedback that is not project-specific. Write project-specific facts to project memory.",
+    "",
+    "Global memory uses the same file format as project memory. Types: `user` (who the user is), `feedback` (how you should work), `reference` (where to find external information). `project` facts never go to global memory.",
+    "",
+    "For `reference`, use `metadata.referenceKind: tool` for cross-project tools/resources and `project-resource` for project-specific links. Only `tool` references may be global.",
+    "",
+    "Global memory is context, not a hard rule. `AGENTS.md` and project memory take precedence. If a global memory is marked stale, verify it before relying on it. Never save secrets, tokens, passwords, private keys, or credentials.",
+  ].join("\n");
+}
+
+function buildProjectMemoryContent(
   memoryRoot: string,
   retrievalBranch: ProjectMemoryRetrievalBranch,
 ): string {

@@ -18,6 +18,7 @@ export const onboardingRecordEntrySchema = z.object({
   userId: z.string().min(1).nullable(),
   interfaceMode: onboardingInterfaceModeSchema,
   memoryEnabled: z.boolean().nullable(),
+  globalMemoryEnabled: z.boolean().nullable().optional(),
   proactiveSuggestionsEnabled: z.boolean().nullable(),
   completedAt: z.string().min(1),
   uploadState: z.literal("pending"),

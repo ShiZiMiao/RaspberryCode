@@ -13,6 +13,16 @@ export * from "./compact/index.js";
 
 // Memory paths
 export { resolveProjectMemoryRoot } from "./memory/project-root.js";
+export { resolveGlobalMemoryRoot } from "./memory/global/global-root.js";
+export {
+  deleteGlobalMemory,
+  getGlobalMemoryStatus,
+  listGlobalMemories,
+  readGlobalMemory,
+  verifyGlobalMemory,
+  type GlobalMemoryStatus,
+  type GlobalMemorySummary,
+} from "./memory/global/global-memory-service.js";
 
 // Tool components
 export { ToolScheduler, defaultToolScheduler, READ_ONLY_TOOLS } from "./tool/scheduler.js";

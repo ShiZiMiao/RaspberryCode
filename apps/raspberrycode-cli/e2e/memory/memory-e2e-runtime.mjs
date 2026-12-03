@@ -296,7 +296,7 @@ async function runCloseCancellationScenario({ closeBarrier, modules, paths, prov
   return { closeDurationMs };
 }
 
-function createApp(input) {
+export function createApp(input) {
   const env = {
     ...process.env,
     RASPBERRYCODE_ENV: "test",
@@ -326,8 +326,10 @@ function createApp(input) {
         ...(input.extractionEnabled === undefined
           ? {}
           : { extractionEnabled: input.extractionEnabled }),
+        ...(input.globalMemory ? { global: input.globalMemory } : {}),
         use: true,
       },
+      ...(input.remoteSessionId ? { remoteSessionId: input.remoteSessionId } : {}),
       mcp: { enabled: false },
       mode: "yolo",
       modelSelection: { providerId, modelId, options: { reasoningLevel: "disabled" } },
