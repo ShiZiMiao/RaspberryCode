@@ -3,35 +3,34 @@
 本目录是产品图标与品牌标识的**设计源文件归档**。它不是运行时资源：应用实际加载的
 图标在 `packages/desktop/build/`（打包母版）与 `packages/ui/src/assets/`（界面内矢量）。
 
-## 当前生效版本：粉彩（pastel）
+## 当前生效版本：粉彩 1.1（pastel 1.1）
 
-2026-11-17 起使用粉彩透明版。设计语言与上一版完全不同：
+2026-12-03 起使用粉彩 1.1。设计语言与粉彩 v1 相同：
 
 - **粉彩配色**：粉红树莓 + 薄荷绿叶片 + 蓝紫星环，中心是深紫 `#6B4E9E` 圆角胶囊里的 `< />`
 - **透明无背板**：应用图标不含深色/浅色底板，四周完全透明
-- **核心内容撑满 100%**：标记裁到真实 alpha 边界后，宽度方向撑满整个正方形画布
+- **核心内容撑满 100%**：标记宽度方向撑满整个正方形画布
 
-### 备选：粉彩 1.1（叶片降饱和）
+### 上一版：粉彩 v1（叶片高饱和）
 
-`icon-set-v1.1/` 与 `icon-set-v1/` 结构完全一致，仅把叶片渐变
-`#A2FCCB → #1FEE94` 调整为 `#B0EFCC → #3ECF90`（饱和度降低约 30%，色相与明度不变），
-用于缓解长时间观看时绿色偏刺眼的问题。当前未启用，应用仍使用 `icon-set-v1/`。
+`icon-set-v1/` 与 `icon-set-v1.1/` 结构完全一致，仅叶片渐变
+`#A2FCCB → #1FEE94` 比 1.1 更饱和。保留用于对照与回退。
 
 ## 目录结构
 
 ```
 design/brand/
-├── brand-sheet.png              # 当前版（粉彩）品牌总览 2304×1536
+├── brand-sheet.png              # 当前版（粉彩 1.1）品牌总览 2304×1536
 ├── brand-sheet-pastel.png       # 同上（源目录内的副本，保留以备对照）
 ├── readme-icon.png              # 仓库 README 头部图标 512×512（新 1:1 标记）
-├── icon-set-v1/                 # 当前生效：粉彩版（1:1 标记）
+├── icon-set-v1/                 # 上一版：粉彩 v1（叶片高饱和，归档）
 │   ├── apple-touch-icon.png     # 180×180
 │   ├── favicon.ico              # 内含 16/32/48 四档
 │   ├── png/                     # 分档导出的位图
 │   └── svg/                     # 矢量源
-├── icon-set-v1.1/               # 粉彩版 1.1：叶片绿色降饱和（备选，未启用）
+├── icon-set-v1.1/               # 当前生效：粉彩 1.1（叶片绿色降饱和）
 ├── icon-set-v2/                 # 树莓小狗版（备选）
-├── icon-set/                    # 上一版粉彩归档（410×361 标记）
+├── icon-set/                    # 更早粉彩归档（410×361 标记）
 └── icon-set-navy-v1/            # 历史版本：深蓝底板版（2026-11-17 之前）
     ├── apple-touch-icon.png
     ├── favicon.ico
@@ -39,7 +38,7 @@ design/brand/
     └── svg/
 ```
 
-## 资产族与用途（粉彩版）
+## 资产族与用途（粉彩 1.1）
 
 | 资产族                  | 档位                          | 形态说明                                              |
 | ----------------------- | ----------------------------- | ----------------------------------------------------- |
@@ -64,11 +63,11 @@ design/brand/
 | `svg/mark-mono-dark.svg`            | `packages/ui/src/assets/brand-mark-black.svg`                                                                                        | 字节完全相同（新 1:1）           |
 | `svg/logo-horizontal-light.svg`     | `packages/ui/src/assets/brand-wordmark.svg`                                                                                          | 字节完全相同                     |
 | `svg/mark-color.svg`                | `packages/ui/src/assets/app-logo.svg`<br>`packages/desktop/build/brand-mark-color.svg`                                               | 两处**字节完全相同**             |
-| `png/mark-color-{256,512,1024}.png` | `packages/desktop/build/icon.png`<br>`icon_windows.png`<br>`icon_installer.png`<br>`icons/1024x1024.png`<br>`public/icon_512@2x.png` | 由它裁边后撑满正方形生成         |
-| `png/mark-color-1024.png`           | `packages/desktop/build/icons/{16..512}.png`、两个 `.ico`、两个 `.icns`                                                              | 同上（缺失档位从 1024 缩放）     |
+| `png/mark-color-{256,512,1024}.png` | `packages/desktop/build/icon.png`<br>`icon_windows.png`<br>`icon_installer.png`<br>`icons/1024x1024.png`<br>`public/icon_512@2x.png` | 由 SVG 按目标宽度渲染             |
+| `png/mark-color-1024.png`           | `packages/desktop/build/icons/{16..512}.png`、两个 `.ico`、两个 `.icns`                                                              | 同上（各档位均由 SVG 渲染）       |
 | `png/mark-color-1024.png`           | `packages/desktop/src/renderer/startup-logo.png`                                                                                     | 缩到 336×336（2x）               |
 
-### UI 内各处品牌标记的用法（2026-11-17 晚更新）
+### UI 内各处品牌标记的用法（2026-12-03 更新）
 
 | 位置                     | 文件                                                                                 | 形态                                                  |
 | ------------------------ | ------------------------------------------------------------------------------------ | ----------------------------------------------------- |
@@ -86,7 +85,7 @@ design/brand/
 - `icon.png` / `icon_windows.png` / `icon_installer.png` / `public/icon_512@2x.png`
   —— 1024×1024，内容宽 1024（100%）、高 893（87.2%），上下各留约 65px 透明
 - `icons/{16,24,32,48,64,128,256,512}.png` —— 同比例，
-  其中 256/512 直接取设计师逐档导出，其余从 1024 缩放
+  各档位均由 `mark-color.svg` 按目标宽度渲染
 - `icon.ico` / `icon_installer.ico` —— 7 档（16/24/32/48/64/128/256），每档内嵌独立 PNG
 - `icon.icns` / `icon_installer.icns` —— 11 档（icp4..ic14）
 
@@ -114,17 +113,22 @@ PNG 里画出来的字不在其覆盖范围。换品牌时务必单独核对这�
 3. 若图形本身变了，同步 UI 内三处标记：`packages/ui/src/assets/` 的四个 SVG、
    标题栏用的 `app-logo.svg`，以及启动页的 `packages/desktop/src/renderer/startup-logo.png`
    （从 `mark-color-1024.png` 缩到 336×336）。
-4. 必须重打完整安装包验证；只编译不重打包看不到图标变化。
+4. 同步 `build/dmg_background{,@2x}.png` 中央标记，以及 `design/brand/readme-icon.png`、
+   `brand-sheet{,-pastel}.png`。
+5. 必须重打完整安装包验证；只编译不重打包看不到图标变化。
 
 ### 生成细节（下次改图标可直接复用）
 
-- 设计源缺 24/48 档，用 `npx @resvg/resvg-js-cli --fit-width N <svg> out.png` 渲染补齐
+- 所有 PNG 档位均由对应 SVG 用 `npx @resvg/resvg-js-cli --fit-width N <svg> out.png` 渲染，
+  与设计源逐字节一致；`mark-color.svg` 本身已按 1:1 画布居中，无需再裁边
 - **ICO/ICNS 是手写容器**：ICO 每档内嵌独立 PNG；ICNS 为 `icns` + 大端长度 + 11 个 chunk。
   不要用 Pillow 的默认 ICO 保存，它会从首图重采样，导致小尺寸模糊
-- 裁边用 alpha `getbbox()`，再按宽度等比缩放到目标尺寸，居中放进正方形画布
+- DMG 安装背景不是 SVG 渲染：只替换中央标记区域（@2x 为 158×158，位于 194,115），
+  其余装饰与文字保持原图
 
 ## 溯源
 
+- 粉彩 1.1 交付：`icon-set-v1.1/`（2026-12-03，叶片渐变降饱和）
 - 粉彩版交付：`RaspberryCode-icon-set-pastel-new/`（2026-11-17 14:39）
 - 深蓝版交付：`RaspberryCode_Source/`（2026-10-26），已归档为 `icon-set-navy-v1/`，
   其中的 `png/brand-sheet.png` 与根 `brand-sheet.png` 重复，未重复保留
