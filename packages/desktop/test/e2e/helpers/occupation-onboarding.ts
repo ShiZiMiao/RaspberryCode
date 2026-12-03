@@ -12,10 +12,10 @@ export async function skipOccupationOnboardingIfPresent(
       (await $(sel(TID_TASK_SETTINGS_BUTTON)).isExisting()),
     { timeout: 30000 },
   );
-  // 新隔离 profile 可能进入引导，按真实 UI 跳过两步（UI 模式 + 助手偏好），不改全局测试夹具。
+  // 新隔离 profile 可能进入引导，按真实 UI 跳过三步（UI 模式 + 助手偏好 + 数据迁移），不改全局测试夹具。
   for (
     let step = 0;
-    step < 2 && (await $('[data-testid="onboarding-page"]').isExisting());
+    step < 3 && (await $('[data-testid="onboarding-page"]').isExisting());
     step++
   ) {
     if (!options.keepCloudDialog) {

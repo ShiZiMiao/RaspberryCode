@@ -243,7 +243,12 @@ export function ConversationDraftEmptyState({
           } as CSSProperties
         }
         className={cn(
-          "relative z-10 w-full px-4 text-center font-medium text-foreground",
+          // Bug 根因：问候语曾用 z-10 压住旧版绝对定位的 logo；logo 改为参与布局后
+          // 该层级已无必要，却让问候语盖住了输入区 dock 的整个层叠上下文
+          // （dock 的 motion 层带 transform/will-change，z-index 为 auto），
+          // 表现为 `/` 候选面板被问候语文字遮挡。去掉 z-10 后由 DOM 顺序决定，
+          // 位于问候语之后的 dock 及其面板正常显示在上层。
+          "relative w-full px-4 text-center font-medium text-foreground",
           compactForOverlay
             ? "text-xl/[1.2]"
             : "text-[length:var(--v4-draft-greeting-font-size)]/[1.2]",

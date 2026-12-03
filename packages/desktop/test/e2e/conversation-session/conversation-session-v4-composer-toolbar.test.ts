@@ -25,6 +25,7 @@ import {
   TID_CHAT_MODE_SELECT_TRIGGER,
   TID_CHAT_MODEL_SELECT_TRIGGER,
   TID_CHAT_THOUGHT_LEVEL_SELECT_TRIGGER,
+  TID_PROMPT_SUGGESTION_PANEL,
   TID_V4_COMPOSER_INPUT,
   TID_V4_MODEL_CONFIG,
   TID_SETTINGS_PAGE,
@@ -237,6 +238,26 @@ describe("v4 M5 门禁：composer 工具条与 slash 候选面板", () => {
     await waitForV4SlashOption("slash:compact");
     await waitForV4SlashOption("slash:init");
     await waitForV4SlashOption("app-slash:plan");
+    // 回归：草稿问候语曾用 z-10 盖住输入区 dock 的层叠上下文，`/` 面板被问候语文字遮挡。
+    // 面板与问候语重叠时，重叠区中心的命中测试必须落在面板内。
+    const panelHit = await browser.execute((panelTestId) => {
+      const greeting = document.querySelector<HTMLElement>("[data-v4-draft-greeting]");
+      const panel = document.querySelector<HTMLElement>(`[data-testid="${panelTestId}"]`);
+      if (!greeting || !panel) return { ok: false, reason: "missing" };
+      const greetingRect = greeting.getBoundingClientRect();
+      const panelRect = panel.getBoundingClientRect();
+      const left = Math.max(greetingRect.left, panelRect.left);
+      const right = Math.min(greetingRect.right, panelRect.right);
+      const top = Math.max(greetingRect.top, panelRect.top);
+      const bottom = Math.min(greetingRect.bottom, panelRect.bottom);
+      if (right <= left || bottom <= top) return { ok: false, reason: "no-overlap" };
+      const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+      return {
+        ok: Boolean(hit?.closest(`[data-testid="${panelTestId}"]`)),
+        reason: hit?.tagName ?? "none",
+      };
+    }, TID_PROMPT_SUGGESTION_PANEL);
+    expect(panelHit).toEqual({ ok: true, reason: expect.any(String) });
     const optionIds = await getV4SlashOptionIds();
     expect(optionIds).toContain("slash:compact");
     expect(optionIds).toContain("slash:goal");
