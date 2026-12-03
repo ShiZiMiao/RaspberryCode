@@ -283,7 +283,8 @@ describe("queryTaskUsage", () => {
         inputTokens: 43,
         outputTokens: 10,
         reasoningTokens: 5,
-        cacheCreationTokens: 0,
+        // 缓存写入是会话级原始总量：主链路行 cacheCreation=2 必须计入。
+        cacheCreationTokens: 2,
         // 主链路行 cacheRead=3 按增量归因计入；旧实现只累计辅助请求，这里恒为 0。
         cacheReadTokens: 3,
         modelRequestCount: 2,
@@ -334,6 +335,7 @@ describe("queryTaskUsage", () => {
         inputTokens: 1000,
         outputTokens: 100,
         cacheReadInputTokens: 400,
+        cacheCreationInputTokens: 120,
         computedTotalTokens: 1100,
       });
       await store.recordModelUsage({
@@ -384,6 +386,7 @@ describe("queryTaskUsage", () => {
         timeToFirstTokenMs: 2500,
         inputTokens: 50,
         outputTokens: 500,
+        cacheReadInputTokens: 30,
         computedTotalTokens: 550,
       });
       // 无首 token 的失败请求：不进入 TTFT 均值，也不进入 TPS 分母。
@@ -403,22 +406,50 @@ describe("queryTaskUsage", () => {
         computedTotalTokens: 800,
       });
 
+      // 轮数只认 turn_usage 行数：两个 product turn 各一行。
+      await store.upsertTurnUsage({
+        sessionID,
+        turnID,
+        status: "completed",
+        startedAt: now,
+        durationMs: 3000,
+        computedTotalTokens: 1350,
+      });
+      await store.upsertTurnUsage({
+        sessionID,
+        turnID: createTurnId("task-usage-status-bar-turn-2"),
+        status: "completed",
+        startedAt: now + 5,
+        durationMs: 1000,
+        computedTotalTokens: 550,
+      });
+
       const result = await store.queryTaskUsage({ sessionID });
 
+      expect(result.roundCount).toBe(2);
       expect(result.stepCount).toBe(3);
       expect(result.modelDurationMs).toBe(3300);
       // (500 + 200) / 2：失败请求没有首 token 样本。
       expect(result.avgTimeToFirstTokenMs).toBe(350);
       // (100 + 50) / ((2000-500) + (1000-200)) 秒 → 150 / 2.3s。
       expect(result.outputTokensPerSecond).toBeCloseTo((150 * 1000) / 2300, 6);
-      // 缓存读取按增量归因：400（首行全量）+ 200（第二行上限）= 600。
+      // 缓存读取按增量归因：400（首行全量）+ 200（第二行上限）+ 30（compact 辅助请求）
+      // = 630。归因覆盖所有行，与 inputTokens 的分母范围一致。
       // 输入增量 1000 + 200（context 增长）+ 300（subagent）+ 50（compact）+ 0
       // （失败行 input 侧回落，baseline 随之下降而不产生增量）= 1550。
-      expect(result.cacheHitRate).toBeCloseTo(600 / 1550, 6);
-      expect(result.uncachedInputTokens).toBe(950);
+      expect(result.cacheHitRate).toBeCloseTo(630 / 1550, 6);
+      expect(result.uncachedInputTokens).toBe(920);
       // 面板「缓存读取」直接消费该字段：必须与命中率/未缓存输入同一份归因值，
       // 不能只累计辅助请求（否则主链路会话恒为 0）。
-      expect(result.cacheReadTokens).toBe(600);
+      expect(result.cacheReadTokens).toBe(630);
+      // 其余聚合值一并锁定，避免只守住面板四行而让总量/输出/请求数漂移。
+      expect(result.inputTokens).toBe(1550);
+      expect(result.outputTokens).toBe(1550);
+      expect(result.totalTokens).toBe(3100);
+      // 缓存写入按 provider 原始值累加，主链路行不能被排除。
+      expect(result.cacheCreationTokens).toBe(120);
+      expect(result.modelRequestCount).toBe(5);
+      expect(result.modelErrorCount).toBe(1);
       // 面板四行必须与顶部总量自洽：未缓存输入 + 缓存读取 + 输出 = 总量。
       expect(result.uncachedInputTokens + result.cacheReadTokens + result.outputTokens).toBe(
         result.totalTokens,

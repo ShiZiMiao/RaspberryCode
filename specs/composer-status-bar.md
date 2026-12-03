@@ -99,14 +99,16 @@
 
 - **总量** `totalTokens`：沿用现有增量口径（`queryTaskUsage` 的 baseline 递减），
   避免上下文重复计入。
-- **未缓存输入** `uncachedInputTokens` = `Σ input_side_tokens - Σ cache_read_tokens`（下限 0），
-  只统计 `main_turn` / `subagent` / `workflow_child` 三类基线来源，与增量口径同一批行。
+- **未缓存输入** `uncachedInputTokens` = `inputTokens - cacheReadTokens`（下限 0），
+  与 `cacheReadTokens`、`cacheHitRate` 共用同一份增量口径，保证面板四行自洽。
 - **缓存读取** `cacheReadTokens` = 与 `uncachedInputTokens`、`cacheHitRate` 同一份增量归因值
-  （`Σ min(单行 cache_read, 单行增量 input)`，上限为 `inputTokens`），保证
+  （`Σ min(单行 cache_read, 单行增量 input)`，覆盖所有行，上限为 `inputTokens`），保证
   `未缓存输入 + 缓存读取 + 输出 = 总量`；**输出** `outputTokens`：现有聚合值。
-- **缓存命中率** `cacheHitRate` = `Σ cache_read / Σ input_side`（`main_turn` 行的 provider 原始
-  input 侧 token 为分母，含缓存读写）；分母 0 或存在未知用量行时为 `null`
-  （与 `session-debug` 的 `hasUnknownCacheUsage` 判定一致，不臆造 0%）。
+- **缓存写入** `cacheCreationTokens`：provider 原始 cache creation token 的会话总量
+  （面板不展示，供协议消费方读取）。
+- **缓存命中率** `cacheHitRate` = `cacheReadTokens / inputTokens`（与面板四行同一分母，
+  含 `main_turn` / `subagent` / `workflow_child` 与辅助请求的增量输入）；分母 0 或存在
+  未知用量行时为 `null`（与 `session-debug` 的 `hasUnknownCacheUsage` 判定一致，不臆造 0%）。
 
 ## 接口
 

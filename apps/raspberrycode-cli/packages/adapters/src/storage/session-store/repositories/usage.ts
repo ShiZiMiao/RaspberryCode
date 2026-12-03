@@ -633,12 +633,13 @@ export async function queryTaskUsage(
   const inputBaselineBySource: Record<string, number> = {};
 
   // ── 状态条统计（specs/composer-status-bar.md）──
-  // 只累计基线来源（main_turn / subagent / workflow_child），与增量口径同一批行：
-  // 标题生成、compact、验证器等辅助请求既不属于「主链路步」，也会把命中率稀释成假值。
+  // 步数/模型用时/TPS 只认主链路（main_turn）：subagent、workflow child 与
+  // 标题生成、compact、验证器等辅助请求属于别的执行线。
   let stepCount = 0;
   let modelDurationMs = 0;
   // 缓存读取按**增量**口径归属：面板四行必须与顶部总量自洽
   // （未缓存输入 + 缓存读取 + 输出 = 总量），否则用户一对照就发现数字对不上。
+  // 归因覆盖所有行（含辅助请求），与 inputTokens 的分母范围一致。
   let attributedCacheReadTokens = 0;
   let ttftSamples = 0;
   let ttftTotalMs = 0;
@@ -668,20 +669,19 @@ export async function queryTaskUsage(
     inputTokens += incrementalInputTokens;
     outputTokens += rowOutputTokens;
     reasoningTokens += rowReasoningTokens;
-    if (source === undefined) {
-      cacheCreationTokens += Number(row.cacheCreationTokens ?? 0);
-    }
+    // 缓存写入是会话级总量：与 cacheReadTokens 的增量归因不同，这里保留 provider
+    // 原始值累加（面板不展示，供协议消费方读取真实写入量）。旧实现只累计辅助请求，
+    // 主链路行被排除，与 cacheReadTokens 是同一处条件写反。
+    cacheCreationTokens += Number(row.cacheCreationTokens ?? 0);
     if (row.status === "error") {
       modelErrorCount += 1;
     }
 
-    if (source !== undefined) {
-      // 单行缓存读取不能超过该行的增量输入：压缩后 raw cache 仍可能大于新增输入，
-      // 直接累加会让「缓存读取」比「输入」还大。
-      attributedCacheReadTokens += Math.min(integer(row.cacheReadTokens), incrementalInputTokens);
-      if (inputSideTokens <= 0) {
-        hasUnknownCacheUsage = true;
-      }
+    // 单行缓存读取不能超过该行的增量输入：压缩后 raw cache 仍可能大于新增输入，
+    // 直接累加会让「缓存读取」比「输入」还大。
+    attributedCacheReadTokens += Math.min(integer(row.cacheReadTokens), incrementalInputTokens);
+    if (inputSideTokens <= 0) {
+      hasUnknownCacheUsage = true;
     }
 
     // 模型用时/步数/TPS 只认主链路：subagent 与 workflow child 的耗时属于另一条执行线。
