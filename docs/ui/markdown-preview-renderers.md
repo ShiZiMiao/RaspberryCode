@@ -98,3 +98,15 @@ components instead of relying only on Streamdown defaults:
 Keep new markdown block styling in these renderer components when possible.
 `MessageResponse` should stay focused on connecting Streamdown component names to
 the local renderers.
+
+## Code block theme sync
+
+Code blocks that do not receive an explicit shiki theme follow the application
+light/dark setting at runtime. `CodeViewer` resolves the host `color-scheme` from
+the explicit code theme when one is provided; otherwise it subscribes to the root
+`dark` class (`useResolvedCodeViewerColorScheme`). Switching the app theme only
+updates `color-scheme` on the viewer container. `@pierre/diffs` keeps dual-theme
+tokens (`light-dark(var(--diffs-token-light), var(--diffs-token-dark))`), so the
+tokens do not need to be regenerated and the viewer is not remounted. Explicit
+code themes keep their own appearance. Custom light/dark code themes from the
+Appearance settings still do not apply to default-theme blocks.

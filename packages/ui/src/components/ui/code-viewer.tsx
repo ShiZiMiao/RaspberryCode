@@ -6,7 +6,15 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   Ref,
 } from "react";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Trash2Icon } from "lucide-react";
 import type { FileContents, LineAnnotation, SupportedLanguages } from "@pierre/diffs";
 import { File, type FileOptions } from "@pierre/diffs/react";
@@ -40,6 +48,7 @@ export interface CodeViewerProps extends HTMLAttributes<HTMLDivElement> {
   enableSyntaxHighlighting?: boolean;
   language: string;
   showLineNumbers?: boolean;
+  /** 代码主题。省略时跟随应用根节点的 dark class，并在主题切换时自动更新。 */
   theme?: BundledTheme;
   wrapLongLines?: boolean;
   fontSizePx?: number;
@@ -87,6 +96,82 @@ export function resolveCodeViewerColorScheme(theme?: BundledTheme): "light" | "d
   }
 
   return isDarkCodePreviewTheme(theme) ? "dark" : "light";
+}
+
+/**
+ * 默认代码主题的根节点订阅：
+ * - `@pierre/diffs` 的双主题 token 使用 light-dark()，宿主 color-scheme 变化即可翻转；
+ * - 默认主题块没有显式 BundledTheme，只能读根节点的 dark class，因此必须订阅它的变化；
+ * - 共享一个 MutationObserver，避免每个代码块各建一个；只在 dark 值真正变化时通知。
+ */
+type CodeViewerColorScheme = "light" | "dark";
+
+const rootColorSchemeListeners = new Set<() => void>();
+let rootColorSchemeObserver: MutationObserver | null = null;
+let rootColorSchemeSnapshot: CodeViewerColorScheme | null = null;
+
+function subscribeRootColorScheme(listener: () => void): () => void {
+  if (typeof document === "undefined" || typeof MutationObserver === "undefined") {
+    return () => {};
+  }
+
+  const root = document.documentElement;
+  // 单测会用最小 DOM 替身渲染组件，没有真实节点时不订阅。
+  if (!root || root.nodeType !== 1) {
+    return () => {};
+  }
+
+  if (rootColorSchemeListeners.size === 0) {
+    rootColorSchemeSnapshot = resolveCodeViewerColorScheme();
+    const observer = new MutationObserver(() => {
+      const next = resolveCodeViewerColorScheme();
+      if (next === rootColorSchemeSnapshot) {
+        return;
+      }
+
+      rootColorSchemeSnapshot = next;
+      for (const current of rootColorSchemeListeners) {
+        current();
+      }
+    });
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    rootColorSchemeObserver = observer;
+  }
+
+  rootColorSchemeListeners.add(listener);
+  return () => {
+    rootColorSchemeListeners.delete(listener);
+    if (rootColorSchemeListeners.size > 0) {
+      return;
+    }
+
+    rootColorSchemeObserver?.disconnect();
+    rootColorSchemeObserver = null;
+    rootColorSchemeSnapshot = null;
+  };
+}
+
+const subscribeToNothing = () => () => {};
+
+function getFallbackCodeViewerColorScheme(): CodeViewerColorScheme {
+  return "light";
+}
+
+/**
+ * 代码块容器实际使用的 color-scheme。
+ *
+ * 显式传入代码主题时按主题判断明暗，不订阅根节点；未传入时跟随应用主题，
+ * 通过 useSyncExternalStore 订阅根节点 dark class。这里只改宿主 color-scheme，
+ * 不重建 File、不改 cacheKey：双主题 token 会由浏览器直接按 light-dark() 重算。
+ */
+export function useResolvedCodeViewerColorScheme(theme?: BundledTheme): CodeViewerColorScheme {
+  const documentColorScheme = useSyncExternalStore(
+    theme ? subscribeToNothing : subscribeRootColorScheme,
+    theme ? getFallbackCodeViewerColorScheme : resolveCodeViewerColorScheme,
+    getFallbackCodeViewerColorScheme,
+  );
+
+  return theme ? resolveCodeViewerColorScheme(theme) : documentColorScheme;
 }
 
 function setOptionalRefValue<T>(ref: Ref<T> | undefined, value: T | null) {
@@ -517,6 +602,7 @@ export function CodeViewer({
   const [activeDraftRange, setActiveDraftRange] = useState<CodeCommentRange | null>(null);
   const [draftText, setDraftText] = useState("");
   const canCreateComment = Boolean(onSubmitCodeComment);
+  const colorScheme = useResolvedCodeViewerColorScheme(theme);
   /* markdown 代码块也复用 CodeViewer。之前只关闭评论按钮但保留行 hover，
      会让只读代码看起来仍可进入评论交互；这里把官方交互开关收敛到评论能力上。 */
   const canUseCommentLineSelection = canCreateComment && enableLineSelection;
@@ -833,7 +919,7 @@ export function CodeViewer({
       // 手机远控页面可能是深色主题，但浏览器系统偏好仍是浅色。
       // @pierre/diffs 的 token 颜色依赖 color-scheme/light-dark()，必须跟随代码主题显式指定，
       // 否则 text 代码块会在深色卡片上渲染成浅色主题的深色文字，看起来像正文丢失。
-      colorScheme: resolveCodeViewerColorScheme(theme),
+      colorScheme,
       "--diffs-bg": "var(--color-background)",
       "--diffs-light-bg": "var(--color-background)",
       "--diffs-dark-bg": "var(--color-background)",
@@ -846,7 +932,7 @@ export function CodeViewer({
       ),
       ...style,
     }),
-    [canUseCommentGutterUtility, fontSizePx, labels.addCommentTooltip, style, theme],
+    [canUseCommentGutterUtility, colorScheme, fontSizePx, labels.addCommentTooltip, style],
   );
   const assignCodeViewerScrollContainerRef = useCallback(
     (node: HTMLDivElement | null) => {
