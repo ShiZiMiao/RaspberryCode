@@ -179,6 +179,7 @@ export function AppearanceSectionContent({
                 })}
                 control={
                   <ThemeSelect
+                    mode="light"
                     value={codePreviewSettings.lightTheme}
                     onValueChange={(value) => setCodePreviewSettings({ lightTheme: value })}
                   />
@@ -192,6 +193,7 @@ export function AppearanceSectionContent({
                 })}
                 control={
                   <ThemeSelect
+                    mode="dark"
                     value={codePreviewSettings.darkTheme}
                     onValueChange={(value) => setCodePreviewSettings({ darkTheme: value })}
                   />

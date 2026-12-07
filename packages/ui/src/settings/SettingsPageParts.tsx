@@ -2,7 +2,11 @@ import type { CSSProperties, ReactNode } from "react";
 import type { BundledTheme } from "shiki";
 import { CodeBlock } from "@/components/ai-elements/code-block.js";
 import { Card, CardContent } from "@/components/ui/card.js";
-import { CODE_PREVIEW_THEME_OPTIONS, SETTINGS_PREVIEW_CODE } from "@/lib/codePreviewPreferences.js";
+import {
+  CODE_PREVIEW_THEME_OPTIONS,
+  getCodePreviewThemeOptions,
+  SETTINGS_PREVIEW_CODE,
+} from "@/lib/codePreviewPreferences.js";
 import { useRaspberryCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   Select,
@@ -23,9 +27,11 @@ export const SETTINGS_FRAME_CONTENT_CLASSNAME =
   "mx-auto w-full max-w-4xl px-4 pb-8 pt-0 lg:px-8 lg:pb-10";
 
 export function ThemeSelect({
+  mode,
   value,
   onValueChange,
 }: {
+  mode: "light" | "dark";
   value: BundledTheme;
   onValueChange: (value: BundledTheme) => void;
 }) {
@@ -35,7 +41,7 @@ export function ThemeSelect({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        {CODE_PREVIEW_THEME_OPTIONS.map((option) => (
+        {getCodePreviewThemeOptions(mode).map((option) => (
           <SelectItem key={option.value} value={option.value}>
             {option.label}
           </SelectItem>

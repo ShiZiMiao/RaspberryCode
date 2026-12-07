@@ -8,6 +8,7 @@ import { create } from "zustand";
 import type { IBroadcastService, BroadcastMessage } from "@raspberrycode/services";
 import type { CodePreviewSettings } from "@/lib/codePreviewSettings.js";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings.js";
+import { normalizeCodePreviewSettings } from "@/lib/codePreviewPreferences.js";
 import { readSafeLocalStorage, writeSafeLocalStorage } from "@/lib/browserEnvironment.js";
 import {
   applyUiFontSizePx,
@@ -75,15 +76,7 @@ function loadCodePreviewSettings(): CodePreviewSettings {
       return DEFAULT_CODE_PREVIEW_SETTINGS;
     }
 
-    const parsed = JSON.parse(raw) as Partial<CodePreviewSettings>;
-    return {
-      ...DEFAULT_CODE_PREVIEW_SETTINGS,
-      ...parsed,
-      fontSizePx:
-        typeof parsed.fontSizePx === "number"
-          ? Math.min(20, Math.max(12, Math.round(parsed.fontSizePx)))
-          : DEFAULT_CODE_PREVIEW_SETTINGS.fontSizePx,
-    };
+    return normalizeCodePreviewSettings(JSON.parse(raw) as Partial<CodePreviewSettings>);
   } catch {
     return DEFAULT_CODE_PREVIEW_SETTINGS;
   }
@@ -231,14 +224,12 @@ export function createRaspberryCodeStore(broadcastService: IBroadcastService) {
     codePreviewSettings: loadCodePreviewSettings(),
     setCodePreviewSettings: (patch: Partial<CodePreviewSettings>) =>
       set((state) => {
-        const next = {
+        // 主题明暗必须与模式匹配：设置页已按模式过滤选项，这里再兜住广播/旧调用等写入路径。
+        const next = normalizeCodePreviewSettings({
           ...state.codePreviewSettings,
           ...patch,
-          fontSizePx:
-            typeof patch.fontSizePx === "number"
-              ? Math.min(20, Math.max(12, Math.round(patch.fontSizePx)))
-              : state.codePreviewSettings.fontSizePx,
-        };
+          fontSizePx: patch.fontSizePx ?? state.codePreviewSettings.fontSizePx,
+        });
         writeSafeLocalStorage(CODE_PREVIEW_SETTINGS_KEY, JSON.stringify(next));
         return { codePreviewSettings: next };
       }),
