@@ -12,7 +12,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createConnection, type Socket } from "node:net";
 import { randomUUID } from "node:crypto";
-import koffi from "koffi";
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   HELPER_METHODS,
@@ -22,11 +21,14 @@ import {
   type HelperResponse,
 } from "../helper/protocol.ts";
 import type { HelperRequest } from "../helper/protocol.ts";
+import type { AppCapability } from "../helper/app-capability.ts";
+import type { SurfaceInfo } from "../helper/surfaces.ts";
 import {
   HelperUnavailableError,
   type ActReceipt,
   type HelperClientOptions,
   type HelperState,
+  type IsolatedDesktopInfo,
   type PendingRequest,
 } from "./helper-client-types.ts";
 import {
@@ -36,6 +38,11 @@ import {
   screenshot as screenshotRequest,
   windowOffscreen as windowOffscreenRequest,
 } from "./helper-client-observation.ts";
+import {
+  currentSessionId,
+  defaultSocketPath,
+  parseIsolatedDesktopFailure,
+} from "./helper-client-process.ts";
 
 export { HelperUnavailableError } from "./helper-client-types.ts";
 export type {
@@ -199,6 +206,7 @@ export class CuaHelperClient {
           ...(this.options.targetSessionId !== undefined
             ? ["--target-session", String(this.options.targetSessionId)]
             : []),
+          ...(this.options.isolatedDesktop ? ["--isolated-desktop"] : []),
           ...(this.options.idleTimeoutMs !== undefined
             ? ["--idle-timeout", String(this.options.idleTimeoutMs)]
             : []),
@@ -209,6 +217,7 @@ export class CuaHelperClient {
           this.socketPath,
           "--parent-pid",
           String(process.pid),
+          ...(this.options.isolatedDesktop ? ["--isolated-desktop"] : []),
           ...(this.options.idleTimeoutMs !== undefined
             ? ["--idle-timeout", String(this.options.idleTimeoutMs)]
             : []),
@@ -278,8 +287,11 @@ export class CuaHelperClient {
       });
 
       child.stderr?.setEncoding("utf8");
+      let isolatedDesktopFailure: string | undefined;
       child.stderr?.on("data", (chunk: string) => {
-        this.log("warn", "helper stderr", { chunk: chunk.trim().slice(0, 500) });
+        const text = chunk.trim();
+        this.log("warn", "helper stderr", { chunk: text.slice(0, 500) });
+        isolatedDesktopFailure = parseIsolatedDesktopFailure(text) ?? isolatedDesktopFailure;
       });
 
       child.once("error", (error) => {
@@ -289,7 +301,13 @@ export class CuaHelperClient {
       child.once("exit", (code, signal) => {
         clearTimeout(timer);
         if (this.state === "starting") {
-          reject(new HelperUnavailableError(`helper 启动前退出: code=${code} signal=${signal}`));
+          reject(
+            new HelperUnavailableError(
+              isolatedDesktopFailure
+                ? `独立桌面创建失败：${isolatedDesktopFailure}`
+                : `helper 启动前退出: code=${code} signal=${signal}`,
+            ),
+          );
         }
       });
     });
@@ -460,6 +478,15 @@ export class CuaHelperClient {
     };
   }
 
+  /** 当前 Helper 的隐藏桌面状态（独立桌面 Beta）。 */
+  async isolatedDesktopInfo(): Promise<IsolatedDesktopInfo> {
+    return (await this.request(
+      HELPER_METHODS.ISOLATED_DESKTOP_INFO,
+      undefined,
+      5_000,
+    )) as IsolatedDesktopInfo;
+  }
+
   /** 枚举顶层窗口。 */
   async listWindows(params?: {
     scope?: "running" | "all";
@@ -517,7 +544,14 @@ export class CuaHelperClient {
       title: string;
       class_name: string;
       is_modal: boolean;
+      surface_kind?: string;
     }[];
+    /** 目标窗口的能力画像（Qt 分流依据）。 */
+    capability?: AppCapability;
+    /** 表面/菜单模型（主窗口、模态、弹窗、菜单）。 */
+    surfaces?: SurfaceInfo[];
+    modal_blocker?: string | null;
+    associated_menu?: string | null;
     /** 结构化元素表（SDK 的 appStateOf 强制要求）。 */
     elements: {
       index: number;
@@ -592,6 +626,8 @@ export class CuaHelperClient {
     coordinate_space?: { width: number; height: number };
     budget?: "quiet" | "balanced" | "unrestricted";
     allowPhysicalInjection?: boolean;
+    allowWindowActivation?: boolean;
+    allowWindowRestore?: boolean;
     intent?: {
       kind?: "click" | "set_value";
       button?: "left" | "right" | "middle";
@@ -619,11 +655,11 @@ export class CuaHelperClient {
   }
 
   /** 显式启动应用。 */
-  async launchApp(params: { app: string }): Promise<{
+  async launchApp(params: { app: string; allowWindowRestore?: boolean }): Promise<{
     ok: boolean;
     pid: number | null;
     dispatched: boolean;
-    mode: "spawn" | "shell_execute";
+    mode: "shell_execute" | "already_running" | "isolated_desktop";
     reason?: string;
     message: string;
     elapsedMs: number;
@@ -632,7 +668,7 @@ export class CuaHelperClient {
       ok: boolean;
       pid: number | null;
       dispatched: boolean;
-      mode: "spawn" | "shell_execute";
+      mode: "shell_execute" | "already_running" | "isolated_desktop";
       reason?: string;
       message: string;
       elapsedMs: number;
@@ -648,6 +684,7 @@ export class CuaHelperClient {
     hwnd?: string | number;
     recovery_id?: string;
     foreground?: boolean;
+    allowWindowRestore?: boolean;
   }): Promise<{
     ok: boolean;
     recovery_id?: string;
@@ -685,6 +722,7 @@ export class CuaHelperClient {
     chord?: string;
     text?: string;
     holdMs?: number;
+    allowWindowRestore?: boolean;
   }): Promise<{
     path: string;
     dispatchStatus: "sent" | "not_sent";
@@ -716,6 +754,7 @@ export class CuaHelperClient {
     wheelCount: number;
     budget?: "quiet" | "balanced" | "unrestricted";
     allowPhysicalInjection?: boolean;
+    allowWindowRestore?: boolean;
     preferPath?: "post_message" | "foreground_send_input";
   }): Promise<{
     path: string;
@@ -751,6 +790,7 @@ export class CuaHelperClient {
     coordinate_space?: { width: number; height: number };
     button?: "left" | "right" | "middle";
     steps?: number;
+    allowWindowRestore?: boolean;
   }): Promise<{
     path: string;
     dispatchStatus: "sent" | "not_sent";
@@ -898,26 +938,11 @@ export class CuaHelperClient {
     return await isolatedDesktopRequest(this);
   }
 
-  /** 窗口截图，返回 base64 PNG。 */
+  /** 窗口截图，返回 base64 PNG。返回形状由观察模块统一声明。 */
   async screenshot(params: {
     stateId?: string;
     hwnd?: string;
-  }): Promise<{
-    mime_type: string;
-    width: number;
-    height: number;
-    base64: string;
-    byte_length: number;
-    frame_id: string;
-    coordinate_root_id: string;
-    coordinate_space: { width: number; height: number };
-    blank: boolean;
-    blank_reason?: string;
-    may_be_frozen: boolean;
-    frozen_reason?: string;
-    window_title: string;
-    elapsedMs: number;
-  }> {
+  }): ReturnType<typeof screenshotRequest> {
     return await screenshotRequest(this, params);
   }
 
@@ -980,31 +1005,4 @@ export class CuaHelperClient {
   private log(level: "debug" | "warn" | "error", message: string, meta?: unknown): void {
     this.options.logger?.[level]?.(message, meta);
   }
-}
-
-/** 生成一个唯一的命名管道路径。 */
-/**
- * 取当前进程所在会话号。
- *
- * 不用 helper 里的 `currentSession()`：runtime 层不该依赖执行层的实现细节，
- * 而且这里只需要一个数，重复实现一行比引入跨层依赖更省事。
- * 失败返回 undefined——会话号只用于告警，缺了不影响功能。
- */
-function currentSessionId(): number | undefined {
-  try {
-    const kernel32 = koffi.load("kernel32.dll");
-    const ProcessIdToSessionId = kernel32.func(
-      "int __stdcall ProcessIdToSessionId(uint32 pid, _Out_ uint32 *sid)",
-    );
-    const GetCurrentProcessId = kernel32.func("uint32 __stdcall GetCurrentProcessId()");
-    const sid = [0];
-    return ProcessIdToSessionId(GetCurrentProcessId(), sid) ? sid[0] : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function defaultSocketPath(): string {
-  const id = randomUUID();
-  return process.platform === "win32" ? `\\\\.\\pipe\\raspberrycode-cua-${id}` : `/tmp/raspberrycode-cua-${id}.sock`;
 }

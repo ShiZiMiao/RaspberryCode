@@ -29,7 +29,6 @@ const WEB_REMOTE_REPLAYABLE_ALLOWED_CHANNELS = new Set<string>([
   ServiceChannels.OnboardingRecord,
   ServiceChannels.Credential,
   ServiceChannels.CuaPermission,
-  ServiceChannels.CuaPipSession,
   ServiceChannels.Broadcast,
   ServiceChannels.RaspberryCodeTask,
   ServiceChannels.WindowController,

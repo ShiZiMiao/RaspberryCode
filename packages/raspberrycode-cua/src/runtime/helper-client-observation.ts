@@ -5,6 +5,8 @@
  * 不参与进程生命周期与熔断逻辑。抽出的另一个收益是实现文件不再持续膨胀。
  */
 
+import type { AppCapability } from "../helper/app-capability.ts";
+import type { SurfaceInfo } from "../helper/surfaces.ts";
 import { HELPER_METHODS } from "../helper/protocol.ts";
 
 /** 只暴露请求入口，避免观察模块碰到客户端的私有状态。 */
@@ -81,7 +83,12 @@ export async function capture(
     title: string;
     class_name: string;
     is_modal: boolean;
+    surface_kind?: string;
   }[];
+  capability?: AppCapability;
+  surfaces?: SurfaceInfo[];
+  modal_blocker?: string | null;
+  associated_menu?: string | null;
   elements: {
     index: number;
     kind: string;
@@ -209,6 +216,9 @@ export async function screenshot(
   blank_reason?: string;
   may_be_frozen: boolean;
   frozen_reason?: string;
+  layered?: boolean;
+  elevated?: boolean;
+  composited_windows?: number;
   window_title: string;
   elapsedMs: number;
 }> {

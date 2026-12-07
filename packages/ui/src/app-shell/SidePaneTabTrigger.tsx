@@ -14,6 +14,7 @@ import {
   MapIcon,
   MessageSquareTextIcon,
   ListTreeIcon,
+  MonitorIcon,
   PlugIcon,
   NotepadTextIcon,
   PackageIcon,
@@ -338,6 +339,7 @@ export function SidePaneTabIcon({ tab }: { tab: WorkspaceSidePaneTab }) {
   }
 
   if (tab.type === "new-tab") return <FileIcon className="size-3.5" />;
+  if (tab.type === "cua-preview") return <MonitorIcon className="size-3.5" />;
   if (tab.type === "plugin-market") return <PuzzleIcon className="size-3.5" />;
 
   if (tab.type === "developer-tools") {
@@ -553,6 +555,7 @@ export function getSidePaneTabTitle(
   }
 
   if (tab.type === "new-tab") return formatMessage({ id: "sidePane.newTab" });
+  if (tab.type === "cua-preview") return formatMessage({ id: "cuaPreview.title" });
   if (tab.type === "plugin-market") return formatMessage({ id: "workspace.openPluginsSettings" });
 
   if (tab.type === "developer-tools") {

@@ -664,6 +664,30 @@ export function ComputerUseSection({
     if (allowPhysicalOverride === null) return;
     if (persistedAllowPhysical === allowPhysicalOverride) setAllowPhysicalOverride(null);
   }, [allowPhysicalOverride, persistedAllowPhysical]);
+  // 预算由三个授权开关共同决定：
+  // - 物理注入或窗口恢复 → unrestricted
+  // - 仅后台激活 → balanced
+  // - 全关 → quiet
+  // 这样用户点开关时预算同步变化，不会出现“开关开了但预算仍拒绝”的割裂。
+  const resolveNextBudget = useCallback(
+    (next: {
+      allowPhysicalInjection?: boolean;
+      allowWindowActivation?: boolean;
+      allowWindowRestore?: boolean;
+    }) => {
+      const physical =
+        next.allowPhysicalInjection ?? appSettings?.computerUseAllowPhysicalInjection === true;
+      const activation =
+        next.allowWindowActivation ?? appSettings?.computerUseAllowWindowActivation === true;
+      const restore =
+        next.allowWindowRestore ?? appSettings?.computerUseAllowWindowRestore === true;
+      if (physical || restore) return "unrestricted" as const;
+      if (activation) return "balanced" as const;
+      return "quiet" as const;
+    },
+    [appSettings],
+  );
+
   const onToggleAllowPhysical = useCallback(
     async (next: boolean) => {
       setAllowPhysicalOverride(next);
@@ -673,7 +697,7 @@ export function ComputerUseSection({
         // 用户点了开关却仍然不能输入，会被当成坏了。
         await updateAppSettings({
           computerUseAllowPhysicalInjection: next,
-          ...(next ? { computerUseInterferenceBudget: "unrestricted" as const } : {}),
+          computerUseInterferenceBudget: resolveNextBudget({ allowPhysicalInjection: next }),
         });
       } catch (error) {
         if (mountedRef.current) {
@@ -689,7 +713,47 @@ export function ComputerUseSection({
         if (mountedRef.current) setAllowPhysicalSaving(false);
       }
     },
-    [intl, updateAppSettings],
+    [intl, updateAppSettings, resolveNextBudget],
+  );
+
+  // 后台窗口激活授权：UIA 语义动作会把后台窗口切到前台，属于可见干扰。
+  // 前台应用不受影响；只有后台应用需要本开关。
+  const persistedAllowWindowActivation = appSettings?.computerUseAllowWindowActivation === true;
+  const [allowWindowActivationOverride, setAllowWindowActivationOverride] = useState<boolean | null>(
+    null,
+  );
+  const [allowWindowActivationSaving, setAllowWindowActivationSaving] = useState(false);
+  const allowWindowActivation = allowWindowActivationOverride ?? persistedAllowWindowActivation;
+  useEffect(() => {
+    if (allowWindowActivationOverride === null) return;
+    if (persistedAllowWindowActivation === allowWindowActivationOverride) {
+      setAllowWindowActivationOverride(null);
+    }
+  }, [allowWindowActivationOverride, persistedAllowWindowActivation]);
+  const onToggleAllowWindowActivation = useCallback(
+    async (next: boolean) => {
+      setAllowWindowActivationOverride(next);
+      setAllowWindowActivationSaving(true);
+      try {
+        await updateAppSettings({
+          computerUseAllowWindowActivation: next,
+          computerUseInterferenceBudget: resolveNextBudget({ allowWindowActivation: next }),
+        });
+      } catch (error) {
+        if (mountedRef.current) {
+          setAllowWindowActivationOverride(null);
+          toast(
+            intl.formatMessage(
+              { id: "settings.computerUse.windowActivation.saveFailed" },
+              { error: error instanceof Error ? error.message : String(error) },
+            ),
+          );
+        }
+      } finally {
+        if (mountedRef.current) setAllowWindowActivationSaving(false);
+      }
+    },
+    [intl, updateAppSettings, resolveNextBudget],
   );
 
   // 窗口恢复授权：restore 阶段会把最小化窗口拉回前台，属于可见干扰，
@@ -714,7 +778,7 @@ export function ComputerUseSection({
       try {
         await updateAppSettings({
           computerUseAllowWindowRestore: next,
-          ...(next ? { computerUseInterferenceBudget: "unrestricted" as const } : {}),
+          computerUseInterferenceBudget: resolveNextBudget({ allowWindowRestore: next }),
         });
       } catch (error) {
         if (mountedRef.current) {
@@ -728,6 +792,41 @@ export function ComputerUseSection({
         }
       } finally {
         if (mountedRef.current) setAllowWindowRestoreSaving(false);
+      }
+    },
+    [intl, updateAppSettings, resolveNextBudget],
+  );
+
+  // 独立桌面 Beta：开启后 CUA 使用隐藏桌面上的第二 Helper，
+  // 用户当前桌面不受影响。只支持通过 launch_app 新启动的应用。
+  const persistedIsolatedDesktop = appSettings?.computerUseIsolatedDesktopEnabled === true;
+  const [isolatedDesktopOverride, setIsolatedDesktopOverride] = useState<boolean | null>(null);
+  const [isolatedDesktopSaving, setIsolatedDesktopSaving] = useState(false);
+  const isolatedDesktopEnabled = isolatedDesktopOverride ?? persistedIsolatedDesktop;
+  useEffect(() => {
+    if (isolatedDesktopOverride === null) return;
+    if (persistedIsolatedDesktop === isolatedDesktopOverride) {
+      setIsolatedDesktopOverride(null);
+    }
+  }, [isolatedDesktopOverride, persistedIsolatedDesktop]);
+  const onToggleIsolatedDesktop = useCallback(
+    async (next: boolean) => {
+      setIsolatedDesktopOverride(next);
+      setIsolatedDesktopSaving(true);
+      try {
+        await updateAppSettings({ computerUseIsolatedDesktopEnabled: next });
+      } catch (error) {
+        if (mountedRef.current) {
+          setIsolatedDesktopOverride(null);
+          toast(
+            intl.formatMessage(
+              { id: "settings.computerUse.isolatedDesktop.saveFailed" },
+              { error: error instanceof Error ? error.message : String(error) },
+            ),
+          );
+        }
+      } finally {
+        if (mountedRef.current) setIsolatedDesktopSaving(false);
       }
     },
     [intl, updateAppSettings],
@@ -827,6 +926,25 @@ export function ComputerUseSection({
             />
           }
         />
+        {/* 后台窗口激活授权：只有后台应用需要；前台应用不受影响。 */}
+        <SettingsRow
+          label={intl.formatMessage({ id: "settings.computerUse.windowActivation.label" })}
+          description={intl.formatMessage({
+            id: cuaEnabled
+              ? "settings.computerUse.windowActivation.description"
+              : "settings.computerUse.composerEntry.requiresEnabled",
+          })}
+          control={
+            <Switch
+              aria-label={intl.formatMessage({
+                id: "settings.computerUse.windowActivation.label",
+              })}
+              checked={allowWindowActivation}
+              disabled={allowWindowActivationSaving || !cuaEnabled}
+              onCheckedChange={(checked) => void onToggleAllowWindowActivation(checked)}
+            />
+          }
+        />
         {/* 物理注入授权：打开后电脑控制才能模拟键盘输入与拖拽。
             关闭时相关方法会明确拒绝而非静默不生效，所以文案里说清代价。 */}
         <SettingsRow
@@ -867,6 +985,29 @@ export function ComputerUseSection({
             />
           }
         />
+        {/* 独立桌面 Beta：应用启动在隐藏桌面，用户当前桌面不受影响。
+            只支持新启动的应用，且部分沙箱应用可能无法运行。
+            该能力仅 Windows 提供；其他平台不渲染开关，避免用户开启一个不可用的选项。 */}
+        {isWindowsDesktop ? (
+          <SettingsRow
+            label={intl.formatMessage({ id: "settings.computerUse.isolatedDesktop.label" })}
+            description={intl.formatMessage({
+              id: cuaEnabled
+                ? "settings.computerUse.isolatedDesktop.description"
+                : "settings.computerUse.composerEntry.requiresEnabled",
+            })}
+            control={
+              <Switch
+                aria-label={intl.formatMessage({
+                  id: "settings.computerUse.isolatedDesktop.label",
+                })}
+                checked={isolatedDesktopEnabled}
+                disabled={isolatedDesktopSaving || !cuaEnabled}
+                onCheckedChange={(checked) => void onToggleIsolatedDesktop(checked)}
+              />
+            }
+          />
+        ) : null}
       </SettingsGroupCard>
 
       {/* CUA 未启用时隐藏下方权限配置，只留总开关，避免一堆禁用项。 */}

@@ -104,6 +104,16 @@ function isIconicFn() {
   return fnIsIconic;
 }
 
+let fnGetLastError: (() => number) | undefined;
+
+function getLastErrorFn(): () => number {
+  if (!fnGetLastError) {
+    const kernel32 = koffi.load("kernel32.dll");
+    fnGetLastError = kernel32.func("uint32 __stdcall GetLastError()") as unknown as () => number;
+  }
+  return fnGetLastError;
+}
+
 /**
  * 窗口是否已最小化。
  *
@@ -131,8 +141,21 @@ function pointerToHwnd(pointer: unknown): bigint {
   return buffer.readBigUInt64LE(0);
 }
 
-function postMessage(hwnd: bigint, msg: number, wParam: number, lParam: number): boolean {
-  return postMessageFn()(hwndToPointer(hwnd), msg, wParam, lParam) !== 0;
+/**
+ * 投递一条消息。
+ *
+ * 失败时读 `GetLastError`：`ERROR_ACCESS_DENIED(5)` 说明目标进程完整性级别
+ * 更高（UIPI 拒绝），这是**不可重试**的终态，必须与普通失败区分开。
+ */
+function postMessage(
+  hwnd: bigint,
+  msg: number,
+  wParam: number,
+  lParam: number,
+): { ok: boolean; errorCode?: number } {
+  const ok = postMessageFn()(hwndToPointer(hwnd), msg, wParam, lParam) !== 0;
+  if (ok) return { ok: true };
+  return { ok: false, errorCode: getLastErrorFn()() };
 }
 
 function screenToClient(hwnd: bigint, pointBuffer: Buffer): void {
@@ -211,6 +234,8 @@ export function normalizeHwnd(raw: number | undefined): bigint | undefined {
 export interface DispatchMessageResult {
   name: string;
   ok: boolean;
+  /** 失败时的 Win32 错误码。5 = ERROR_ACCESS_DENIED（UIPI 拒绝）。 */
+  errorCode?: number;
 }
 
 export interface PostClickResult {
@@ -229,7 +254,9 @@ export interface PostClickResult {
    * 客户区被销毁（`ClientRect=0x0`），消息发出去无人处理，
    * 表现为「既没生效也没报错」。那种静默失败比明确拒绝糟糕得多。
    */
-  reason?: "target_minimized" | "target_unavailable";
+  reason?: "target_minimized" | "target_unavailable" | "access_denied";
+  /** 失败时的 Win32 错误码（取最后一条失败消息的）。 */
+  errorCode?: number;
   targetDepth: number;
   clientX: number;
   clientY: number;
@@ -273,23 +300,32 @@ export function postClick(options: PostClickOptions): PostClickResult {
   const position = packPoint(target.clientX, target.clientY);
   const results: DispatchMessageResult[] = [];
 
+  const push = (name: string, msg: number, wParam: number): void => {
+    const sent = postMessage(target.hwnd, msg, wParam, position);
+    results.push({
+      name,
+      ok: sent.ok,
+      ...(sent.errorCode !== undefined ? { errorCode: sent.errorCode } : {}),
+    });
+  };
+
   for (let round = 0; round < clickCount; round += 1) {
-    results.push({
-      name: "mousemove",
-      ok: postMessage(target.hwnd, WM.MOUSEMOVE, 0, position),
-    });
-    results.push({
-      name: "buttondown",
-      ok: postMessage(target.hwnd, messages.down, messages.flag, position),
-    });
-    results.push({
-      name: "buttonup",
-      ok: postMessage(target.hwnd, messages.up, 0, position),
-    });
+    push("mousemove", WM.MOUSEMOVE, 0);
+    push("buttondown", messages.down, messages.flag);
+    push("buttonup", messages.up, 0);
   }
 
+  const dispatched = results.every((item) => item.ok);
+  const errorCode = results.find((item) => !item.ok)?.errorCode;
   return {
-    dispatched: results.every((item) => item.ok),
+    dispatched,
+    ...(dispatched
+      ? {}
+      : {
+          // ERROR_ACCESS_DENIED 是 UIPI 拒绝，属于不可重试的终态。
+          reason: errorCode === 5 ? ("access_denied" as const) : ("target_unavailable" as const),
+          ...(errorCode !== undefined ? { errorCode } : {}),
+        }),
     targetDepth: target.depth,
     clientX: target.clientX,
     clientY: target.clientY,
@@ -309,12 +345,29 @@ export function postHover(options: {
   screenY: number;
 }): PostClickResult {
   const target = resolveTargetHwnd(options.rootHwnd, options.screenX, options.screenY);
-  const ok = postMessage(target.hwnd, WM.MOUSEMOVE, 0, packPoint(target.clientX, target.clientY));
+  const sent = postMessage(
+    target.hwnd,
+    WM.MOUSEMOVE,
+    0,
+    packPoint(target.clientX, target.clientY),
+  );
   return {
-    dispatched: ok,
+    dispatched: sent.ok,
+    ...(sent.ok
+      ? {}
+      : {
+          reason: sent.errorCode === 5 ? ("access_denied" as const) : ("target_unavailable" as const),
+          ...(sent.errorCode !== undefined ? { errorCode: sent.errorCode } : {}),
+        }),
     targetDepth: target.depth,
     clientX: target.clientX,
     clientY: target.clientY,
-    messages: [{ name: "mousemove", ok }],
+    messages: [
+      {
+        name: "mousemove",
+        ok: sent.ok,
+        ...(sent.errorCode !== undefined ? { errorCode: sent.errorCode } : {}),
+      },
+    ],
   };
 }

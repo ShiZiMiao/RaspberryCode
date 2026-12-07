@@ -1,5 +1,8 @@
 import { SessionEventType, type SessionEvent } from "@raspberrycode/contracts";
-import type { RaspberryCodeComputerUseOperationEvent } from "@raspberrycode/shared";
+import {
+  RASPBERRYCODE_CUA_ISOLATED_DESKTOP_ENV,
+  type RaspberryCodeComputerUseOperationEvent,
+} from "@raspberrycode/shared";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -9,6 +12,17 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+/**
+ * 独立桌面 Beta 是否开启。
+ *
+ * 与 runtime 读取同一个 Host 注入的环境变量；renderer 只在该字段为 true 时
+ * 自动打开预览标签页。环境变量在应用启动时快照，运行期不会变化。
+ */
+function isIsolatedDesktopEnabled(env: Record<string, string | undefined>): boolean {
+  const raw = env[RASPBERRYCODE_CUA_ISOLATED_DESKTOP_ENV]?.trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes" || raw === "on";
 }
 
 /**
@@ -31,33 +45,42 @@ function usesComputerUse(input: unknown): boolean {
   return code.includes("setupComputerUseRuntime");
 }
 
-function baseEvent(event: SessionEvent) {
+function baseEvent(event: SessionEvent, isolatedDesktop: boolean) {
   return {
     eventId: String(event.id),
     sequenceNumber: event.sequenceNumber,
     sessionId: String(event.sessionId),
     timestamp: event.timestamp.getTime(),
+    ...(isolatedDesktop ? { isolatedDesktop: true } : {}),
   };
 }
 
 export function mapComputerUseOperationEvent(
   event: SessionEvent,
+  env: Record<string, string | undefined> = process.env,
 ): RaspberryCodeComputerUseOperationEvent | undefined {
   const turnId = event.turnId ? String(event.turnId) : undefined;
   const payload = asRecord(event.payload);
+  const isolatedDesktop = isIsolatedDesktopEnabled(env);
   switch (event.type) {
     case SessionEventType.TurnStarted:
-      return turnId ? { ...baseEvent(event), kind: "turn-started", turnId } : undefined;
+      return turnId
+        ? { ...baseEvent(event, isolatedDesktop), kind: "turn-started", turnId }
+        : undefined;
     case SessionEventType.TurnComplete:
-      return turnId ? { ...baseEvent(event), kind: "turn-completed", turnId } : undefined;
+      return turnId
+        ? { ...baseEvent(event, isolatedDesktop), kind: "turn-completed", turnId }
+        : undefined;
     case SessionEventType.TurnError:
-      return turnId ? { ...baseEvent(event), kind: "turn-failed", turnId } : undefined;
+      return turnId
+        ? { ...baseEvent(event, isolatedDesktop), kind: "turn-failed", turnId }
+        : undefined;
     case SessionEventType.ToolCallScheduled: {
       const toolCallId = nonEmptyString(payload.toolCallId);
       const toolName = nonEmptyString(payload.toolName);
       return turnId && toolCallId && toolName
         ? {
-            ...baseEvent(event),
+            ...baseEvent(event, isolatedDesktop),
             kind: "tool-scheduled",
             turnId,
             toolCallId,
@@ -73,7 +96,7 @@ export function mapComputerUseOperationEvent(
       if (!toolCallId) return undefined;
       const toolName = nonEmptyString(payload.toolName);
       return {
-        ...baseEvent(event),
+        ...baseEvent(event, isolatedDesktop),
         kind: "tool-started",
         ...(turnId ? { turnId } : {}),
         toolCallId,
@@ -81,7 +104,7 @@ export function mapComputerUseOperationEvent(
       };
     }
     case SessionEventType.SessionEnded:
-      return { ...baseEvent(event), kind: "session-closed" };
+      return { ...baseEvent(event, isolatedDesktop), kind: "session-closed" };
     default:
       return undefined;
   }

@@ -37,7 +37,11 @@ import { SnapshotStore } from "./snapshot-store.ts";
 import { buildActionHandlers } from "./action-handlers.ts";
 import { collectElements, intParam, stringParam } from "./handler-support.ts";
 import { normalizeHwnd } from "./dispatch.ts";
-import { captureWindow } from "./screenshot.ts";
+import {
+  captureCompositeWindow,
+  captureWindow,
+  type CompositeWindowSource,
+} from "./screenshot.ts";
 import { probeSessionTopology } from "./session.ts";
 import { probeIsolatedDesktop } from "./isolated-desktop.ts";
 import { reportAddressToBootstrap } from "./address-broker.ts";
@@ -46,8 +50,23 @@ import {
   prepareWindowRestore,
   restoreWindow,
   restoreWindowPosition,
+  windowRectOf,
 } from "./window-visibility.ts";
-import { launchApplication } from "./launch.ts";
+import { handleLaunchApp } from "./launch-handler.ts";
+import {
+  closeIsolatedDesktop,
+  ensureIsolatedDesktopOrExit,
+  isolatedDesktopState,
+} from "./isolated-desktop-runtime.ts";
+import { buildCapability, capabilityKey, rememberCapability } from "./app-capability.ts";
+import { hostKindOf } from "./host-kind.ts";
+import {
+  buildSurfaces,
+  classifySurface,
+  findAssociatedMenu,
+  findModalBlocker,
+} from "./surfaces.ts";
+import { getWindowState } from "./window-state.ts";
 
 const DEFAULT_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 /** 父进程存活检查间隔。太密会成为噪声，太疏会让孤儿多活一会儿。 */
@@ -72,6 +91,8 @@ interface HelperOptions {
    * 因为跨会话的进程没有连到主进程的 stdout，那条回传通道不存在。
    */
   bootstrap: string | undefined;
+  /** 是否运行在隐藏桌面上（独立桌面 Beta）。 */
+  isolatedDesktop: boolean;
 }
 
 function parseArgs(argv: string[]): HelperOptions {
@@ -118,6 +139,7 @@ function parseArgs(argv: string[]): HelperOptions {
     idleTimeoutMs,
     targetSessionId,
     bootstrap: values.get("bootstrap"),
+    isolatedDesktop: values.has("isolated-desktop"),
   };
 }
 
@@ -167,7 +189,7 @@ const snapshots = new SnapshotStore();
 
 type MethodHandler = (params: unknown) => Promise<unknown> | unknown;
 
-function buildHandlers(): Record<string, MethodHandler> {
+function buildHandlers(options: HelperOptions): Record<string, MethodHandler> {
   return {
     [HELPER_METHODS.PING]: () => ({
       pong: true,
@@ -192,6 +214,7 @@ function buildHandlers(): Record<string, MethodHandler> {
         nodeVersion: process.versions.node,
         electronVersion: process.versions.electron ?? null,
         sessionId: currentSessionId(),
+        isolatedDesktop: isolatedDesktopState(),
         methods: Object.values(HELPER_METHODS),
       };
     },
@@ -238,7 +261,12 @@ function buildHandlers(): Record<string, MethodHandler> {
       // not_running 明确不支持，避免返回一份看起来完整但实际缺失的列表。
       const scope = record.scope === "running" || record.scope === "all" ? record.scope : "all";
       const all = listWindows(runtime);
-      const windows = (windowLimit ? all.slice(0, windowLimit) : all).map((window) => ({
+      // running：只返回用户眼前可见的窗口；all：包含离屏/最小化窗口。
+      // 离屏窗口仍可被观察和操作（UIA 不要求窗口可见），
+      // 因此 scope=all 是后台任务枚举目标的主要入口。
+      const selected =
+        scope === "running" ? all.filter((window) => window.title && !window.offscreen) : all;
+      const windows = (windowLimit ? selected.slice(0, windowLimit) : selected).map((window) => ({
         runtimeId: window.runtimeId,
         ...(includeWindowIds ? { window_id: window.runtimeId } : {}),
         title: window.title,
@@ -246,12 +274,13 @@ function buildHandlers(): Record<string, MethodHandler> {
         processId: window.processId,
         frameworkId: window.frameworkId,
         bounds: window.bounds,
+        offscreen: window.offscreen,
       }));
       return {
         windows,
         scope,
-        total: all.length,
-        truncated: windowLimit !== undefined && all.length > windowLimit,
+        total: selected.length,
+        truncated: windowLimit !== undefined && selected.length > windowLimit,
         elapsedMs: Date.now() - startedAt,
       };
     },
@@ -266,20 +295,7 @@ function buildHandlers(): Record<string, MethodHandler> {
      * `list_windows` 再确认。这与 macOS `open_application` 的三级信任
      * 语义一致：dispatch-only 不等于进程已就绪。
      */
-    [HELPER_METHODS.LAUNCH_APP]: (params) => {
-      const app = stringParam(params, "app");
-      if (!app) {
-        throw Object.assign(new Error("launch_app 需要 app（可执行文件名、路径或 AUMID）"), {
-          code: "bad_request",
-        });
-      }
-      const startedAt = Date.now();
-      const result = launchApplication(app);
-      return {
-        ...result,
-        elapsedMs: Date.now() - startedAt,
-      };
-    },
+    [HELPER_METHODS.LAUNCH_APP]: (params) => handleLaunchApp(params, options),
 
     /**
      * 采集指定窗口的无障碍树。
@@ -384,6 +400,17 @@ function buildHandlers(): Record<string, MethodHandler> {
 
       const recordResult = snapshots.record(windowKey, snapshot);
 
+      // 能力画像：节点数 + 窗口状态。按 pid + windowKey 缓存，
+      // 供后续动作选择派发路径（Qt 分流）。
+      const rootHwnd = normalizeHwnd(readNativeWindowHandle(target.element));
+      const windowState = rootHwnd ? getWindowState(rootHwnd) : undefined;
+      const capability = buildCapability(
+        snapshot.nodes.length,
+        windowState,
+        hostKindOf(snapshot.frameworkId, target.className),
+      );
+      rememberCapability(capabilityKey(snapshot.processId, windowKey), capability);
+
       const disableDiffing =
         params && typeof params === "object"
           ? (params as Record<string, unknown>).disableDiffing === true
@@ -406,6 +433,30 @@ function buildHandlers(): Record<string, MethodHandler> {
         snapshots.markShown(windowKey, snapshot);
       }
 
+      const related = listWindows(runtime)
+        .filter(
+          (window) =>
+            window.processId === snapshot.processId &&
+            window.runtimeId !== target.runtimeId &&
+            window.title,
+        )
+        .slice(0, 8)
+        .map((window) => ({
+          windowId: window.runtimeId,
+          title: window.title,
+          className: window.className,
+          bounds: window.bounds ?? undefined,
+        }));
+      const surfaces = buildSurfaces(
+        {
+          windowId: target.runtimeId,
+          title: target.title,
+          className: target.className,
+          bounds: target.bounds ?? undefined,
+        },
+        related,
+      );
+
       return {
         text,
         mode,
@@ -426,25 +477,23 @@ function buildHandlers(): Record<string, MethodHandler> {
         coordinateSpace: { width: 1000, height: 1000 },
         // 同进程其他窗口：弹窗/对话框是「元素消失」的常见原因，
         // 提前给模型一个提示，避免它把「读到了另一个窗口」误判为动作成功。
-        relatedWindows: listWindows(runtime)
-          .filter(
-            (window) =>
-              window.processId === snapshot.processId &&
-              window.runtimeId !== target.runtimeId &&
-              window.title,
-          )
-          .slice(0, 8)
-          .map((window) => ({
-            window_id: window.runtimeId,
-            title: window.title,
-            class_name: window.className,
-            is_modal: window.className === "#32770",
-          })),
+        relatedWindows: related.map((window) => ({
+          window_id: window.windowId,
+          title: window.title,
+          class_name: window.className,
+          is_modal: window.className === "#32770",
+          surface_kind: classifySurface(window),
+        })),
+        // 表面/菜单模型：把主窗口、模态对话框、弹出菜单整理成带归属的列表。
+        surfaces,
+        modal_blocker: findModalBlocker(surfaces)?.windowId ?? null,
+        associated_menu: findAssociatedMenu(surfaces)?.windowId ?? null,
         // 结构化元素表。SDK 的 appStateOf 强制要求这个字段——
         // 缺了它模型完全看不到树（STRUCTURED_STATE_UNAVAILABLE）。
         // 只给「可交互或带内容」的元素：把 800 个装饰性容器全发下去
         // 既费 token，也没有任何可操作性。
         elements: collectElements(snapshot),
+        capability,
         elapsedMs: snapshot.elapsedMs,
       };
     },
@@ -511,6 +560,9 @@ function buildHandlers(): Record<string, MethodHandler> {
         next_step: state.nextStep,
       };
     },
+
+    /** 当前 Helper 是否已经运行在隐藏桌面上（Beta）。 */
+    [HELPER_METHODS.ISOLATED_DESKTOP_INFO]: () => isolatedDesktopState(),
 
     /**
      * 窗口移出屏幕 / 移回。
@@ -591,6 +643,16 @@ function buildHandlers(): Record<string, MethodHandler> {
           code: "bad_request",
         });
       }
+      // 统一守卫：runtime 已检查过，这里再挡一次。
+      // Helper 是执行层，不能假设所有调用方都做了授权判断。
+      if (record.allowWindowRestore !== true) {
+        return {
+          ok: false,
+          reason: "window_restore_not_authorized",
+          message:
+            "窗口恢复需要用户在设置中开启“允许恢复最小化窗口”。不要重试，如实告知用户。",
+        };
+      }
       return restoreWindow(hwnd, recoveryId, record.foreground === true);
     },
 
@@ -607,11 +669,14 @@ function buildHandlers(): Record<string, MethodHandler> {
      */
     [HELPER_METHODS.SCREENSHOT]: (params) => {
       const startedAt = Date.now();
+      const record =
+        params && typeof params === "object" ? (params as Record<string, unknown>) : {};
       const stateId = stringParam(params, "stateId");
       const hwndHint = stringParam(params, "hwnd");
 
       let hwnd: bigint | undefined;
       let windowTitle = "";
+      let snapshotProcessId: number | undefined;
 
       if (stateId) {
         const snapshot = snapshots.findByStateId(stateId);
@@ -623,6 +688,7 @@ function buildHandlers(): Record<string, MethodHandler> {
         const rootHandle = readNativeWindowHandle(snapshot.rootElement);
         hwnd = normalizeHwnd(rootHandle) ?? undefined;
         windowTitle = snapshot.windowTitle;
+        snapshotProcessId = snapshot.processId;
       } else if (hwndHint && /^\d+$/.test(hwndHint)) {
         hwnd = BigInt(hwndHint);
       }
@@ -637,11 +703,34 @@ function buildHandlers(): Record<string, MethodHandler> {
         );
       }
 
-      const capture = captureWindow(hwnd);
+      // 复合截图：把同进程的模态/菜单/弹窗叠到主窗口上。
+      // PrintWindow 只截主窗口，独立弹窗不会出现；不合成时，
+      // 「点了按钮但界面没变」会被误判为动作无效。
+      const composite = record.composite !== false;
+      const extras: CompositeWindowSource[] = [];
+      if (composite && snapshotProcessId !== undefined) {
+        for (const window of listWindows(ensureUia())) {
+          if (window.processId !== snapshotProcessId) continue;
+          if (!window.title) continue;
+          const relatedHwnd = normalizeHwnd(readNativeWindowHandle(window.element));
+          if (!relatedHwnd || relatedHwnd === hwnd) continue;
+          const rect = windowRectOf(relatedHwnd);
+          if (!rect) continue;
+          extras.push({
+            hwnd: relatedHwnd,
+            bounds: { left: rect.x, top: rect.y, width: rect.width, height: rect.height },
+            layered: getWindowState(relatedHwnd)?.isLayered,
+          });
+          if (extras.length >= 8) break;
+        }
+      }
+
+      const capture =
+        extras.length > 0 ? captureCompositeWindow(hwnd, extras) : captureWindow(hwnd);
       if (!capture.ok || !capture.png) {
         throw Object.assign(
           new Error(capture.reason ?? "截图失败"),
-          { code: "element_unavailable" },
+          { code: capture.code ?? "element_unavailable" },
         );
       }
 
@@ -666,6 +755,9 @@ function buildHandlers(): Record<string, MethodHandler> {
         // 那种情况下图看着正常，但内容是最后一帧，会误导决策。
         may_be_frozen: capture.mayBeFrozen,
         frozen_reason: capture.mayBeFrozen ? capture.reason : undefined,
+        layered: capture.layered ?? false,
+        elevated: capture.elevated ?? false,
+        composited_windows: capture.compositedWindows ?? 0,
         window_title: windowTitle,
         elapsedMs: Date.now() - startedAt,
       };
@@ -922,6 +1014,13 @@ function installShutdown(state: ServerState): void {
       // 释放失败不阻塞退出
     }
 
+    // 独立桌面 Beta：终止隐藏桌面上的应用并切回原桌面。
+    try {
+      closeIsolatedDesktop();
+    } catch {
+      // 进程退出会回收句柄
+    }
+
     process.stdout.write(
       `${JSON.stringify({ event: "helper_exit", reason, code, pid: process.pid })}\n`,
     );
@@ -950,7 +1049,9 @@ function installShutdown(state: ServerState): void {
 
 function main(): void {
   const options = parseArgs(process.argv.slice(2));
-  const handlers = buildHandlers();
+  // 独立桌面 Beta：必须在任何 UIA/窗口调用之前切换桌面。
+  ensureIsolatedDesktopOrExit(options.isolatedDesktop);
+  const handlers = buildHandlers(options);
   const state = createHelperServer(options, handlers);
 
   installShutdown(state);
@@ -986,6 +1087,7 @@ function main(): void {
         // host 在哪个会话里跑，决定了它能看到哪个桌面的窗口。
         // 带上这个字段，主进程才能判定「它是替我在干活，还是在替别的桌面干活」。
         targetSessionId: options.targetSessionId ?? null,
+        isolatedDesktop: isolatedDesktopState(),
       })}\n`,
     );
 

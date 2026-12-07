@@ -4,6 +4,8 @@ import type {
   DesktopWindowChromeState,
   DesktopTitleBarTheme,
   CuaAccessibilitySettingsResult,
+  CuaPreviewFrame,
+  HostCuaOperationStateResponse,
   OpenCuaPermissionOnboardingOptions,
   PrepareCuaHelperPermissionDragResult,
   AppSettings,
@@ -170,7 +172,6 @@ declare global {
       ): () => void;
       /** 同步当前窗口的未读 task 数到 main 进程 */
       syncWindowUnreadCount(count: number): void;
-      syncActiveTaskSession(sessionId: string | null): void;
       /** 同步需要 main 进程即时感知的应用设置 */
       syncAppSettings?(patch: Partial<AppSettings>): void;
       /** 查询关闭驻留托盘能力（Linux 置灰判断；spec：docs/desktop/linux-close-to-tray.md） */
@@ -278,6 +279,10 @@ declare global {
       prepareCuaHelperPermissionDrag?(): Promise<PrepareCuaHelperPermissionDragResult>;
       /** 从权限浮窗拖拽 Helper.app 到 macOS 权限列表 */
       startCuaHelperPermissionDrag?(): void;
+      /** 注册 CUA 操作状态回调（独立桌面预览标签页据此自动打开），返回 disposer */
+      onCuaOperationState?(handler: (event: HostCuaOperationStateResponse) => void): () => void;
+      /** 读取独立桌面预览帧；sinceMtimeMs 与当前文件一致时返回 null */
+      readCuaPreviewFrame?(sinceMtimeMs?: number): Promise<CuaPreviewFrame | null>;
       /** 通知 main process renderer 已就绪 */
       notifyRendererReady(): void;
       /** 同步当前 renderer 的 telemetry 上下文到 main process */

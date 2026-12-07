@@ -546,6 +546,8 @@ export interface WindowSummary {
   processId: number | undefined;
   frameworkId: string;
   bounds: UiaNode["bounds"];
+  /** 是否离屏（最小化/移出屏幕）。`scope: "all"` 时仍会返回。 */
+  offscreen: boolean;
   element: unknown;
 }
 
@@ -578,6 +580,7 @@ export function listWindows(automation: AutomationHandle): WindowSummary[] {
       processId: readNumber(read, element, UIA_PROPERTY.PROCESS_ID),
       frameworkId: readString(read, element, UIA_PROPERTY.FRAMEWORK_ID),
       bounds,
+      offscreen: readBoolean(read, element, UIA_PROPERTY.IS_OFFSCREEN) === true,
       element,
     };
   });
@@ -594,6 +597,50 @@ export { hasContent, readSafeArrayDoubles };
 export function readNativeWindowHandle(element: unknown): number | undefined {
   const read = createPropReader();
   return readNumber(read, element, UIA_PROPERTY.NATIVE_WINDOW_HANDLE);
+}
+
+/** 动作效果验证用的元素状态。只读与元素类型相关的属性。 */
+export interface ElementVerificationState {
+  value?: string;
+  toggleState?: number;
+  selected?: boolean;
+}
+
+/**
+ * 读取用于验证 PostMessage 效果的元素状态。
+ *
+ * 只读与元素类型相关的属性：对按钮读 VALUE 会得到空串，
+ * 把它当成「可比较信号」会让「按钮打开了对话框」被误判为无变化。
+ * 因此按钮类元素返回空对象，由调用方改用截图哈希。
+ */
+export function readVerificationState(
+  element: unknown,
+  kind: string,
+): ElementVerificationState {
+  const read = createPropReader();
+  const state: ElementVerificationState = {};
+
+  // combobox 不读 value：点击它通常是展开下拉，value 不变，
+  // 用 value 判定会把「下拉已展开」误判为无变化。它走截图哈希。
+  if (kind === "edit" || kind === "document") {
+    const valueResult = read(element, UIA_PROPERTY.VALUE);
+    if (typeof valueResult?.value === "string") state.value = valueResult.value;
+  }
+  if (kind === "checkbox" || kind === "radiobutton" || kind === "switch") {
+    const toggle = readNumber(read, element, UIA_PROPERTY.TOGGLE_STATE);
+    if (toggle !== undefined) state.toggleState = toggle;
+  }
+  if (
+    kind === "listitem" ||
+    kind === "treeitem" ||
+    kind === "tabitem" ||
+    kind === "dataitem"
+  ) {
+    const selected = readBoolean(read, element, UIA_PROPERTY.IS_SELECTED);
+    if (selected !== undefined) state.selected = selected;
+  }
+
+  return state;
 }
 
 /**

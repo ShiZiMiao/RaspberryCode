@@ -427,7 +427,7 @@ describe("窗口恢复", () => {
       arguments: { phase: "restore", pid: 1234, recovery_id: "r-1", foreground: true },
       context: ctx,
     });
-    expect(denied.structuredContent?.code).toBe("authorization_required");
+    expect(denied.structuredContent?.code).toBe("window_restore_not_authorized");
 
     const restored = await rt.execute({
       toolName: "restore_window",

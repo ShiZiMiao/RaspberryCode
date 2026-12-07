@@ -22,14 +22,6 @@
       "types": "./request-access-contract.d.ts",
       "import": "./request-access-contract.js"
     },
-    "./pip-session": {
-      "types": "./pip-session.d.ts",
-      "import": "./pip-session.js"
-    },
-    "./pip-session/node": {
-      "types": "./pip-session-node.d.ts",
-      "import": "./pip-session-node.js"
-    },
     "./broker": {
       "types": "./broker.d.ts",
       "import": "./broker.js"

@@ -264,6 +264,7 @@ export type {
   EmbeddedBrowserSitePermissionUpdateRequest,
   EmbeddedBrowserSitePermissionsSnapshot,
   IPlatformService,
+  CuaPreviewFrame,
   AppNavigationTarget,
   AppNavigationResult,
   AppNavigationHandler,

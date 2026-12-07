@@ -20,6 +20,7 @@ import {
   saveTaskSidePaneCollapsedPreference,
   saveTaskSidePaneMemoryState,
 } from "@/lib/taskSidePaneMemory.js";
+import { recordCuaOperationState } from "@/lib/cuaPreviewState.js";
 import {
   ensureSidePaneTab,
   closeSidePaneTab,
@@ -31,6 +32,7 @@ import {
   openWhiteboardSidePane,
   openModelTrajectorySidePane,
   openTerminalSidePane,
+  openCuaPreviewSidePane,
   openSubagentSessionSidePane,
   openSubagentDirectorySidePane,
   openSelectionSideChatPane,
@@ -172,6 +174,7 @@ export function useAppPanels(options: {
     | "browserViewCloseTab"
     | "browserViewEnsureResident"
     | "browserViewPromoteDraftTabs"
+    | "onCuaOperationState"
   >;
 }) {
   const {
@@ -986,6 +989,27 @@ export function useAppPanels(options: {
     revealSidePaneForCurrentOwner,
     workspaceAbsPath,
     workspaceRemoteSessionId,
+  ]);
+
+  // 独立桌面 Beta：隔离桌面任务开始时自动打开预览标签页。
+  // 只认当前 workspace 的隔离操作；独立桌面是 workspace 级全局资源，
+  // 不按 session 过滤——从首页首发时 session 可能晚于 CUA 事件就绪。
+  useEffect(() => {
+    const subscribe = platform?.onCuaOperationState;
+    if (!subscribe) return;
+    return subscribe((event) => {
+      recordCuaOperationState(event);
+      if (!event.active || !event.isolatedDesktop) return;
+      const eventWorkspaceKey = event.workspaceIdentity?.trim() || event.workspacePath;
+      if (eventWorkspaceKey !== activeWorkspaceKey) return;
+      revealSidePaneForCurrentOwner();
+      commitOpenedSidePaneState((current) => openCuaPreviewSidePane(current));
+    });
+  }, [
+    platform,
+    activeWorkspaceKey,
+    revealSidePaneForCurrentOwner,
+    commitOpenedSidePaneState,
   ]);
 
   const handleOpenModelTrajectory = useCallback(

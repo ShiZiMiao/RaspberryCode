@@ -360,3 +360,53 @@ export function requirePhysicalInjection(
   }
   return undefined;
 }
+
+/**
+ * 检查后台窗口激活是否可用。
+ *
+ * 前台应用不受影响；只有后台应用需要 `allowWindowActivation`。
+ * runtime 侧拿不到目标窗口是否前台，因此这里只做「用户是否授权」的粗判；
+ * 精确的「前台应用始终允许」由 Helper 的 `assertWindowActionAllowed`
+ * 按实时窗口状态执行。
+ *
+ * 注意：预算不能替代授权。`balanced` 只表示允许 UIA 语义动作，
+ * 不表示用户接受后台窗口被切到前台。
+ */
+export function requireWindowActivation(
+  policy: DispatchPolicy,
+  what: string,
+): { code: DispatchErrorCode; message: string } | undefined {
+  if (policy.allowWindowActivation) return undefined;
+  return {
+    code: DISPATCH_ERROR_CODES.WINDOW_ACTIVATION_NOT_AUTHORIZED,
+    message:
+      `${what}需要把后台窗口切到前台，但用户尚未开启“允许激活后台窗口”。` +
+      "前台应用不受影响；请如实告知用户需要开启该开关。",
+  };
+}
+
+/**
+ * 检查窗口恢复是否可用。
+ *
+ * 与物理注入分开：恢复窗口会激活窗口，但不抢键鼠。
+ */
+export function requireWindowRestore(
+  policy: DispatchPolicy,
+  what: string,
+): { code: DispatchErrorCode; message: string } | undefined {
+  // 先报授权、再报预算：授权是用户能直接操作的开关，
+  // 预算是由开关推导出的内部值。先报预算会让用户不知道该改哪里。
+  if (!policy.allowWindowRestore) {
+    return {
+      code: DISPATCH_ERROR_CODES.WINDOW_RESTORE_NOT_AUTHORIZED,
+      message: `${what}需要用户在设置中开启“允许恢复最小化窗口”。不要重试，如实告知用户。`,
+    };
+  }
+  if (policy.budget !== "unrestricted") {
+    return {
+      code: DISPATCH_ERROR_CODES.FOREGROUND_REQUIRED,
+      message: `${what}需要恢复最小化窗口，但当前预算为 ${policy.budget}。这是用户的设定，不能由调用方修改。`,
+    };
+  }
+  return undefined;
+}

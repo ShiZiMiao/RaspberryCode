@@ -1551,6 +1551,13 @@ const raspberrycodeComputerUseOperationEventBaseSchema = z
     sequenceNumber: z.number().int().nonnegative(),
     sessionId: nonEmptyString,
     timestamp: timestampMsSchema,
+    /**
+     * 本次 CUA 是否运行在独立桌面模式。
+     *
+     * 由 bootstrap 从 Host 注入的 `RASPBERRYCODE_CUA_ISOLATED_DESKTOP` 读取；
+     * renderer 只在该字段为 true 时自动打开预览标签页，普通桌面任务不显示预览。
+     */
+    isolatedDesktop: z.boolean().optional(),
   })
   .strict();
 

@@ -7318,6 +7318,12 @@ const jaJP: Record<string, string> = {
   "remoteSync.providers.error.sessionUnavailable": "リモート接続は利用できなくなりました",
   "remoteSync.providers.error.hostExecutionFailed": "このデバイスで同期を実行できませんでした",
   "remoteSync.providers.error.unknown": "不明なエラー",
+  "cuaPreview.title": "分離デスクトップのプレビュー",
+  "cuaPreview.status.active": "実行中",
+  "cuaPreview.status.ended": "終了",
+  "cuaPreview.status.waiting": "画面を待機中…",
+  "cuaPreview.empty": "画面を待機中…",
+  "cuaPreview.imageAlt": "分離デスクトップのスクリーンショット",
 };
 
 export default jaJP;

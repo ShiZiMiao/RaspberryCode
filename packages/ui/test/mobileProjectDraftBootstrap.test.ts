@@ -27,7 +27,6 @@ function mount(options: Partial<Parameters<typeof useRootPlatformEffects>[0]> = 
     onTaskNotificationClick: subscribe,
     syncWindowTabs: vi.fn(),
     syncWindowUnreadCount: vi.fn(),
-    syncActiveTaskSession: vi.fn(),
     setApplicationLocale: vi.fn(async () => {}),
   };
   renderHook(() =>

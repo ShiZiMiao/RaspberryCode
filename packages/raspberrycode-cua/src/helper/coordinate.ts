@@ -12,6 +12,7 @@ import { sendEmReplaceSel, sendKeyChord, sendText } from "./input.ts";
 import { focusElement, readValuePatternValue, runSemanticAction } from "./patterns.ts";
 import type { SnapshotStore } from "./snapshot-store.ts";
 import { readNativeWindowHandle } from "./tree.ts";
+import { waitForUserIdle } from "./user-activity.ts";
 import { hwndFromWindowKey, isWindowAlive, windowRectOf } from "./window-visibility.ts";
 
 export interface CoordinatePoint {
@@ -251,6 +252,17 @@ export function setValueByTyping(input: {
   stateId: string;
   index: number;
 }): Record<string, unknown> {
+  // 这条路径会聚焦 + 抢键盘；用户正在操作时先等停手。
+  if (!waitForUserIdle(1000)) {
+    throw Object.assign(
+      new Error(
+        "用户正在操作鼠标键盘；为避免抢走输入，本次写值已取消。" +
+          "请等用户停手后重试，不要连续重试。",
+      ),
+      { code: "user_active" },
+    );
+  }
+
   const before = captureDesktopState();
   const steps: { step: string; ok: boolean; injected: number; unknownKey?: string }[] = [];
 
@@ -294,6 +306,17 @@ export function setValueByTyping(input: {
     // 明确标注这是降级路径：set_value 名义上是二阶能力，实际走了三级。
     // 用户有权知道「写个文本框为什么抢了我的键盘」。
     degradedFrom: "value_pattern",
+    deliveryAttempts: [
+      {
+        path: DISPATCH_PATH.AX,
+        status: "not_sent",
+        reason: "value_pattern_unavailable",
+      },
+      {
+        path: DISPATCH_PATH.FOREGROUND_SEND_INPUT,
+        status: totalInjected > 0 ? "sent" : "not_sent",
+      },
+    ],
     steps,
     messages: [],
     elapsedMs: Date.now() - input.startedAt,

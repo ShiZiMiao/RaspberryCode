@@ -1,5 +1,4 @@
 import { resolveWorkspaceKey, type RaspberryCodeComputerUseOperationEvent } from "@raspberrycode/shared";
-import type { PipSessionEvent } from "@raspberrycode/raspberrycode-cua/pip-session";
 
 export interface CuaOperationWorkspaceTarget {
   workspacePath: string;
@@ -12,6 +11,8 @@ export interface CuaOperationState {
   turnId: string;
   workspacePath: string;
   workspaceIdentity?: string;
+  /** 本次操作是否运行在独立桌面模式；renderer 只在该值为 true 时打开预览标签页。 */
+  isolatedDesktop?: boolean;
 }
 
 export interface CuaOperationStateReporter {
@@ -48,20 +49,13 @@ function toReportedState(record: ActiveTurnRecord, active: boolean): CuaOperatio
     turnId: record.turnId,
     workspacePath: record.workspacePath,
     ...(record.workspaceIdentity ? { workspaceIdentity: record.workspaceIdentity } : {}),
+    ...(record.isolatedDesktop ? { isolatedDesktop: true } : {}),
   };
 }
 
 export function createCuaOperationTurnTracker(options: {
   /** Windows 顶部提示条的桌面投影；非 win32 不注入。 */
   reporter?: CuaOperationStateReporter;
-  /** Windows operation indicator 的聚合边界；PiP 不再消费该聚合状态。 */
-  onTurnsActive?: () => void;
-  onTurnsIdle?: () => void;
-  /** macOS desktop-local PiP 只消费这些产品事实；panel policy 留在 producer。 */
-  onPipSessionLifecycle?: (
-    workspace: CuaOperationWorkspaceTarget,
-    event: Exclude<PipSessionEvent, { kind: "focus-changed" }>,
-  ) => void;
   logger?: TrackerLogger;
 }): CuaOperationTurnTracker {
   const currentTurnBySession = new Map<string, string>();
@@ -84,33 +78,6 @@ export function createCuaOperationTurnTracker(options: {
     `${workspaceKey}\0${sessionId}`;
   const turnKeyFor = (sessionKey: string, turnId: string) => `${sessionKey}\0${turnId}`;
   const toolKeyFor = (turnKey: string, toolCallId: string) => `${turnKey}\0${toolCallId}`;
-
-  function notifyBoundary(kind: "active" | "idle"): void {
-    const callback = kind === "active" ? options.onTurnsActive : options.onTurnsIdle;
-    if (!callback) return;
-    options.logger?.info(
-      `CUA operation turns ${kind === "active" ? "became active" : "went idle"} (activeTurns=${activeTurns.size})`,
-    );
-    try {
-      callback();
-    } catch (error) {
-      // 边界回调是展示旁路（PiP 收口），不能截断主 session event 链路。
-      options.logger?.warn(`CUA operation turn boundary callback failed error=${String(error)}`);
-    }
-  }
-
-  function publishPipLifecycle(
-    workspace: CuaOperationWorkspaceTarget,
-    event: Exclude<PipSessionEvent, { kind: "focus-changed" }>,
-  ): void {
-    try {
-      options.onPipSessionLifecycle?.(workspace, event);
-    } catch (error) {
-      options.logger?.warn(
-        `CUA PiP lifecycle publisher failed session=${event.sessionId} event=${event.kind} error=${String(error)}`,
-      );
-    }
-  }
 
   function report(record: ActiveTurnRecord, active: boolean, refresh = false): void {
     if (options.reporter) {
@@ -151,8 +118,6 @@ export function createCuaOperationTurnTracker(options: {
     for (const key of computerUseScheduledCalls) {
       if (key.startsWith(toolPrefix)) computerUseScheduledCalls.delete(key);
     }
-    // 只有真的清掉了一个操作 turn 才可能归零；从未 active 过的 turn 不会触发边界。
-    if (record && activeTurns.size === 0) notifyBoundary("idle");
   }
 
   function clearSession(sessionKey: string): void {
@@ -195,13 +160,6 @@ export function createCuaOperationTurnTracker(options: {
       if (!event.turnId) return;
       const nextTurnKey = turnKeyFor(sessionKey, event.turnId);
       if (retiredTurnKeys.has(nextTurnKey)) return;
-      publishPipLifecycle(workspace, {
-        kind: "turn-started",
-        sessionId: event.sessionId,
-        turnId: event.turnId,
-        sequenceNumber: event.sequenceNumber,
-        eventId: event.eventId,
-      });
       const previousTurnId = currentTurnBySession.get(sessionKey);
       if (previousTurnId && previousTurnId !== event.turnId) {
         retireTurn(turnKeyFor(sessionKey, previousTurnId));
@@ -212,12 +170,6 @@ export function createCuaOperationTurnTracker(options: {
     }
 
     if (event.kind === "session-closed") {
-      publishPipLifecycle(workspace, {
-        kind: "session-closed",
-        sessionId: event.sessionId,
-        sequenceNumber: event.sequenceNumber,
-        eventId: event.eventId,
-      });
       const currentTurnId = currentTurnBySession.get(sessionKey);
       if (currentTurnId) retireTurn(turnKeyFor(sessionKey, currentTurnId));
       clearSession(sessionKey);
@@ -228,14 +180,6 @@ export function createCuaOperationTurnTracker(options: {
     if (event.kind === "turn-completed" || event.kind === "turn-failed") {
       const turnId = event.turnId;
       if (!turnId) return;
-      publishPipLifecycle(workspace, {
-        kind: "turn-ended",
-        sessionId: event.sessionId,
-        turnId,
-        sequenceNumber: event.sequenceNumber,
-        eventId: event.eventId,
-        outcome: event.kind === "turn-completed" ? "completed" : "failed",
-      });
       const turnKey = turnKeyFor(sessionKey, turnId);
       retireTurn(turnKey);
       clearTurn(turnKey);
@@ -284,10 +228,10 @@ export function createCuaOperationTurnTracker(options: {
       turnId,
       workspacePath: workspace.workspacePath,
       ...(workspace.workspaceIdentity ? { workspaceIdentity: workspace.workspaceIdentity } : {}),
+      ...(event.isolatedDesktop ? { isolatedDesktop: true } : {}),
     };
     activeTurns.set(turnKey, record);
     report(record, true);
-    if (activeTurns.size === 1) notifyBoundary("active");
   }
 
   function clearWorkspaceKey(workspaceKey: string): void {

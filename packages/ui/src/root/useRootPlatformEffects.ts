@@ -5,8 +5,7 @@ import type { CreateTaskOptions } from "@/app-shell/types.js";
 import type { IPlatformService } from "@raspberrycode/shared";
 import { readComposerWorkspaceScope } from "@/v4/composer/composerDraftStore.js";
 import { useComposerClientNamespace } from "@/hooks/useServices.js";
-import { isWorkspaceTab, type TabStoreState, type WindowTabState } from "@/store/tabStore.js";
-import { useTabStore } from "@/store/TabStoreProvider.js";
+import { isWorkspaceTab, type WindowTabState } from "@/store/tabStore.js";
 import { logger } from "@/logger.js";
 import { toast } from "@/components/ui/toast.js";
 import { matchesPrimaryShortcut } from "@/lib/keyboardShortcuts.js";
@@ -327,28 +326,4 @@ export function useRootPlatformEffects({
       disposed = true;
     };
   }, [isDesktop, locale, localeResolved, platform]);
-
-  const activeTabId = useTabStore((state: TabStoreState) => state.activeTabId);
-  const activeTabCandidate = useTabStore((state: TabStoreState) =>
-    state.tabs.find((tab: WindowTabState) => tab.id === state.activeTabId),
-  );
-  const activeTab =
-    activeTabCandidate && isWorkspaceTab(activeTabCandidate) ? activeTabCandidate : undefined;
-  const lastSyncedSessionIdRef = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (!isDesktop) return;
-    const workspacePath = activeTab?.workspacePath;
-    const workspaceIdentity = activeTab?.workspaceIdentity;
-    const syncActiveSession = (): void => {
-      const nextSessionId = workspacePath
-        ? (useRaspberryCodeSessionStore.getState().getWorkspaceState(workspacePath, workspaceIdentity)
-            .activeTaskId ?? null)
-        : null;
-      if (nextSessionId === lastSyncedSessionIdRef.current) return;
-      lastSyncedSessionIdRef.current = nextSessionId;
-      platform.syncActiveTaskSession(nextSessionId);
-    };
-    syncActiveSession();
-    return useRaspberryCodeSessionStore.subscribe(syncActiveSession);
-  }, [activeTab, activeTabId, isDesktop, platform]);
 }

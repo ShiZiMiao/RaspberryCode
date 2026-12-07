@@ -562,9 +562,24 @@ export interface NewTabSidePaneTab {
   openedAt?: number;
 }
 
+/**
+ * 独立桌面预览标签页。
+ *
+ * 只在隔离桌面模式下自动打开；任务结束后保留最后一帧，由用户手动关闭。
+ * 同一 workspace 只保留一个（id 固定）。
+ */
+export interface CuaPreviewSidePaneTab {
+  id: "cua-preview";
+  type: "cua-preview";
+  ownerTaskId?: string | null;
+  workspaceKey?: string | null;
+  openedAt?: number;
+}
+
 export type WorkspaceSidePaneTab =
   | FileManagerSidePaneTab
   | NewTabSidePaneTab
+  | CuaPreviewSidePaneTab
   | BackgroundBashSidePaneTab
   | BrowserSidePaneTab
   | BrowserPermissionsSidePaneTab
@@ -1180,6 +1195,8 @@ export function isSidePaneTabVisibleInScope(
     case "developer-tools":
     case "plugin-market":
     case "treemapping":
+    // 独立桌面是 workspace 级全局资源，不属于某个任务；切换任务后预览仍可见。
+    case "cua-preview":
       return true;
     case "browser-use":
       return tab.sessionId === scope.ownerTaskId;
@@ -1881,6 +1898,23 @@ export function openTerminalSidePane(
   options: { title: string; cwd?: string; remoteSessionId?: string | null },
 ): WorkspaceSidePaneState {
   return activateSidePaneTab(current, createTerminalSidePaneTab(options));
+}
+
+/**
+ * 打开/复用独立桌面预览标签页。
+ *
+ * 同一 workspace 只保留一个；已存在时只激活，不重建，避免预览组件重新挂载丢帧。
+ */
+export function openCuaPreviewSidePane(
+  current: WorkspaceSidePaneState | null,
+): WorkspaceSidePaneState {
+  const existing = current?.tabs.find(
+    (tab): tab is CuaPreviewSidePaneTab => tab.type === "cua-preview",
+  );
+  return activateSidePaneTab(
+    current,
+    existing ?? { id: "cua-preview", type: "cua-preview", openedAt: Date.now() },
+  );
 }
 
 export function openSubagentSessionSidePane(

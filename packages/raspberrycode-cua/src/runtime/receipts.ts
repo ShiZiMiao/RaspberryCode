@@ -75,6 +75,28 @@ export const DISPATCH_ERROR_CODES = Object.freeze({
   CONFIRMATION_REQUIRED: "confirmation_required",
   /** 用户拒绝了高风险动作。不要重试。 */
   CONFIRMATION_DENIED: "confirmation_denied",
+  /** 后台窗口激活未授权。 */
+  WINDOW_ACTIVATION_NOT_AUTHORIZED: "window_activation_not_authorized",
+  /** 窗口恢复未授权。 */
+  WINDOW_RESTORE_NOT_AUTHORIZED: "window_restore_not_authorized",
+  /** 目标窗口已最小化。 */
+  WINDOW_MINIMIZED: "window_minimized",
+  /** 物理注入未授权。 */
+  INPUT_NOT_AUTHORIZED: "input_not_authorized",
+  /** UIPI 拒绝（目标应用提权）。 */
+  ACCESS_DENIED: "access_denied",
+  /** 目标应用提权。 */
+  ELEVATED_TARGET: "elevated_target",
+  /** 应用忽略后台输入。 */
+  BACKGROUND_INPUT_UNSUPPORTED: "background_input_unsupported",
+  /** layered 窗口截图不可用。 */
+  LAYERED_WINDOW: "layered_window",
+  /** 用户正在操作。 */
+  USER_ACTIVE: "user_active",
+  /** 另一个会话控制中。 */
+  CONTROLLER_BUSY: "controller_busy",
+  /** 用户或宿主已停止本会话的电脑控制。 */
+  CONTROL_STOPPED: "control_stopped",
 });
 
 export type DispatchErrorCode =
@@ -119,6 +141,28 @@ const RECOVERY_HINT: Readonly<Record<string, string>> = {
     "先向用户说明风险并取得同意，然后带 confirmation_id 重试。",
   [DISPATCH_ERROR_CODES.CONFIRMATION_DENIED]:
     "用户拒绝了该动作。不要重试，如实告知用户。",
+  [DISPATCH_ERROR_CODES.WINDOW_ACTIVATION_NOT_AUTHORIZED]:
+    "开启“允许激活后台窗口”后重试；前台应用不受影响。",
+  [DISPATCH_ERROR_CODES.WINDOW_RESTORE_NOT_AUTHORIZED]:
+    "开启“允许恢复最小化窗口”后重试，或让用户手动恢复窗口。",
+  [DISPATCH_ERROR_CODES.WINDOW_MINIMIZED]:
+    "目标窗口已最小化；请用户手动恢复，或开启“允许恢复最小化窗口”。",
+  [DISPATCH_ERROR_CODES.INPUT_NOT_AUTHORIZED]:
+    "开启“允许模拟键盘与拖拽”后重试。",
+  [DISPATCH_ERROR_CODES.ACCESS_DENIED]:
+    "目标应用以管理员权限运行；请以管理员身份运行 RaspberryCode，或让目标应用以普通权限运行。",
+  [DISPATCH_ERROR_CODES.ELEVATED_TARGET]:
+    "目标应用提权；请降权目标应用或提权 Helper。",
+  [DISPATCH_ERROR_CODES.BACKGROUND_INPUT_UNSUPPORTED]:
+    "该应用忽略后台输入；开启物理注入或让用户手动操作。",
+  [DISPATCH_ERROR_CODES.LAYERED_WINDOW]:
+    "layered 窗口截图不可用；改用无障碍树或让用户手动操作。",
+  [DISPATCH_ERROR_CODES.USER_ACTIVE]:
+    "用户正在操作；等用户空闲后重试。",
+  [DISPATCH_ERROR_CODES.CONTROLLER_BUSY]:
+    "另一个会话正在控制电脑；等待或接管。",
+  [DISPATCH_ERROR_CODES.CONTROL_STOPPED]:
+    "电脑控制已停止。不要重试；如需继续，请用户重新发起任务。",
 };
 
 /** 分类后的错误。 */
@@ -156,10 +200,22 @@ function nextStepFor(
     case DISPATCH_ERROR_CODES.CLEANUP_PENDING:
     case DISPATCH_ERROR_CODES.SESSION_CAPACITY_EXCEEDED:
     case DISPATCH_ERROR_CODES.CONFIRMATION_DENIED:
+    case DISPATCH_ERROR_CODES.WINDOW_ACTIVATION_NOT_AUTHORIZED:
+    case DISPATCH_ERROR_CODES.WINDOW_RESTORE_NOT_AUTHORIZED:
+    case DISPATCH_ERROR_CODES.INPUT_NOT_AUTHORIZED:
+    case DISPATCH_ERROR_CODES.ACCESS_DENIED:
+    case DISPATCH_ERROR_CODES.ELEVATED_TARGET:
+    case DISPATCH_ERROR_CODES.LAYERED_WINDOW:
+    case DISPATCH_ERROR_CODES.CONTROLLER_BUSY:
+    case DISPATCH_ERROR_CODES.CONTROL_STOPPED:
       return "stop";
     case DISPATCH_ERROR_CODES.FOREGROUND_REQUIRED:
     case DISPATCH_ERROR_CODES.CONFIRMATION_REQUIRED:
+    case DISPATCH_ERROR_CODES.WINDOW_MINIMIZED:
+    case DISPATCH_ERROR_CODES.BACKGROUND_INPUT_UNSUPPORTED:
       return "correct_argument";
+    case DISPATCH_ERROR_CODES.USER_ACTIVE:
+      return "retry";
     case DISPATCH_ERROR_CODES.DELIVERY_UNKNOWN:
     case DISPATCH_ERROR_CODES.PARTIAL_DISPATCH:
       return "reobserve";
@@ -242,6 +298,76 @@ function classifyErrorInner(error: unknown): Omit<ClassifiedError, "nextStep"> {
     case "authorization_required":
       return {
         code: DISPATCH_ERROR_CODES.AUTHORIZATION_REQUIRED,
+        message,
+        actionSent: false,
+        detail: passthroughDetail,
+      };
+    case "window_activation_not_authorized":
+      return {
+        code: DISPATCH_ERROR_CODES.WINDOW_ACTIVATION_NOT_AUTHORIZED,
+        message,
+        actionSent: false,
+        detail: passthroughDetail,
+      };
+    case "window_restore_not_authorized":
+      return {
+        code: DISPATCH_ERROR_CODES.WINDOW_RESTORE_NOT_AUTHORIZED,
+        message,
+        actionSent: false,
+        detail: passthroughDetail,
+      };
+    case "window_minimized":
+      return {
+        code: DISPATCH_ERROR_CODES.WINDOW_MINIMIZED,
+        message,
+        actionSent: false,
+        detail: passthroughDetail,
+      };
+    case "input_not_authorized":
+      return {
+        code: DISPATCH_ERROR_CODES.INPUT_NOT_AUTHORIZED,
+        message,
+        actionSent: false,
+        detail: passthroughDetail,
+      };
+    case "access_denied":
+      return {
+        code: DISPATCH_ERROR_CODES.ACCESS_DENIED,
+        message,
+        actionSent: false,
+        detail: passthroughDetail,
+      };
+    case "elevated_target":
+      return {
+        code: DISPATCH_ERROR_CODES.ELEVATED_TARGET,
+        message,
+        actionSent: false,
+        detail: passthroughDetail,
+      };
+    case "background_input_unsupported":
+      return {
+        code: DISPATCH_ERROR_CODES.BACKGROUND_INPUT_UNSUPPORTED,
+        message,
+        actionSent: false,
+        detail: passthroughDetail,
+      };
+    case "layered_window":
+      return {
+        code: DISPATCH_ERROR_CODES.LAYERED_WINDOW,
+        message,
+        actionSent: false,
+        detail: passthroughDetail,
+      };
+    case "user_active":
+      return {
+        code: DISPATCH_ERROR_CODES.USER_ACTIVE,
+        message,
+        actionSent: false,
+        detail: passthroughDetail,
+      };
+    case "controller_busy":
+      return {
+        code: DISPATCH_ERROR_CODES.CONTROLLER_BUSY,
         message,
         actionSent: false,
         detail: passthroughDetail,
@@ -362,6 +488,17 @@ export function buildErrorResult(
     if (typeof budget === "string") lines.push(`budget=${budget}`);
   }
 
+  // 授权类错误要告诉宿主「该申请哪一项」，UI 才能弹出对应的确认。
+  const authorizationRequired =
+    code === DISPATCH_ERROR_CODES.WINDOW_ACTIVATION_NOT_AUTHORIZED
+      ? "window_activation"
+      : code === DISPATCH_ERROR_CODES.WINDOW_RESTORE_NOT_AUTHORIZED
+        ? "window_restore"
+        : code === DISPATCH_ERROR_CODES.INPUT_NOT_AUTHORIZED ||
+            code === DISPATCH_ERROR_CODES.AUTHORIZATION_REQUIRED
+          ? "physical_injection"
+          : undefined;
+
   return {
     content: [{ type: "text", text: lines.join("\n") }],
     isError: true,
@@ -377,6 +514,7 @@ export function buildErrorResult(
       code,
       tool: options.tool,
       next_step: nextStepFor(code, options.actionSent === true),
+      ...(authorizationRequired ? { authorization_required: authorizationRequired } : {}),
       ...(options.detail ? { detail: options.detail } : {}),
     },
   };

@@ -6855,10 +6855,24 @@ const zhCN: Record<string, string> = {
   "settings.computerUse.physicalInjection.description":
     "键盘输入、粘贴与拖拽需要模拟真实的鼠标键盘事件，操作期间会短暂占用输入焦点。关闭时这些操作会被拒绝（不会静默失败）。修改后需重启 RaspberryCode 生效。",
   "settings.computerUse.physicalInjection.saveFailed": "保存失败：{error}",
+  "settings.computerUse.windowActivation.label": "允许激活后台窗口",
+  "settings.computerUse.windowActivation.description":
+    "后台窗口需要被切到前台时才会用到本开关；前台应用不受影响。关闭时只使用不激活窗口的消息投递，做不到会明确拒绝。修改后需重启 RaspberryCode 生效。",
+  "settings.computerUse.windowActivation.saveFailed": "保存失败：{error}",
   "settings.computerUse.windowRestore.label": "允许恢复最小化窗口",
   "settings.computerUse.windowRestore.description":
     "恢复窗口会把最小化窗口拉回前台并切换焦点，属于可见干扰。关闭时 restore 阶段会被拒绝（prepare 仍可用）。修改后需重启 RaspberryCode 生效。",
   "settings.computerUse.windowRestore.saveFailed": "保存失败：{error}",
+  "settings.computerUse.isolatedDesktop.label": "独立桌面（Beta）",
+  "settings.computerUse.isolatedDesktop.description":
+    "开启后，电脑控制会在隐藏桌面上运行新启动的应用，你的当前桌面不受影响。只支持通过 launch_app 新启动的应用；部分沙箱应用可能无法运行。修改后需重启 RaspberryCode 生效。",
+  "settings.computerUse.isolatedDesktop.saveFailed": "保存失败：{error}",
+  "cuaPreview.title": "独立桌面预览",
+  "cuaPreview.status.active": "进行中",
+  "cuaPreview.status.ended": "已结束",
+  "cuaPreview.status.waiting": "等待画面…",
+  "cuaPreview.empty": "等待画面…",
+  "cuaPreview.imageAlt": "独立桌面截图",
   "settings.computerUse.unsupported.title": "当前环境暂不支持电脑控制",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use 暂不支持 SSH、WSL、Docker 或其他远端环境。请切换到本机 macOS 或 Windows 工作区。",

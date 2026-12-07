@@ -19,7 +19,8 @@
 
 import koffi from "koffi";
 import { crc32, deflateSync } from "node:zlib";
-import { isWindowOffscreen } from "./window-visibility.ts";
+import { isWindowOffscreen, windowRectOf } from "./window-visibility.ts";
+import { getWindowState } from "./window-state.ts";
 
 /** 截图结果。 */
 export interface WindowCapture {
@@ -48,7 +49,30 @@ export interface WindowCapture {
    * 后者更难被发现，所以更要说清楚。
    */
   mayBeFrozen: boolean;
+  /** 目标窗口是否为 layered（截图可能不可用）。 */
+  layered?: boolean;
+  /** 目标进程是否提权（截图可能被 UIPI 拒绝）。 */
+  elevated?: boolean;
+  /** 可映射到 runtime 错误码的失败类别。 */
+  code?: "layered_window" | "access_denied";
   /** 失败原因或关于结果可靠性的说明。 */
+  reason?: string;
+  /** 本次截图合成进来的弹出窗口数量。 */
+  compositedWindows?: number;
+}
+
+/** 未编码的截图结果。复合截图需要在像素层叠加，不能先编码成 PNG。 */
+export interface RawWindowCapture {
+  ok: boolean;
+  width: number;
+  height: number;
+  /** BGRA 像素，自上而下。 */
+  pixels?: Buffer;
+  blank: boolean;
+  mayBeFrozen: boolean;
+  layered?: boolean;
+  elevated?: boolean;
+  code?: "layered_window" | "access_denied";
   reason?: string;
 }
 
@@ -255,7 +279,10 @@ function isBlankPixels(pixels: Buffer): boolean {
  * 这边只需要「BGRA → PNG」这一条路径，引一个图像库会带来原生依赖，
  * 而本包的定位是尽量少依赖（koffi 之外不加东西）。
  */
-export function captureWindow(hwnd: bigint): WindowCapture {
+export function captureWindowPixels(hwnd: bigint): RawWindowCapture {
+  // 先读窗口状态：layered / 提权是截图失败的常见根因，
+  // 提前拿到才能把「为什么截不到」解释清楚，而不是只报一句「截图失败」。
+  const state = getWindowState(hwnd);
   const raw = captureApi().capture(hwnd);
   if (!raw.ok || !raw.pixels) {
     return {
@@ -264,7 +291,12 @@ export function captureWindow(hwnd: bigint): WindowCapture {
       height: raw.height,
       blank: false,
       mayBeFrozen: false,
-      reason: raw.reason ?? "截图失败",
+      layered: state?.isLayered,
+      elevated: state?.isElevated,
+      ...(state?.isElevated ? { code: "access_denied" as const } : {}),
+      reason: state?.isElevated
+        ? `目标应用以管理员权限运行，截图可能被 UIPI 拒绝：${raw.reason ?? "截图失败"}`
+        : (raw.reason ?? "截图失败"),
     };
   }
 
@@ -272,19 +304,159 @@ export function captureWindow(hwnd: bigint): WindowCapture {
   // 窗口完全在屏幕外时，DWM 不再重新合成它，画面会冻在最后一帧。
   // 仍然截得到图（结构完整），但内容不可信——必须标出来。
   const frozen = isWindowOffscreen(hwnd);
+  const layered = state?.isLayered === true;
+  return {
+    ok: true,
+    width: raw.width,
+    height: raw.height,
+    pixels: raw.pixels,
+    blank,
+    mayBeFrozen: frozen,
+    layered,
+    elevated: state?.isElevated,
+    ...(blank && layered ? { code: "layered_window" as const } : {}),
+    reason: blank
+      ? layered
+        ? "layered 窗口截图不可用（PrintWindow 返回纯色）。改用无障碍树或让用户手动操作。"
+        : "截图成功但内容为纯色（窗口可能用硬件加速渲染，未真正绘制）"
+      : frozen
+        ? "截图成功，但窗口完全在屏幕外，画面可能已冻结（不再随内容更新）。" +
+          "请把窗口移到屏幕边缘留 1~2px 可见，或还原窗口后再截图。"
+        : undefined,
+  };
+}
+
+/** 编码后的窗口截图。 */
+export function captureWindow(hwnd: bigint): WindowCapture {
+  const raw = captureWindowPixels(hwnd);
+  if (!raw.ok || !raw.pixels) {
+    return {
+      ok: false,
+      width: raw.width,
+      height: raw.height,
+      blank: raw.blank,
+      mayBeFrozen: raw.mayBeFrozen,
+      layered: raw.layered,
+      elevated: raw.elevated,
+      ...(raw.code ? { code: raw.code } : {}),
+      reason: raw.reason,
+    };
+  }
   return {
     ok: true,
     png: encodePng(raw.pixels, raw.width, raw.height),
     width: raw.width,
     height: raw.height,
+    blank: raw.blank,
+    mayBeFrozen: raw.mayBeFrozen,
+    layered: raw.layered,
+    elevated: raw.elevated,
+    ...(raw.code ? { code: raw.code } : {}),
+    reason: raw.reason,
+  };
+}
+
+/**
+ * 把一块 BGRA 像素叠到画布上。
+ *
+ * 独立成纯函数便于测试：裁剪、偏移与透明跳过都不依赖真实窗口。
+ */
+export function blitBgra(input: {
+  canvas: Buffer;
+  canvasWidth: number;
+  canvasHeight: number;
+  source: Buffer;
+  sourceWidth: number;
+  sourceHeight: number;
+  offsetX: number;
+  offsetY: number;
+  skipTransparent?: boolean;
+}): void {
+  for (let y = 0; y < input.sourceHeight; y += 1) {
+    const destY = input.offsetY + y;
+    if (destY < 0 || destY >= input.canvasHeight) continue;
+    for (let x = 0; x < input.sourceWidth; x += 1) {
+      const destX = input.offsetX + x;
+      if (destX < 0 || destX >= input.canvasWidth) continue;
+      const srcIndex = (y * input.sourceWidth + x) * 4;
+      // BGRA 的 alpha 在 +3；layered 窗口用它判断透明区域。
+      if (input.skipTransparent && input.source[srcIndex + 3] === 0) continue;
+      const destIndex = (destY * input.canvasWidth + destX) * 4;
+      input.source.copy(input.canvas, destIndex, srcIndex, srcIndex + 4);
+    }
+  }
+}
+
+/** 需要合成到主窗口上的弹出窗口。 */
+export interface CompositeWindowSource {
+  hwnd: bigint;
+  /** 屏幕坐标矩形。 */
+  bounds: { left: number; top: number; width: number; height: number };
+  /** layered 窗口按 alpha 跳过透明像素。 */
+  layered?: boolean;
+}
+
+/**
+ * 复合截图：主窗口 + 同进程弹出窗口。
+ *
+ * 为什么需要：模态对话框、下拉菜单是独立顶层窗口，`PrintWindow` 只截主窗口时
+ * 它们不会出现。模型看到的是「按钮点了但界面没变」，实际变化在弹窗里。
+ *
+ * 合成方式是按屏幕坐标把弹出窗口的像素叠加到主窗口缓冲。
+ * 不做缩放与 DPI 换算——两者都来自 `GetWindowRect`，坐标系一致。
+ */
+export function captureCompositeWindow(
+  mainHwnd: bigint,
+  extras: readonly CompositeWindowSource[],
+): WindowCapture {
+  const main = captureWindowPixels(mainHwnd);
+  if (!main.ok || !main.pixels) {
+    return captureWindow(mainHwnd);
+  }
+
+  const mainRect = windowRectOf(mainHwnd);
+  if (!mainRect) {
+    return captureWindow(mainHwnd);
+  }
+
+  const canvas = main.pixels;
+  let composited = 0;
+
+  for (const extra of extras) {
+    const raw = captureWindowPixels(extra.hwnd);
+    if (!raw.ok || !raw.pixels) continue;
+
+    const offsetX = extra.bounds.left - mainRect.x;
+    const offsetY = extra.bounds.top - mainRect.y;
+    const skipTransparent = extra.layered === true;
+
+    blitBgra({
+      canvas,
+      canvasWidth: main.width,
+      canvasHeight: main.height,
+      source: raw.pixels,
+      sourceWidth: raw.width,
+      sourceHeight: raw.height,
+      offsetX,
+      offsetY,
+      skipTransparent,
+    });
+    composited += 1;
+  }
+
+  const blank = isBlankPixels(canvas);
+  return {
+    ok: true,
+    png: encodePng(canvas, main.width, main.height),
+    width: main.width,
+    height: main.height,
     blank,
-    mayBeFrozen: frozen,
-    reason: blank
-      ? "截图成功但内容为纯色（窗口可能用硬件加速渲染，未真正绘制）"
-      : frozen
-        ? "截图成功，但窗口完全在屏幕外，画面可能已冻结（不再随内容更新）。" +
-          "请把窗口移到屏幕边缘留 1~2px 可见，或还原窗口后再截图。"
-        : undefined,
+    mayBeFrozen: main.mayBeFrozen,
+    layered: main.layered,
+    elevated: main.elevated,
+    ...(blank && main.layered ? { code: "layered_window" as const } : {}),
+    compositedWindows: composited,
+    reason: main.reason,
   };
 }
 

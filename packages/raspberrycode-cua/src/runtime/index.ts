@@ -18,13 +18,33 @@ import { CuaHelperClient, HelperUnavailableError } from "./helper-client.ts";
 import {
   DISPATCH_ERROR_CODES,
   buildErrorResult,
+  buildTextResult,
   classifyError,
   type DispatchErrorCode,
 } from "./receipts.ts";
-import { SDK_METHODS, type DispatchPolicy } from "./sdk-contract.ts";
+import { MUTATING_METHODS, SDK_METHODS, type DispatchPolicy } from "./sdk-contract.ts";
 import { handleIsolatedDesktop, handleSessions, handleWindowOffscreen } from "./session-diagnostics.ts";
 import { acquireHelper, releaseHelper } from "./helper-registry.ts";
 import { rememberStateWindow, windowKeyOfState, windowLanes } from "./window-lanes.ts";
+import {
+  MAX_STEPS_PER_TURN,
+  clearSession,
+  isStopped,
+  recordStep,
+  requestStop,
+} from "./control-session.ts";
+import {
+  clearSessionAuthorizations,
+  getTaskAuthorization,
+  grantTaskAuthorization,
+} from "./task-authorization.ts";
+import {
+  acquireController,
+  controllerStatus,
+  releaseController,
+  takeoverController,
+} from "./controller-lease.ts";
+import { writePreviewFrame } from "./preview-frame.ts";
 import {
   TOOL_NAMES,
   handleActInternal,
@@ -75,12 +95,26 @@ export interface ComputerUseRuntimeContext {
    */
   allowPhysicalInjection?: boolean;
   /**
+   * 用户是否允许激活后台窗口。
+   *
+   * 前台应用不受影响；只有后台应用需要 UIA 语义动作把它切到前台时，
+   * 才检查本项。未提供时按环境默认值处理，默认 false。
+   */
+  allowWindowActivation?: boolean;
+  /**
    * 用户是否允许窗口恢复（`restore_window` 的 restore 阶段）。
    *
    * 与 `allowPhysicalInjection` 分开：恢复窗口会激活窗口，但不抢键鼠。
    * 未提供时按环境默认值处理，默认 false。
    */
   allowWindowRestore?: boolean;
+  /**
+   * 是否使用独立桌面（Beta）。
+   *
+   * 由宿主从用户设置注入，不是模型参数。开启后 runtime 使用第二个 Helper，
+   * 该 Helper 创建并切换到隐藏桌面；只支持通过 `launch_app` 新启动的应用。
+   */
+  isolatedDesktop?: boolean;
 }
 
 export interface ComputerUseRuntimeExecuteInput {
@@ -164,7 +198,9 @@ const SUPPORTED_PLATFORM = "win32";
  */
 const BUDGET_ENV = "RASPBERRYCODE_CUA_INTERFERENCE_BUDGET";
 const ALLOW_PHYSICAL_ENV = "RASPBERRYCODE_CUA_ALLOW_PHYSICAL_INJECTION";
+const ALLOW_WINDOW_ACTIVATION_ENV = "RASPBERRYCODE_CUA_ALLOW_WINDOW_ACTIVATION";
 const ALLOW_WINDOW_RESTORE_ENV = "RASPBERRYCODE_CUA_ALLOW_WINDOW_RESTORE";
+const ISOLATED_DESKTOP_ENV = "RASPBERRYCODE_CUA_ISOLATED_DESKTOP";
 
 /** 解析环境里的预算默认值。非法取值一律忽略并按内置默认处理。 */
 function budgetFromEnv(env: Record<string, string | undefined>): DispatchPolicy["budget"] | undefined {
@@ -204,11 +240,28 @@ function resolveBudget(
     typeof context.allowPhysicalInjection === "boolean"
       ? context.allowPhysicalInjection
       : envDefaults.allowPhysicalInjection;
+  const allowWindowActivation =
+    typeof context.allowWindowActivation === "boolean"
+      ? context.allowWindowActivation
+      : envDefaults.allowWindowActivation;
   const allowWindowRestore =
     typeof context.allowWindowRestore === "boolean"
       ? context.allowWindowRestore
       : envDefaults.allowWindowRestore;
-  return { budget, allowPhysicalInjection, allowWindowRestore };
+
+  // 按任务授权只能放宽，不能收紧：用户刚在弹窗里点了「允许」，
+  // 不能被一个更保守的默认值覆盖。
+  const taskAuth = getTaskAuthorization(context.sessionId, context.turnId);
+  const grantedPhysical = taskAuth?.physicalInjection === true;
+  const grantedRestore = taskAuth?.windowRestore === true;
+  const grantedActivation = taskAuth?.windowActivation === true;
+
+  return {
+    budget: grantedPhysical || grantedRestore ? "unrestricted" : budget,
+    allowPhysicalInjection: allowPhysicalInjection || grantedPhysical,
+    allowWindowActivation: allowWindowActivation || grantedActivation,
+    allowWindowRestore: allowWindowRestore || grantedRestore,
+  };
 }
 
 /**
@@ -221,6 +274,8 @@ export function createComputerUseRuntime(
   options: InternalRuntimeOptions = {},
 ): ComputerUseRuntime {
   let helper: CuaHelperClient | undefined;
+  /** 当前 Helper 是否运行在隐藏桌面上。 */
+  let helperIsolated = false;
   /** 是否已向注册表登记引用（决定 dispose 时要不要归还）。 */
   let helperAcquired = false;
   let disposed = false;
@@ -237,10 +292,12 @@ export function createComputerUseRuntime(
    * 但也不能静默当成 `unrestricted` —— 那等于把安全边界交给一个 typo。
    */
   const envBudget: DispatchPolicy = {
-    budget: budgetFromEnv(env) ?? "balanced",
+    budget: budgetFromEnv(env) ?? "quiet",
     allowPhysicalInjection: allowPhysicalFromEnv(env) ?? false,
+    allowWindowActivation: allowPhysicalFromEnv(env, ALLOW_WINDOW_ACTIVATION_ENV) ?? false,
     allowWindowRestore: allowPhysicalFromEnv(env, ALLOW_WINDOW_RESTORE_ENV) ?? false,
   };
+  const envIsolatedDesktop = allowPhysicalFromEnv(env, ISOLATED_DESKTOP_ENV) ?? false;
 
   /**
    * 取（必要时创建）Helper 客户端。
@@ -253,16 +310,39 @@ export function createComputerUseRuntime(
    * 否则模型在 A 实例观察拿到 `s-1`、动作发到 B 实例就会报 `state_invalidated`，
    * 用户看到的是「刚观察完就说失效」。详见 helper-registry 的注释。
    */
-  const ensureHelper = (): CuaHelperClient => {
+  /** 注册表共享键：入口 + creator 模式 + 是否隔离桌面。 */
+  const helperKey = (entryPath: string, isolated: boolean): string => {
+    const base = options.useCreator ? `${entryPath}#creator` : entryPath;
+    return isolated ? `${base}#isolated` : base;
+  };
+
+  const ensureHelper = (context: ComputerUseRuntimeContext): CuaHelperClient => {
     if (tripped) {
       throw new HelperUnavailableError("helper 已熔断，需要重建 runtime");
     }
-    if (helper) return helper;
+    const isolated = context.isolatedDesktop ?? envIsolatedDesktop;
+    if (helper && helperIsolated === isolated) return helper;
+
+    // 模式切换：归还旧 Helper，按新模式重建。
+    // 普通 Helper 与隔离 Helper 的 UIA 桌面不同，不能复用同一个客户端。
+    if (helper) {
+      if (helperAcquired && !options.helperFactory) {
+        const entryPath = resolveHelperEntry(env);
+        if (entryPath) {
+          releaseHelper(helperKey(entryPath, helperIsolated), process.execPath);
+        }
+      } else if (options.helperFactory) {
+        void helper.stop().catch(() => undefined);
+      }
+      helper = undefined;
+      helperAcquired = false;
+    }
 
     // 测试注入的工厂不参与共享：它可能是刻意构造的假实现，
     // 跨测试共享会串状态。
     if (options.helperFactory) {
       helper = options.helperFactory();
+      helperIsolated = isolated;
       return helper;
     }
 
@@ -275,9 +355,9 @@ export function createComputerUseRuntime(
     }
 
     const command = process.execPath;
-    // 注册表的共享键要区分「直连」与「经 creator」：
-    // 两者的父进程不同，混用会让后申请的实例拿到父进程不对的客户端。
-    const sharedKeyPath = options.useCreator ? `${entryPath}#creator` : entryPath;
+    // 注册表的共享键要区分「直连 / 经 creator / 隔离桌面」：
+    // 三者的父进程或 UIA 桌面不同，混用会让后申请的实例拿到错误的客户端。
+    const sharedKeyPath = helperKey(entryPath, isolated);
     helper = acquireHelper(sharedKeyPath, command, () =>
       new CuaHelperClient({
         entryPath,
@@ -285,6 +365,7 @@ export function createComputerUseRuntime(
         commandEnv: { ELECTRON_RUN_AS_NODE: "1" },
         cwd: undefined,
         idleTimeoutMs: 10 * 60 * 1000,
+        ...(isolated ? { isolatedDesktop: true } : {}),
         ...(options.useCreator && options.creatorPath
           ? {
               creatorPath: options.creatorPath,
@@ -293,6 +374,7 @@ export function createComputerUseRuntime(
           : {}),
       }),
     );
+    helperIsolated = isolated;
     helperAcquired = true;
     return helper;
   };
@@ -408,8 +490,10 @@ export function createComputerUseRuntime(
       );
     }
 
+    let leaseAcquired = false;
+
     try {
-      const client = ensureHelper();
+      const client = ensureHelper(input.context);
       // 动作前探活（spec §7.1 第一层）。失败即走一次性重启。
       await client.ensureReady();
 
@@ -423,6 +507,85 @@ export function createComputerUseRuntime(
       // 这条是安全边界而非设计偏好：模型能自定预算，quiet 档就形同虚设。
       // context 未给时用环境默认值（同样不是模型能改的）。
       const policy = resolveBudget(input.context, envBudget);
+
+      // 停止信号优先于一切：用户点「停止」后不能再有任何动作触达 Helper。
+      // 停止工具本身必须放行，否则重复点「停止」会得到错误而不是确认。
+      if (
+        input.toolName !== SDK_METHODS.STOP_COMPUTER_CONTROL &&
+        isStopped(input.context.sessionId, input.context.turnId)
+      ) {
+        return buildErrorResult(
+          DISPATCH_ERROR_CODES.CONTROL_STOPPED,
+          "电脑控制已被用户停止。不要重试；如需继续，请用户重新发起任务。",
+          { tool: input.toolName, actionSent: false },
+        );
+      }
+
+      // 循环上限：只对会改变 UI 的动作计数，观察类与停止工具不计入。
+      if (
+        MUTATING_METHODS.has(input.toolName) &&
+        input.toolName !== SDK_METHODS.STOP_COMPUTER_CONTROL
+      ) {
+        const step = recordStep(input.context.sessionId, input.context.turnId);
+        if (!step.allowed) {
+          return buildErrorResult(
+            DISPATCH_ERROR_CODES.CONTROL_STOPPED,
+            step.reason === "max_steps"
+              ? `本任务的动作数已达到上限（${MAX_STEPS_PER_TURN}）。已自动停止，避免反复打扰用户。`
+              : "本任务持续时间已达到上限。已自动停止，避免长时间占用电脑。",
+            {
+              tool: input.toolName,
+              actionSent: false,
+              detail: { reason: step.reason },
+            },
+          );
+        }
+      }
+
+      // 控制器租约：跨进程保证同一时间只有一个会话在改变电脑。
+      // 按动作 acquire/release，而不是长期持有——一个会话做完一次点击后
+      // 不应继续阻塞另一个会话。
+      const needsLease =
+        MUTATING_METHODS.has(input.toolName) &&
+        input.toolName !== SDK_METHODS.STOP_COMPUTER_CONTROL;
+      if (needsLease) {
+        const lease = acquireController(input.context.sessionId);
+        if (!lease.ok) {
+          return buildErrorResult(
+            DISPATCH_ERROR_CODES.CONTROLLER_BUSY,
+            `另一个会话正在控制电脑（${lease.holder}）。请等待其结束或接管，不要重试。`,
+            {
+              tool: input.toolName,
+              actionSent: false,
+              detail: { holder: lease.holder },
+            },
+          );
+        }
+        leaseAcquired = true;
+      }
+
+      /**
+       * 独立桌面 Beta：写操作后节流刷新预览帧。
+       *
+       * 预览面板轮询文件，这里最多每 500ms 补一帧，避免连续动作时
+       * 每步都截图拖慢主流程。失败只影响预览，不影响动作结果。
+       */
+      let lastPreviewStateId: string | undefined;
+      let lastPreviewWriteAt = 0;
+      const refreshPreviewAfterWrite = (): void => {
+        if (!(input.context.isolatedDesktop ?? envIsolatedDesktop)) return;
+        const stateId = lastPreviewStateId;
+        if (!stateId) return;
+        const now = Date.now();
+        if (now - lastPreviewWriteAt < 500) return;
+        lastPreviewWriteAt = now;
+        void client
+          .screenshot({ stateId })
+          .then((shot) => {
+            if (shot.base64) writePreviewFrame(shot.base64);
+          })
+          .catch(() => undefined);
+      };
 
       /**
        * 写操作用窗口队列串行化，读操作直连。
@@ -444,7 +607,11 @@ export function createComputerUseRuntime(
         windowKey: string | undefined,
         action: () => Promise<T>,
       ): Promise<T> => {
-        if (!windowKey) return action();
+        if (!windowKey) {
+          const value = await action();
+          refreshPreviewAfterWrite();
+          return value;
+        }
         const outcome = await windowLanes.run(windowKey, input.context?.sessionId, action);
         // 把排队诊断挂到结果上：用户问「为什么 B 变慢了」时，
         // 能直接指向「在等 A 的同窗口操作」，而不是含糊的「性能问题」。
@@ -457,6 +624,7 @@ export function createComputerUseRuntime(
             result.structuredContent.waited_for_session = outcome.waitedForSession;
           }
         }
+        refreshPreviewAfterWrite();
         return outcome.value;
       };
 
@@ -509,7 +677,7 @@ export function createComputerUseRuntime(
           return await handleListWindows(client, input.toolName, params);
 
         case SDK_METHODS.LAUNCH_APP:
-          return await handleLaunchApp(client, params);
+          return await handleLaunchApp(client, params, policy);
 
         case SDK_METHODS.RESTORE_WINDOW:
           return await handleRestoreWindow(client, params, policy);
@@ -517,12 +685,20 @@ export function createComputerUseRuntime(
         case SDK_METHODS.GET_APP_STATE:
           {
             const result = await handleGetAppState(client, params);
+            // 独立桌面 Beta：把观察到的截图写到预览旁路文件，
+            // 供 Desktop main 的右侧预览面板读取。
+            if (input.context.isolatedDesktop ?? envIsolatedDesktop) {
+              const image = result.content.find((block) => block.type === "image");
+              if (image && image.type === "image") writePreviewFrame(image.data);
+            }
             // 登记本次观察的窗口归属，供后续动作按 state_id 反查
             // （排队要按窗口分桶，见 window-lanes.ts）。
             const structured = result.structuredContent as
               | { state_id?: string; window?: { key?: string }; windowKey?: string }
               | undefined;
             if (structured?.state_id) {
+              // 写操作后的预览刷新要用最近一次观察的 stateId。
+              lastPreviewStateId = structured.state_id;
               // windowKey 在 structuredContent.window.key 里（SDK 的 appStateOf 形状），
               // 不是顶层字段。读错位置会让 stateId→windowKey 映射永远为空，
               // 后续只带 state_id 的动作就绕过了按窗口排队。
@@ -588,7 +764,7 @@ export function createComputerUseRuntime(
           return await handleRequestAccess(client, params);
 
         case SDK_METHODS.STOP_COMPUTER_CONTROL:
-          return await handleStopComputerControl();
+          return await handleStopComputerControl(input.context);
 
         // ---- 内部诊断入口（不属于模型面）----
         case TOOL_NAMES.GET_APP_STATE_INTERNAL:
@@ -606,7 +782,56 @@ export function createComputerUseRuntime(
           return await handleIsolatedDesktop(client);
 
         case TOOL_NAMES.WINDOW_OFFSCREEN:
-          return await handleWindowOffscreen(client, params);
+          return await handleWindowOffscreen(client, params, policy);
+
+        // ---- 按任务授权（不属于模型面，由宿主/UI 在用户确认后调用）----
+        case TOOL_NAMES.GRANT_AUTHORIZATION: {
+          const raw = params.authorization;
+          const record =
+            raw && typeof raw === "object" && !Array.isArray(raw)
+              ? (raw as Record<string, unknown>)
+              : {};
+          const authorization = {
+            windowActivation: record.windowActivation === true,
+            windowRestore: record.windowRestore === true,
+            physicalInjection: record.physicalInjection === true,
+          };
+          grantTaskAuthorization(
+            input.context.sessionId,
+            input.context.turnId,
+            authorization,
+          );
+          return buildTextResult(
+            "authorization granted for current task",
+            {
+              granted: true,
+              session_id: input.context.sessionId,
+              turn_id: input.context.turnId ?? null,
+              authorization,
+            },
+          );
+        }
+
+        // ---- 控制器租约（不属于模型面，由宿主/UI 调用）----
+        case TOOL_NAMES.CONTROLLER_STATUS:
+          return buildTextResult("controller status", { ...controllerStatus() });
+
+        case TOOL_NAMES.CONTROLLER_TAKEOVER:
+          return buildTextResult("controller taken over", {
+            ...takeoverController(input.context.sessionId),
+          });
+
+        case TOOL_NAMES.CONTROLLER_STOP: {
+          const status = controllerStatus();
+          if (status.holder) {
+            requestStop(status.holder);
+            releaseController(status.holder);
+          }
+          return buildTextResult("controller stopped", {
+            stopped: status.holder !== null,
+            previous_holder: status.holder,
+          });
+        }
 
         default:
           return buildErrorResult(
@@ -617,14 +842,20 @@ export function createComputerUseRuntime(
       }
     } catch (error) {
       return toErrorResult(error, input.toolName);
+    } finally {
+      if (leaseAcquired) releaseController(input.context.sessionId);
     }
   };
 
   return {
     execute,
-    async closeSession(): Promise<void> {
+    async closeSession(context: ComputerUseRuntimeContext): Promise<void> {
       // 会话级状态在 Helper 内部按 windowKey 管理；关闭会话不需要清理 Helper。
-      // 保留空实现是为了满足宿主接口，不在这里做多余动作。
+      // 但停止信号、循环计数与按任务授权属于 runtime，必须随会话关闭一起清掉，
+      // 否则同一 sessionId 复用时会被上一次的停止信号或授权误伤。
+      clearSession(context.sessionId);
+      clearSessionAuthorizations(context.sessionId);
+      releaseController(context.sessionId);
     },
     async dispose(): Promise<void> {
       if (disposed) return;
@@ -640,8 +871,7 @@ export function createComputerUseRuntime(
         if (entryPath) {
           // 键必须与 acquire 时完全一致，否则引用计数会泄漏：
           // 释放了别的键（或干脆没命中），条目永远不归零，Helper 常驻不退。
-          const sharedKeyPath = options.useCreator ? `${entryPath}#creator` : entryPath;
-          releaseHelper(sharedKeyPath, process.execPath);
+          releaseHelper(helperKey(entryPath, helperIsolated), process.execPath);
         }
         return;
       }

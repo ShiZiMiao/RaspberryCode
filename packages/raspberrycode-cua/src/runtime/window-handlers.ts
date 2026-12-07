@@ -10,6 +10,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { CuaHelperClient } from "./helper-client.ts";
 import { DISPATCH_ERROR_CODES, buildErrorResult, buildTextResult } from "./receipts.ts";
 import { SDK_METHODS, type DispatchPolicy } from "./sdk-contract.ts";
+import { requireWindowRestore } from "./handler-utils.ts";
 
 /**
  * 显式启动应用。
@@ -20,6 +21,7 @@ import { SDK_METHODS, type DispatchPolicy } from "./sdk-contract.ts";
 export async function handleLaunchApp(
   client: CuaHelperClient,
   params: Record<string, unknown>,
+  policy: DispatchPolicy,
 ): Promise<CallToolResult> {
   const app = typeof params.app === "string" ? params.app.trim() : undefined;
   if (!app) {
@@ -28,7 +30,17 @@ export async function handleLaunchApp(
       actionSent: false,
     });
   }
-  const result = await client.launchApp({ app });
+  const result = await client.launchApp({
+    app,
+    allowWindowRestore: policy.allowWindowRestore,
+  });
+  if (!result.ok && result.reason === "window_restore_not_authorized") {
+    return buildErrorResult(
+      DISPATCH_ERROR_CODES.WINDOW_RESTORE_NOT_AUTHORIZED,
+      result.message,
+      { tool: SDK_METHODS.LAUNCH_APP, actionSent: false },
+    );
+  }
   return buildTextResult(
     result.ok
       ? `launched ${app}${result.pid ? ` pid=${result.pid}` : ""} (${result.mode})`
@@ -90,19 +102,12 @@ export async function handleRestoreWindow(
     );
   }
 
-  if (!policy.allowWindowRestore) {
-    return buildErrorResult(
-      DISPATCH_ERROR_CODES.AUTHORIZATION_REQUIRED,
-      "窗口恢复需要用户在设置中显式授权（allowWindowRestore）。不要重试，如实告知用户。",
-      { tool: SDK_METHODS.RESTORE_WINDOW, actionSent: false },
-    );
-  }
-  if (policy.budget !== "unrestricted") {
-    return buildErrorResult(
-      DISPATCH_ERROR_CODES.FOREGROUND_REQUIRED,
-      `窗口恢复会激活窗口，需要预算 unrestricted，当前为 ${policy.budget}。这是用户的设定，不能由调用方修改。`,
-      { tool: SDK_METHODS.RESTORE_WINDOW, actionSent: false },
-    );
+  const blocked = requireWindowRestore(policy, "窗口恢复");
+  if (blocked) {
+    return buildErrorResult(blocked.code, blocked.message, {
+      tool: SDK_METHODS.RESTORE_WINDOW,
+      actionSent: false,
+    });
   }
 
   const recoveryId =
@@ -127,6 +132,7 @@ export async function handleRestoreWindow(
     hwnd,
     recovery_id: recoveryId,
     foreground: params.foreground === true,
+    allowWindowRestore: policy.allowWindowRestore,
   });
   return buildTextResult(
     result.ok
@@ -136,6 +142,8 @@ export async function handleRestoreWindow(
       method: SDK_METHODS.RESTORE_WINDOW,
       phase,
       ...result,
+      disturbance: phase === "restore" ? "restore" : "none",
+      authorization: phase === "restore" ? "window_restore" : "budget",
       next_step: result.ok ? "observe" : "reobserve",
     },
   );

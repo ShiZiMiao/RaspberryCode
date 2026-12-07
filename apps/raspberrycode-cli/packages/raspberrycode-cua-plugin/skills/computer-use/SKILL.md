@@ -82,9 +82,16 @@ The budget is a per-task user setting; you cannot change it. Read the failure's
 
 | Budget | Allowed dispatch paths | Focus side effect on actions |
 |---|---|---|
-| `quiet` | message posting only | **none** — foreground, keyboard focus and mouse all stay put |
-| `balanced` (default) | + UIA semantic actions | target window is activated, keyboard focus moves to the control |
+| `quiet` (default) | message posting only | **none** — foreground, keyboard focus and mouse all stay put |
+| `balanced` | + UIA semantic actions | target window is activated, keyboard focus moves to the control |
 | `unrestricted` | + physical input injection (needs separate authorization) | takes mouse and keyboard |
+
+The default is `quiet`: with all three authorization switches off, actions that
+would activate a background window, restore a minimized window, or take over the
+mouse/keyboard are refused rather than silently escalated. Foreground apps are
+unaffected by the background-activation switch. Physical injection also waits for
+the user to stop typing or moving the mouse; if they do not, the action is refused
+with `user_active` instead of stealing input.
 
 Consequences worth knowing before you plan work:
 
@@ -171,13 +178,17 @@ read it only for an argument shape or response field this page does not give.
 
 ### Launch and window recovery
 
-- `agent.computerUse.computer.launch_app({ app })` starts an app. It returns
-  `pid` when a child process is resolvable; a ShellExecute launch returns
-  `dispatched: true` and `pid: null`, so confirm with `list_windows`.
+- `agent.computerUse.computer.launch_app({ app })` starts an app without taking
+  focus. If the app is already running it returns `mode: "already_running"` and
+  does **not** activate the existing window; if that window is minimized and the
+  user has not allowed window restore, it is refused with
+  `window_restore_not_authorized`. New instances are started with
+  `SW_SHOWNOACTIVATE`, so confirm with `list_windows` instead of expecting focus.
 - `agent.computerUse.computer.restore_window` is two-phase. `prepare` is
   read-only and returns a single-use `recovery_id`; `restore` needs that id plus
   `foreground: true`, and requires the user's `allowWindowRestore` authorization
-  and an `unrestricted` budget. After a successful restore, the old `stateId`
+  and an `unrestricted` budget. Without it the error is
+  `window_restore_not_authorized`. After a successful restore, the old `stateId`
   and coordinate context are invalid: observe again before acting.
 
 ### Coordinates
@@ -380,7 +391,10 @@ Actions resolve to `undefined` on success and throw `ComputerUseError` otherwise
   `STALE_STATE`, `NOT_SETTABLE`, `NOT_SELECTABLE`, `ACTION_UNAVAILABLE`,
   `FOREGROUND_REQUIRED`, `CONTROLLER_BUSY`, `CONTROL_STOPPED`, `SCREEN_LOCKED`,
   `HELPER_UNAVAILABLE`, `VERSION_MISMATCH`, `TIMEOUT`,
-  `STRUCTURED_STATE_UNAVAILABLE`, `INTERNAL`.
+  `STRUCTURED_STATE_UNAVAILABLE`, `INTERNAL`, `window_activation_not_authorized`,
+  `window_restore_not_authorized`, `window_minimized`, `input_not_authorized`,
+  `access_denied`, `elevated_target`, `background_input_unsupported`,
+  `layered_window`, `user_active`.
 - `actionSent` — whether the action may already have reached the app. Retry a
   non-idempotent action only when this is `false`; otherwise observe first and
   decide from what you see.

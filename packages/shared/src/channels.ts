@@ -23,7 +23,7 @@ import type {
   RendererActionTraceBatchV1,
   RendererActionTraceConfigV1,
 } from "./rendererActionTrace.js";
-import type { RendererHeapSample } from "./validation.js";
+import type { RendererHeapSample, HostCuaOperationStateResponse } from "./validation.js";
 import type {
   ExtensionNotificationClick,
   ExtensionNotificationPayload,
@@ -76,6 +76,7 @@ import type {
   WSLDistro,
   DesktopZoomState,
   DesktopWindowChromeState,
+  CuaPreviewFrame,
   WindowControlsOverlayMetrics,
   WindowControlsOverlayReadyPayload,
 } from "./platform.js";
@@ -105,8 +106,6 @@ export const ServiceChannels = {
   Credential: "credential",
   /** Computer Use Helper macOS 权限服务 */
   CuaPermission: "cua-permission",
-  /** producer-owned PiP session presentation client */
-  CuaPipSession: "cua-pip-session",
   /** 跨窗口广播 */
   Broadcast: "broadcast",
   /** RaspberryCode task wrapper 服务 */
@@ -280,8 +279,6 @@ export const PlatformChannels = {
   SyncWindowTabs: "raspberrycode:sync-window-tabs",
   /** Renderer → Main：同步当前窗口的未读 task 数 */
   SyncWindowUnreadCount: "raspberrycode:sync-window-unread-count",
-  /** Renderer → Main：当前窗口 active task，只更新 Main 的临时焦点映射。 */
-  SyncActiveTaskSession: "raspberrycode:sync-active-task-session",
   /** Renderer → Main：同步 main 进程需即时感知的应用设置 */
   SyncAppSettings: "raspberrycode:sync-app-settings",
   /** Renderer → Main：快捷键设置页录制态开关；true = main 暂时摘除可配置菜单 accelerator */
@@ -367,6 +364,10 @@ export const PlatformChannels = {
   OpenExternalFile: "raspberrycode:open-external-file",
   /** Renderer → Main：打开 RaspberryCode Computer Use 权限引导 */
   OpenCuaPermissionOnboarding: "raspberrycode:open-cua-permission-onboarding",
+  /** Main → Renderer：CUA 操作状态（独立桌面预览标签页据此自动打开） */
+  CuaOperationState: "raspberrycode:cua-operation-state",
+  /** Renderer → Main：读取独立桌面预览帧（按 mtime 去重） */
+  ReadCuaPreviewFrame: "raspberrycode:read-cua-preview-frame",
   /** Renderer → Main：取消当前 renderer 发起的一次权限引导 participant */
   CancelCuaPermissionOnboarding: "raspberrycode:cancel-cua-permission-onboarding",
   /**
@@ -642,8 +643,6 @@ export const HostMessageTypes = {
   LocalMediaPreviewPathAuthorizeResult: "local-media-preview-path-authorize-result",
   /** main → host：插件 UI 沙箱登记结果（PluginSandboxRegisterResultPayload） */
   PluginSandboxRegisterResult: "plugin-sandbox-register-result",
-  /** Main → Host：全局前台 RaspberryCode 窗口派生的 producer focus fact。 */
-  CuaPipFocusChanged: "cua-pip-focus-changed",
   /** main → host：要求 Host 现读本地 Source，并同步指定 Remote Environment。 */
   ProviderProvisioningExecute: "provider-provisioning-execute",
   /** main → host：数据同步页读取 / 重试 Provisioning lane 的结果。 */
@@ -1042,6 +1041,14 @@ export interface PlatformChannelMap {
   [PlatformChannels.OpenCuaPermissionOnboarding]: {
     request: OpenCuaPermissionOnboardingOptions | undefined;
     response: CuaAccessibilitySettingsResult;
+  };
+  [PlatformChannels.CuaOperationState]: {
+    request: HostCuaOperationStateResponse;
+    response: void;
+  };
+  [PlatformChannels.ReadCuaPreviewFrame]: {
+    request: { sinceMtimeMs?: number } | undefined;
+    response: CuaPreviewFrame | null;
   };
   [PlatformChannels.PrepareCuaHelperPermissionDrag]: {
     request: undefined;

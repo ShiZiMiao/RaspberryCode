@@ -91,6 +91,13 @@ export const HELPER_METHODS = Object.freeze({
    */
   ISOLATED_DESKTOP: "isolated_desktop",
   /**
+   * 当前 Helper 的隐藏桌面状态（Beta）。
+   *
+   * 与 `isolated_desktop` 的区别：那个是「系统能不能创建子会话」的诊断，
+   * 这个是「本 Helper 是否已经运行在隐藏桌面上」的事实。
+   */
+  ISOLATED_DESKTOP_INFO: "isolated_desktop_info",
+  /**
    * 把窗口移出屏幕 / 移回。
    *
    * 用途：让窗口「用户看不见但客户区仍在」，从而使采集持续可用。

@@ -20,6 +20,7 @@
  *    （`path` 字段），因为一级零干扰、二级会激活窗口，用户有权知道。
  */
 
+import type { AppCapability } from "./app-capability.ts";
 import type { MouseButton } from "./dispatch.ts";
 import {
   detectActions,
@@ -124,6 +125,13 @@ export interface DispatchPlanContext {
    * 否则会让调用方选中一条注定失败的路，而不是继续往下降级。
    */
   hasBounds: boolean;
+  /**
+   * 目标窗口的能力画像。
+   *
+   * 缺失时按「未知」处理，保持原有顺序（消息投递优先）。
+   * 有值时按 Qt 分流：UIA 树丰富优先语义动作，否则优先零干扰的消息投递。
+   */
+  capability?: AppCapability;
 }
 
 /**
@@ -152,7 +160,13 @@ export function planDispatchPaths(
   /** 元素实际支持的语义动作，用于诊断「为什么二级不可用」。 */
   availableSemantic: SemanticAction[];
   /** 技术上都不可行的原因，便于错误文本说明「为什么一条路都没有」。 */
-  blockedBy: "no_bounds" | "no_semantic" | "budget" | undefined;
+  blockedBy:
+    | "no_bounds"
+    | "no_semantic"
+    | "budget"
+    | "elevated"
+    | "post_message_ineffective"
+    | undefined;
 } {
   const availableSemantic = detectActions(element);
   const candidates: DispatchPath[] = [];
@@ -207,25 +221,43 @@ export function planDispatchPaths(
   // 它已不再是具名语义动作，按普通点击规划即可。
   const isExplicitSemantic = intentForPlan.semantic !== undefined;
 
-  // 一级：需要坐标，且只对「点击类」意图有意义
+  const capability = context.capability;
+
+  // 提权目标：UIPI 会拒绝 PostMessage 与 UIA 动作，任何路径都不可行。
+  // 提前返回比让调用方逐条尝试再失败更省时间，也更容易解释。
+  if (capability?.elevated) {
+    return { candidates: [], availableSemantic, blockedBy: "elevated" };
+  }
+
+  // 一级：需要坐标，且只对「点击类」意图有意义。
   //
   // wantsSemanticFallback 时**不列一级**：调用方要的是「用元素自己的语义去触发」，
   // 消息投递只是「在某坐标按下鼠标」，对它而言既不准确也不可解释
   // （回执 semantic 为空，无法说明动作名去哪了）。
-  if (
+  //
+  // `postMessageEffective === false` 表示连续两次验证都无变化，
+  // 不再把消息投递列为候选——继续试同一坐标只会浪费预算。
+  const postMessageAllowed =
     !isWriteIntent &&
     !isExplicitSemantic &&
     !wantsSemanticFallback &&
     context.hasBounds &&
-    isPathAllowed(budget, DISPATCH_PATH.POST_MESSAGE)
-  ) {
-    candidates.push(DISPATCH_PATH.POST_MESSAGE);
-  }
+    isPathAllowed(budget, DISPATCH_PATH.POST_MESSAGE) &&
+    capability?.postMessageEffective !== false;
 
   // 二级：需要元素支持至少一个可表达该意图的 pattern。不依赖坐标。
   const semanticSupported = hasMatchingSemantic(availableSemantic, intentForPlan);
-  if (semanticSupported && isPathAllowed(budget, DISPATCH_PATH.AX)) {
-    candidates.push(DISPATCH_PATH.AX);
+  const axAllowed = semanticSupported && isPathAllowed(budget, DISPATCH_PATH.AX);
+
+  // Qt 分流（spec §5.2）：
+  // - UIA 树丰富（>10 节点）：语义动作更精确，优先；
+  // - UIA 树贫瘠：语义动作大概率不可用，优先零干扰的消息投递。
+  if (capability?.uiaRich) {
+    if (axAllowed) candidates.push(DISPATCH_PATH.AX);
+    if (postMessageAllowed) candidates.push(DISPATCH_PATH.POST_MESSAGE);
+  } else {
+    if (postMessageAllowed) candidates.push(DISPATCH_PATH.POST_MESSAGE);
+    if (axAllowed) candidates.push(DISPATCH_PATH.AX);
   }
 
   // 三级：需要坐标，且仅 unrestricted 预算下作为最后手段列出。
@@ -240,18 +272,26 @@ export function planDispatchPaths(
     candidates.push(DISPATCH_PATH.FOREGROUND_SEND_INPUT);
   }
 
-  const blockedBy: "no_bounds" | "no_semantic" | "budget" | undefined =
+  const blockedBy:
+    | "no_bounds"
+    | "no_semantic"
+    | "budget"
+    | "elevated"
+    | "post_message_ineffective"
+    | undefined =
     candidates.length > 0
       ? undefined
       : !context.hasBounds && !semanticSupported
         ? "no_bounds"
         : !semanticSupported
           ? "no_semantic"
-          : // 显式语义动作不可用时的原因不是预算，而是元素没声明那个动作。
-            // 报成 budget 会让调用方去调预算（无用的动作），而不是换动作名。
-            isExplicitSemantic
-            ? "no_semantic"
-            : "budget";
+          : capability?.postMessageEffective === false
+            ? "post_message_ineffective"
+            : // 显式语义动作不可用时的原因不是预算，而是元素没声明那个动作。
+              // 报成 budget 会让调用方去调预算（无用的动作），而不是换动作名。
+              isExplicitSemantic
+              ? "no_semantic"
+              : "budget";
 
   return { candidates, availableSemantic, blockedBy };
 }

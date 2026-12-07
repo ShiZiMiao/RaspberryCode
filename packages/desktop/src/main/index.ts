@@ -96,7 +96,6 @@ import {
 } from "@raspberrycode/shared";
 import { logger, flushLocalTtftLogs } from "./logger.js";
 import { markMainLaunchAppReady } from "./desktopLaunchMarks.js";
-import { createCuaPipFocusRouter, resolveCuaPipWindowKey } from "./cuaPipFocusRouter.js";
 import { createDesktopTelemetryFetch } from "./desktopTelemetryFetch.js";
 import { BroadcastHub } from "./broadcastHub.js";
 import { TaskRealtimeBus } from "./taskRealtimeBus.js";
@@ -144,6 +143,7 @@ import {
   resolveCloseToTraySupported,
 } from "./desktopTraySupport.js";
 import { createWindowsCuaOperationIndicator } from "./windowsCuaOperationIndicator.js";
+import { clearCuaPreviewFrame } from "./desktopCuaPreviewIpc.js";
 import {
   configureDockMenu,
   createWindow,
@@ -657,14 +657,6 @@ const windowWorkspaceMap = new Map<number, Set<string>>();
 const windowTaskRealtimeHostIdMap = new Map<number, string>();
 const windowUnreadCountMap = new Map<number, number>();
 const windowHostProcessMap = new Map<number, ElectronUtilityProcess>();
-const cuaPipFocusRouter = createCuaPipFocusRouter({
-  send: (windowId, event) => {
-    windowHostProcessMap.get(windowId)?.postMessage({
-      type: HostMessageTypes.CuaPipFocusChanged,
-      event,
-    });
-  },
-});
 const hostRunningTaskCountMap = new Map<ElectronUtilityProcess, number>();
 const windowsCuaOperationIndicator = createWindowsCuaOperationIndicator({
   platform: process.platform,
@@ -719,8 +711,34 @@ let desktopContextPromptRollout: ReturnType<typeof createDesktopContextPromptRol
 let computerUsePolicySnapshot: {
   budget: "quiet" | "balanced" | "unrestricted" | undefined;
   allowPhysicalInjection: boolean | undefined;
+  allowWindowActivation: boolean | undefined;
   allowWindowRestore: boolean | undefined;
-} = { budget: undefined, allowPhysicalInjection: undefined, allowWindowRestore: undefined };
+  isolatedDesktopEnabled: boolean | undefined;
+} = {
+  budget: undefined,
+  allowPhysicalInjection: undefined,
+  allowWindowActivation: undefined,
+  allowWindowRestore: undefined,
+  isolatedDesktopEnabled: undefined,
+};
+
+/**
+ * 预算由三个授权开关推导，避免存量用户保留旧的 `balanced` 值：
+ * - 物理注入或窗口恢复 → unrestricted
+ * - 仅后台激活 → balanced
+ * - 全关 → quiet
+ */
+function resolveComputerUseBudgetFromSettings(settings: {
+  computerUseAllowPhysicalInjection?: boolean;
+  computerUseAllowWindowActivation?: boolean;
+  computerUseAllowWindowRestore?: boolean;
+}): "quiet" | "balanced" | "unrestricted" {
+  if (settings.computerUseAllowPhysicalInjection || settings.computerUseAllowWindowRestore) {
+    return "unrestricted";
+  }
+  if (settings.computerUseAllowWindowActivation) return "balanced";
+  return "quiet";
+}
 
 function resolveComputerUseBudgetForHost(): "quiet" | "balanced" | "unrestricted" | undefined {
   return computerUsePolicySnapshot.budget;
@@ -730,8 +748,16 @@ function resolveComputerUseAllowPhysicalInjectionForHost(): boolean | undefined 
   return computerUsePolicySnapshot.allowPhysicalInjection;
 }
 
+function resolveComputerUseAllowWindowActivationForHost(): boolean | undefined {
+  return computerUsePolicySnapshot.allowWindowActivation;
+}
+
 function resolveComputerUseAllowWindowRestoreForHost(): boolean | undefined {
   return computerUsePolicySnapshot.allowWindowRestore;
+}
+
+function resolveComputerUseIsolatedDesktopForHost(): boolean | undefined {
+  return computerUsePolicySnapshot.isolatedDesktopEnabled;
 }
 function resolveDesktopContextPromptEnabledForHost(): boolean {
   const rollout = desktopContextPromptRollout;
@@ -832,17 +858,10 @@ function syncAppTelemetryInteractiveState(): void {
 app.on("browser-window-focus", (_event, win) => {
   syncAppTelemetryInteractiveState();
   rebuildMenu();
-  // 设置/更新等无 Host 的 RaspberryCode 窗口也算前台：router 会先把旧 workspace Host 清成 null，
-  // 再把无 Host 的新窗口事实静默丢弃，避免旧会话 PiP 继续显示。
-  cuaPipFocusRouter.focusWindow(resolveCuaPipWindowKey(win));
 });
-app.on("browser-window-blur", (_event, win) => {
+
+app.on("browser-window-blur", () => {
   syncAppTelemetryInteractiveState();
-  cuaPipFocusRouter.blurWindow(resolveCuaPipWindowKey(win));
-});
-app.on("browser-window-created", (_event, win) => {
-  const windowKey = resolveCuaPipWindowKey(win);
-  win.once("closed", () => cuaPipFocusRouter.removeWindow(windowKey));
 });
 
 const remoteSessionManager = createRemoteWorkspaceSessionManager({
@@ -986,7 +1005,9 @@ function syncImmediateAppSettings(patch: ReturnType<typeof appSettingsPatchSchem
   if (
     patch.computerUseInterferenceBudget !== undefined ||
     patch.computerUseAllowPhysicalInjection !== undefined ||
-    patch.computerUseAllowWindowRestore !== undefined
+    patch.computerUseAllowWindowActivation !== undefined ||
+    patch.computerUseAllowWindowRestore !== undefined ||
+    patch.computerUseIsolatedDesktopEnabled !== undefined
   ) {
     if (patch.computerUseInterferenceBudget !== undefined) {
       computerUsePolicySnapshot = {
@@ -1000,10 +1021,37 @@ function syncImmediateAppSettings(patch: ReturnType<typeof appSettingsPatchSchem
         allowPhysicalInjection: patch.computerUseAllowPhysicalInjection,
       };
     }
+    if (patch.computerUseAllowWindowActivation !== undefined) {
+      computerUsePolicySnapshot = {
+        ...computerUsePolicySnapshot,
+        allowWindowActivation: patch.computerUseAllowWindowActivation,
+      };
+    }
     if (patch.computerUseAllowWindowRestore !== undefined) {
       computerUsePolicySnapshot = {
         ...computerUsePolicySnapshot,
         allowWindowRestore: patch.computerUseAllowWindowRestore,
+      };
+    }
+    if (patch.computerUseIsolatedDesktopEnabled !== undefined) {
+      computerUsePolicySnapshot = {
+        ...computerUsePolicySnapshot,
+        isolatedDesktopEnabled: patch.computerUseIsolatedDesktopEnabled,
+      };
+    }
+    // 预算以三个授权开关为准；即使调用方只改了开关，也要同步预算。
+    if (
+      patch.computerUseAllowPhysicalInjection !== undefined ||
+      patch.computerUseAllowWindowActivation !== undefined ||
+      patch.computerUseAllowWindowRestore !== undefined
+    ) {
+      computerUsePolicySnapshot = {
+        ...computerUsePolicySnapshot,
+        budget: resolveComputerUseBudgetFromSettings({
+          computerUseAllowPhysicalInjection: computerUsePolicySnapshot.allowPhysicalInjection,
+          computerUseAllowWindowActivation: computerUsePolicySnapshot.allowWindowActivation,
+          computerUseAllowWindowRestore: computerUsePolicySnapshot.allowWindowRestore,
+        }),
       };
     }
   }
@@ -1508,7 +1556,6 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
         hideWindow: () => win.hide(),
       }),
     windowHostProcessMap,
-    onHostProcessReady: (windowKey) => cuaPipFocusRouter.refreshWindow(windowKey),
     awaitFirstHostSpawnDecision,
     spawnHostProcess: (win, label, initMessage) =>
       spawnHostProcess(
@@ -1524,7 +1571,9 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
           desktopContextPromptEnabled: resolveDesktopContextPromptEnabledForHost,
           computerUseInterferenceBudget: resolveComputerUseBudgetForHost,
           computerUseAllowPhysicalInjection: resolveComputerUseAllowPhysicalInjectionForHost,
+          computerUseAllowWindowActivation: resolveComputerUseAllowWindowActivationForHost,
           computerUseAllowWindowRestore: resolveComputerUseAllowWindowRestoreForHost,
+          computerUseIsolatedDesktopEnabled: resolveComputerUseIsolatedDesktopForHost,
           // 自研 Windows CUA Helper 入口。打包态必须显式下发真实文件路径，
           // 否则 runtime 的相对路径回退找不到 helper（安装版实测 code=1）。
           cuaHelperEntryPath: resolveBundledCuaHelperEntryPath,
@@ -1533,10 +1582,16 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
           taskRealtimeBus,
           windowHostProcessMap,
           hostRunningTaskCountMap,
-          onCuaOperationStateChanged: (source, event) =>
-            windowsCuaOperationIndicator.handleState(source, event),
-          onCuaOperationStateSourceExited: (source) =>
-            windowsCuaOperationIndicator.clearSource(source),
+          onCuaOperationStateChanged: (source, event) => {
+            windowsCuaOperationIndicator.handleState(source, event);
+            // 独立桌面预览标签页由 renderer 消费；广播到应用窗口，renderer 按 workspace 过滤。
+            for (const win of getApplicationWindowsExcludingCuaIndicator()) {
+              win.webContents.send(PlatformChannels.CuaOperationState, event);
+            }
+          },
+          onCuaOperationStateSourceExited: (source) => {
+            windowsCuaOperationIndicator.clearSource(source);
+          },
           onAgentProcessExited: (event) => reportAgentProcessExitToArms(event, logger),
           onAgentProcessError: (event) => reportAgentProcessSpawnErrorToArms(event, logger),
           onAgentProcessException: (event) => reportAgentProcessExceptionToArms(event, logger),
@@ -1684,6 +1739,8 @@ app.on("second-instance", (_event, argv, _workingDirectory, additionalData) => {
 
 app.whenReady().then(async () => {
   markMainLaunchAppReady();
+  // 独立桌面预览文件路径固定；清掉上次运行的残留帧，避免新会话先看到旧画面。
+  clearCuaPreviewFrame();
   installRequestSecurityDiagnostics(session.defaultSession.webRequest, logger);
   installLocalMediaPreviewProtocol(session.defaultSession.protocol, {
     isPathAuthorized: localMediaPreviewPathRegistry.isAuthorized,
@@ -1718,9 +1775,12 @@ app.whenReady().then(async () => {
     // 否则首个 Host 会拿不到用户已开启的物理注入授权
     // （表现为「设置已打开但键盘输入仍被拒」，且要等下次重启才生效）。
     computerUsePolicySnapshot = {
-      budget: bootstrapSettings.computerUseInterferenceBudget,
+      // 预算以三个授权开关为准，避免存量用户保留旧的 balanced 值。
+      budget: resolveComputerUseBudgetFromSettings(bootstrapSettings),
       allowPhysicalInjection: bootstrapSettings.computerUseAllowPhysicalInjection,
+      allowWindowActivation: bootstrapSettings.computerUseAllowWindowActivation,
       allowWindowRestore: bootstrapSettings.computerUseAllowWindowRestore,
+      isolatedDesktopEnabled: bootstrapSettings.computerUseIsolatedDesktopEnabled,
     };
     if (bootstrapSettings.dataBaseDir) {
       setDataBaseDir(bootstrapSettings.dataBaseDir);
@@ -2054,8 +2114,6 @@ app.whenReady().then(async () => {
     resolveSystemLocale: resolveSystemApplicationLocale,
     currentApplicationLocale: () => currentApplicationLocale,
     executeDesktopCommand: executeDesktopCommandForApp,
-    syncActiveTaskSession: (windowId, sessionId) =>
-      cuaPipFocusRouter.updateActiveSession(windowId, sessionId),
     syncTaskRealtimeWorkspaceKeys: (windowId, workspaceKeys) => {
       const hostId = windowTaskRealtimeHostIdMap.get(windowId);
       if (hostId) {

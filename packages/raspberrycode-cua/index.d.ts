@@ -24,11 +24,25 @@ export interface ComputerUseRuntimeContext {
    */
   allowPhysicalInjection?: boolean;
   /**
+   * 用户是否允许激活后台窗口。
+   *
+   * 前台应用不受影响；只有后台应用需要 UIA 语义动作把它切到前台时，
+   * 才检查本项。默认 false，保证默认 0 打扰。
+   */
+  allowWindowActivation?: boolean;
+  /**
    * 用户是否允许窗口恢复（`restore_window` 的 restore 阶段）。
    *
    * 与 `allowPhysicalInjection` 分开：恢复窗口会激活窗口，但不抢键鼠。
    */
   allowWindowRestore?: boolean;
+  /**
+   * 是否使用独立桌面（Beta）。
+   *
+   * 由宿主从用户设置注入，不是模型参数。开启后 runtime 使用第二个 Helper，
+   * 该 Helper 创建并切换到隐藏桌面；只支持通过 `launch_app` 新启动的应用。
+   */
+  isolatedDesktop?: boolean;
 }
 
 export interface ComputerUseRuntimeExecuteInput {

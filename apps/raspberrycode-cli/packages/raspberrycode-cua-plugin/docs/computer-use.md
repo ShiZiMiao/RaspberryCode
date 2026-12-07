@@ -230,6 +230,12 @@ Observation results add:
 - `value_known` — `false` means the value is unknown, not empty.
 - `coordinate_root_id` / `coordinate_space` — bind coordinate actions.
 - `related_windows` — other windows of the same process, including modal hints.
+- `surfaces` — main / modal / popup / menu / tooltip surfaces of the same process,
+  each with its kind and owner window. `modal_blocker` names the dialog currently
+  blocking the main window; `associated_menu` names an open menu, if any.
+- Screenshots composite same-process popups and dialogs onto the main window
+  (`composited_windows` reports how many). A dialog that opened over the main
+  window is therefore visible in the returned image.
 
 ### Coordinates
 
@@ -250,20 +256,43 @@ fallback needs `unrestricted` + `allowPhysicalInjection`. The receipt reports
 
 ### Launch and window recovery
 
-- `launch_app({ app })` starts an app. It returns `pid` when a child process is
-  resolvable; a ShellExecute launch returns `dispatched: true` and `pid: null`.
+- `launch_app({ app })` starts an app without taking focus. If the app is already
+  running it returns `mode: "already_running"` and does **not** activate the
+  existing window; if that window is minimized and `allowWindowRestore` is off, it
+  is refused with `window_restore_not_authorized`. New instances use
+  `SW_SHOWNOACTIVATE`, so confirm with `list_windows` rather than expecting focus.
 - `restore_window` is two-phase. `prepare` is read-only and returns a single-use
   `recovery_id`; `restore` needs that id plus `foreground: true`, and requires
-  `allowWindowRestore` + `unrestricted`. After a successful restore, the old
-  `stateId` and coordinate context are invalid.
+  `allowWindowRestore` + `unrestricted`. Without it the error is
+  `window_restore_not_authorized`. After a successful restore, the old `stateId`
+  and coordinate context are invalid.
 
 ### Receipts and errors
 
 Action receipts add `delivery` (`not_sent` / `sent` / `partial` / `unknown`),
-`receiver_focus`, and `next_step`. New error codes:
-`delivery_unknown`, `partial_dispatch`, `receiver_focus_unknown`,
-`screenshot_context_required`, `stale_frame`, `target_quarantined`,
-`cleanup_pending`, `session_capacity_exceeded`.
+`receiver_focus`, `next_step`, `disturbance` (`none` / `activate` / `input` /
+`restore`), `authorization` (`budget` / `window_activation` /
+`physical_injection` / `window_restore`), `capability`, `delivery_attempts`, and
+`post_message_effect` (`confirmed` / `suspected_noop` / `unverifiable`).
+`capability` reports the host kind (`chromium` / `winui3` / `wpf` / `vcl` /
+`qt` / `win32`), the measured UIA node count, whether the tree is rich,
+elevation, layered state, and whether background message posting has been
+accepted/effective for that window. `delivery_attempts` appears when the
+runtime had to escalate, e.g. `post_message` refused because the window was
+minimized and then `ax` was used.
+
+New error codes: `delivery_unknown`, `partial_dispatch`,
+`receiver_focus_unknown`, `screenshot_context_required`, `stale_frame`,
+`target_quarantined`, `cleanup_pending`, `session_capacity_exceeded`,
+`window_activation_not_authorized`, `window_restore_not_authorized`,
+`window_minimized`, `input_not_authorized`, `access_denied`, `elevated_target`,
+`background_input_unsupported`, `layered_window`, `user_active`,
+`controller_busy`, `control_stopped`.
+
+`post_message_effect=suspected_noop` means the action was accepted but no visible
+change was observed. Do not repeat the same coordinate; switch to an element
+action, a keyboard path, or report the blocker. Two consecutive `suspected_noop`
+results make the runtime stop preferring message posting for that window.
 
 ## Tool results
 
@@ -380,9 +409,17 @@ failure to learn which one is active.
 
 | Budget | Allowed dispatch paths | What an action does to the user's desktop |
 |---|---|---|
-| `quiet` | message posting only | **nothing** — foreground, keyboard focus and mouse all stay where they are |
-| `balanced` (default) | + UIA semantic actions | activates the target window and moves keyboard focus to the target control; mouse untouched |
+| `quiet` (default) | message posting only | **nothing** — foreground, keyboard focus and mouse all stay where they are |
+| `balanced` | + UIA semantic actions | activates the target window and moves keyboard focus to the target control; mouse untouched |
 | `unrestricted` | + physical input injection, and only with a separate user authorization | takes both mouse and keyboard |
+
+The default is `quiet`. Three independent user switches widen it:
+`allowWindowActivation` (background windows only; foreground apps are unaffected),
+`allowWindowRestore` (minimized windows), and `allowPhysicalInjection` (mouse and
+keyboard). With all three off, an action that would need one of them is refused
+with a specific code rather than silently escalated. Physical injection also waits
+for the user to stop typing or moving the mouse; if they do not, it is refused with
+`user_active` instead of stealing input.
 
 Three consequences that change how you plan work:
 

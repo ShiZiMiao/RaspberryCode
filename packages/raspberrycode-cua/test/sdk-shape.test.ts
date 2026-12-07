@@ -235,7 +235,7 @@ describe("预算解析优先级", () => {
     await rt.dispose();
   });
 
-  it("两处都没给时 default 为 balanced 且拒绝物理注入", async () => {
+  it("两处都没给时 default 为 quiet 且拒绝物理注入", async () => {
     const { client } = fakeHelper();
     const rt = createComputerUseRuntime({ helperFactory: () => client, env: {} });
 
@@ -261,7 +261,7 @@ describe("预算解析优先级", () => {
       arguments: { text: "x", app_ref: "1234" },
       context: ctx,
     });
-    // 拼错 → 回落 balanced + 未授权 → 必须拒绝
+    // 拼错 → 回落 quiet + 未授权 → 必须拒绝
     expect(r.structuredContent?.code).toBe("foreground_required");
 
     await rt.dispose();

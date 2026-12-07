@@ -10,7 +10,10 @@
 
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { CuaHelperClient } from "./helper-client.ts";
-import { buildTextResult } from "./receipts.ts";
+import { buildErrorResult, buildTextResult } from "./receipts.ts";
+import { requireWindowActivation, requireWindowRestore } from "./handler-utils.ts";
+import type { DispatchPolicy } from "./sdk-contract.ts";
+import { requestStop } from "./control-session.ts";
 
 /**
  * 会话拓扑诊断。
@@ -127,9 +130,22 @@ export async function handleRequestAccess(
   );
 }
 
-/** 停止控制（SDK 的 `stop_computer_control`）。本地实现无持续性会话，记录即可。 */
-export async function handleStopComputerControl(): Promise<CallToolResult> {
-  return buildTextResult("Computer control stopped.", { stopped: true });
+/**
+ * 停止控制（SDK 的 `stop_computer_control`）。
+ *
+ * 置位会话级停止信号：后续动作在 runtime 入口直接拒绝，
+ * 不再触达 Helper。用户点「停止」后必须立刻生效，不能等当前动作跑完。
+ */
+export async function handleStopComputerControl(context: {
+  sessionId: string;
+  turnId?: string;
+}): Promise<CallToolResult> {
+  requestStop(context.sessionId, context.turnId);
+  return buildTextResult("Computer control stopped.", {
+    stopped: true,
+    session_id: context.sessionId,
+    turn_id: context.turnId ?? null,
+  });
 }
 
 /**
@@ -183,9 +199,24 @@ export async function handleIsolatedDesktop(
 export async function handleWindowOffscreen(
   client: CuaHelperClient,
   params: Record<string, unknown>,
+  policy: DispatchPolicy,
 ): Promise<CallToolResult> {
   const rawAction = params.action;
   const action = rawAction === "restore" ? "restore" : "hide";
+
+  // 这是宿主侧的控制手段，但同样会改变用户桌面：
+  // - hide 把窗口移走，需要“允许激活后台窗口”；
+  // - restore 把窗口移回来，需要“允许恢复最小化窗口”。
+  const blocked =
+    action === "restore"
+      ? requireWindowRestore(policy, "窗口移回屏幕")
+      : requireWindowActivation(policy, "窗口移出屏幕");
+  if (blocked) {
+    return buildErrorResult(blocked.code, blocked.message, {
+      tool: "window_offscreen",
+      actionSent: false,
+    });
+  }
 
   const rawHwnd = params.hwnd ?? params.window_handle ?? params.app_ref;
   const hwnd =

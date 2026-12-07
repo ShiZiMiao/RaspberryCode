@@ -26,7 +26,7 @@ import type {
   RendererActionTraceBatchV1,
   RendererActionTraceConfigV1,
 } from "./rendererActionTrace.js";
-import type { RendererHeapSample } from "./validation.js";
+import type { RendererHeapSample, HostCuaOperationStateResponse } from "./validation.js";
 import type {
   CuaAccessibilitySettingsResult,
   OpenCuaPermissionOnboardingOptions,
@@ -780,6 +780,17 @@ export type CuaOsSupport =
   | { kind: "not-applicable" };
 
 /**
+ * 独立桌面预览帧。
+ *
+ * `dataUrl` 是 `data:image/png;base64,...`；`mtimeMs` 用于 renderer 去重，
+ * 避免同一帧重复渲染。
+ */
+export interface CuaPreviewFrame {
+  dataUrl: string;
+  mtimeMs: number;
+}
+
+/**
  * 平台操作接口 —— 替代直接访问 window.raspberrycode
  *
  * 定义需要宿主环境（Electron main / Web server）参与的操作。
@@ -972,6 +983,17 @@ export interface IPlatformService {
   /** 从权限浮窗把 Helper.app 拖进 macOS 权限列表。Desktop only。 */
   startCuaHelperPermissionDrag?(): void;
 
+  /**
+   * 注册 CUA 操作状态回调（main → renderer），返回 disposer。
+   * 独立桌面预览标签页据此判断是否自动打开；普通桌面任务不携带 isolatedDesktop。
+   */
+  onCuaOperationState?(handler: (event: HostCuaOperationStateResponse) => void): () => void;
+  /**
+   * 读取独立桌面预览帧。`sinceMtimeMs` 与当前文件一致时返回 null，避免重复传输。
+   * 文件不存在时返回 null。Desktop only。
+   */
+  readCuaPreviewFrame?(sinceMtimeMs?: number): Promise<CuaPreviewFrame | null>;
+
   /** 通知 main process renderer 已就绪，触发缓存的冷启动 deep link 转发 */
   notifyRendererReady(): void;
 
@@ -1017,8 +1039,6 @@ export interface IPlatformService {
 
   /** 同步当前窗口的未读 task 数给宿主环境，用于 Dock / 任务栏徽标聚合 */
   syncWindowUnreadCount(count: number): void;
-  /** 当前窗口 active task 变化；Main 只在该窗口前台时发布全局 PiP focus。 */
-  syncActiveTaskSession(sessionId: string | null): void;
 
   /** 同步需要 main 进程即时感知的应用设置；Web fallback 可忽略 */
   syncAppSettings?(patch: Partial<AppSettings>): void;

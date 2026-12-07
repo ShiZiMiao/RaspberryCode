@@ -18,17 +18,10 @@ import {
   runSemanticAction,
   type ActionIntent,
   type DispatchPath,
-  type InterferenceBudget,
 } from "./dispatch-plan.ts";
 import type { SemanticAction } from "./patterns.ts";
 import { normalizeHwnd, postClick, type MouseButton } from "./dispatch.ts";
-import {
-  captureDesktopState,
-  physicalClick,
-  physicalDrag,
-  restoreCursorTo,
-  verifyRestoration,
-} from "./foreground.ts";
+import { physicalClick, physicalDrag } from "./foreground.ts";
 import {
   boolParam,
   budgetParam,
@@ -37,11 +30,9 @@ import {
   intParam,
   stringParam,
 } from "./handler-support.ts";
-import { postScroll, sendKeyChord, sendScrollAt, sendText } from "./input.ts";
-import {
-  focusElement,
-  normalizeSemanticAction,
-} from "./patterns.ts";
+import { normalizeSemanticAction } from "./patterns.ts";
+import { createKeyHandler } from "./key-handler.ts";
+import { createScrollHandler } from "./scroll-handler.ts";
 import {
   createTypeIntoElementHandler,
   readCoordinate,
@@ -52,6 +43,9 @@ import { createSelectTextHandler } from "./select-text.ts";
 import type { SnapshotStore } from "./snapshot-store.ts";
 import { readNativeWindowHandle, relocateByRuntimeId } from "./tree.ts";
 import { hwndFromWindowKey, isWindowAlive } from "./window-visibility.ts";
+import { assertWindowActionOrThrow } from "./window-state.ts";
+import { capabilityKey, getCapability } from "./app-capability.ts";
+import { runVerifiedPostMessage } from "./post-message-verifier.ts";
 
 /** Helper 进程向动作模块提供的运行时能力。 */
 export interface ActionContext {
@@ -276,6 +270,8 @@ export function buildActionHandlers(
       const startedAt = Date.now();
       const budget = budgetParam(params);
       const allowPhysicalInjection = boolParam(params, "allowPhysicalInjection") === true;
+      const allowWindowActivation = boolParam(params, "allowWindowActivation") === true;
+      const allowWindowRestore = boolParam(params, "allowWindowRestore") === true;
 
       const intentRecord =
         params && typeof params === "object"
@@ -304,20 +300,45 @@ export function buildActionHandlers(
         const target = resolveCoordinate(params, "coordinate", snapshots);
         const forcedPath = stringParam(params, "preferPath");
         const wantsPhysical = forcedPath === DISPATCH_PATH.FOREGROUND_SEND_INPUT;
+        let postMessageAttempt:
+          | { path: string; status: "sent" | "not_sent"; reason?: string }
+          | undefined;
 
         if (!wantsPhysical) {
-          const result = postClick({
-            rootHwnd: target.hwnd,
-            screenX: target.screenX,
-            screenY: target.screenY,
-            button: intent.button,
-            clickCount: intent.clickCount,
+          const key = capabilityKey(target.snapshot.processId, target.snapshot.windowKey);
+          const { result, effect } = runVerifiedPostMessage({
+            element: undefined,
+            hwnd: target.hwnd,
+            kind: undefined,
+            capabilityKey: key,
+            action: () =>
+              postClick({
+                rootHwnd: target.hwnd,
+                screenX: target.screenX,
+                screenY: target.screenY,
+                button: intent.button,
+                clickCount: intent.clickCount,
+              }),
           });
+          if (result.reason === "access_denied") {
+            throw Object.assign(
+              new Error(
+                "目标应用以管理员权限运行，后台消息被系统拒绝（ERROR_ACCESS_DENIED）。" +
+                  "请降权目标应用或提权 RaspberryCode。",
+              ),
+              { code: "access_denied" },
+            );
+          }
+          postMessageAttempt = {
+            path: DISPATCH_PATH.POST_MESSAGE,
+            status: result.dispatched ? "sent" : "not_sent",
+            ...(result.reason ? { reason: result.reason } : {}),
+          };
           if (result.dispatched || !allowPhysicalInjection || budget !== "unrestricted") {
             return {
               path: DISPATCH_PATH.POST_MESSAGE,
               dispatchStatus: result.dispatched ? "sent" : "not_sent",
-              effect: result.dispatched ? "unverifiable" : "refused",
+              effect,
               escalated: false,
               budget,
               stateId: stringParam(params, "stateId"),
@@ -327,6 +348,8 @@ export function buildActionHandlers(
               targetDepth: result.targetDepth,
               hwndSource: "windowRoot",
               messages: result.messages,
+              capability: getCapability(key),
+              post_message_effect: effect,
               elapsedMs: Date.now() - startedAt,
             };
           }
@@ -355,6 +378,7 @@ export function buildActionHandlers(
           screenY: target.screenY,
           button: intent.button,
           clickCount: intent.clickCount,
+          allowWindowRestore,
         });
         return {
           path: DISPATCH_PATH.FOREGROUND_SEND_INPUT,
@@ -372,6 +396,17 @@ export function buildActionHandlers(
           injectedEvents: outcome.injected,
           failureReason: outcome.reason,
           messages: [],
+          ...(postMessageAttempt
+            ? {
+                deliveryAttempts: [
+                  postMessageAttempt,
+                  {
+                    path: DISPATCH_PATH.FOREGROUND_SEND_INPUT,
+                    status: outcome.injected > 0 ? ("sent" as const) : ("not_sent" as const),
+                  },
+                ],
+              }
+            : {}),
           elapsedMs: Date.now() - startedAt,
         };
       }
@@ -379,10 +414,24 @@ export function buildActionHandlers(
       const stateId = stringParam(params, "stateId");
       const index = intParam(params, "index");
       const { snapshot, node, element } = resolveElement(stateId, index);
+      const capability = getCapability(
+        capabilityKey(snapshot.processId, snapshot.windowKey),
+      );
 
       const plan = planDispatchPaths(element, intent, budget, {
         hasBounds: node.bounds !== undefined,
+        ...(capability ? { capability } : {}),
       });
+
+      if (plan.blockedBy === "elevated") {
+        throw Object.assign(
+          new Error(
+            "目标应用以管理员权限运行，后台消息与无障碍动作都会被系统拒绝。" +
+              "请降权目标应用或提权 RaspberryCode。",
+          ),
+          { code: "access_denied" },
+        );
+      }
 
       // 显式指定的语义动作必须在动之前就校验。
       //
@@ -511,13 +560,31 @@ export function buildActionHandlers(
         const centerX = Math.round(node.bounds.left + node.bounds.width / 2);
         const centerY = Math.round(node.bounds.top + node.bounds.height / 2);
 
-        const result = postClick({
-          rootHwnd: hwnd,
-          screenX: centerX,
-          screenY: centerY,
-          button: intent.button,
-          clickCount: intent.clickCount,
+        const key = capabilityKey(snapshot.processId, snapshot.windowKey);
+        const { result, effect } = runVerifiedPostMessage({
+          element,
+          hwnd,
+          kind: node.kind,
+          capabilityKey: key,
+          action: () =>
+            postClick({
+              rootHwnd: hwnd,
+              screenX: centerX,
+              screenY: centerY,
+              button: intent.button,
+              clickCount: intent.clickCount,
+            }),
         });
+
+        if (result.reason === "access_denied") {
+          throw Object.assign(
+            new Error(
+              "目标应用以管理员权限运行，后台消息被系统拒绝（ERROR_ACCESS_DENIED）。" +
+                "请降权目标应用或提权 RaspberryCode。",
+            ),
+            { code: "access_denied" },
+          );
+        }
 
         // 目标窗口最小化时消息不会被处理（客户区已销毁，ClientRect=0x0）。
         // 这种情况必须**改走语义动作**，不能返回「已发送」——
@@ -526,6 +593,14 @@ export function buildActionHandlers(
         // 若该元素没有可用的语义动作，则明确报错，让调用方知道
         // 「要么还原窗口，要么换一个能走 UIA 的目标」。
         if (!result.dispatched && result.reason === "target_minimized") {
+          // 最小化窗口的语义动作会恢复/激活窗口，必须先过统一守卫。
+          // 未授权时这里直接拒绝，不会走到 runSemanticAction。
+          assertWindowActionOrThrow(normalizeHwnd(readNativeWindowHandle(snapshot.rootElement)), {
+            budget,
+            allowWindowActivation,
+            allowWindowRestore,
+            requiresActivation: true,
+          });
           const fallback = chooseSemanticAction(plan.availableSemantic, intent);
           if (fallback) {
             // 改走语义动作：那才是「真的把事做成」。
@@ -548,10 +623,19 @@ export function buildActionHandlers(
                 availableSemantic: plan.availableSemantic,
                 activatesWindow: true,
                 messages: [],
+                capability,
                 elapsedMs: Date.now() - startedAt,
                 // 标记降级：这次不是零干扰路径，用户需要知道。
                 degradedFrom: DISPATCH_PATH.POST_MESSAGE,
                 degradedReason: "target_minimized",
+                deliveryAttempts: [
+                  {
+                    path: DISPATCH_PATH.POST_MESSAGE,
+                    status: "not_sent",
+                    reason: "target_minimized",
+                  },
+                  { path: DISPATCH_PATH.AX, status: "sent" },
+                ],
               };
             }
           }
@@ -570,7 +654,7 @@ export function buildActionHandlers(
         return {
           path: DISPATCH_PATH.POST_MESSAGE,
           dispatchStatus: result.dispatched ? "sent" : "not_sent",
-          effect: result.dispatched ? "unverifiable" : "refused",
+          effect,
           escalated: false,
           budget,
           stateId,
@@ -583,12 +667,23 @@ export function buildActionHandlers(
           hwndSource: ownHwnd ? "element" : "windowRoot",
           availableSemantic: plan.availableSemantic,
           messages: result.messages,
+          capability: getCapability(key),
+          post_message_effect: effect,
           elapsedMs: Date.now() - startedAt,
         };
       }
 
       // ---- 二级：无障碍 pattern ----
       if (chosen === DISPATCH_PATH.AX) {
+        // UIA 语义动作会激活窗口；最小化时还会恢复窗口。
+        // 两者都必须先过统一守卫，未授权时在调用 pattern 之前拒绝。
+        assertWindowActionOrThrow(normalizeHwnd(readNativeWindowHandle(snapshot.rootElement)), {
+          budget,
+          allowWindowActivation,
+          allowWindowRestore,
+          requiresActivation: true,
+        });
+
         // 用归一化/降级后的动作执行：调用方要的是「触发这个元素」，
         // 该元素没有 Invoke 但有 Select 时，Select 就是它的「点击」。
         const semantic =
@@ -664,6 +759,7 @@ export function buildActionHandlers(
           // 明确标注这条路径会激活窗口，收据里带上便于用户追溯
           activatesWindow: true,
           messages: [],
+          capability,
           elapsedMs: Date.now() - startedAt,
         };
       }
@@ -696,6 +792,7 @@ export function buildActionHandlers(
           screenY: centerY,
           button: intent.button,
           clickCount: intent.clickCount,
+          allowWindowRestore,
         });
 
         return {
@@ -719,6 +816,7 @@ export function buildActionHandlers(
           injectedEvents: outcome.injected,
           messages: [],
           failureReason: outcome.reason,
+          capability,
           elapsedMs: Date.now() - startedAt,
         };
       }
@@ -728,221 +826,11 @@ export function buildActionHandlers(
 
     [methods.TYPE_INTO_ELEMENT]: createTypeIntoElementHandler(resolveElement),
 
-    /**
-     * 键盘输入。
-     *
-     * 支持三种形态，按参数自动判定：
-     *   - `text` 有值且 `chord` 为空 → 逐字符输入（Unicode 事件，支持中文与 emoji）
-     *   - `chord` 有值 → 按键或组合键（虚拟键码）
-     *   - 两者都有 → 先按键，再输入文本
-     *
-     * **恒走物理注入**：键盘依赖焦点，消息投递给后台窗口无效（实测 Chromium/WPF/WinUI）。
-     * 因此调用方必须先确认授权——本方法不做授权判断，只执行。
-     */
-    [methods.KEY]: (params) => {
-      const startedAt = Date.now();
-      const chord = stringParam(params, "chord");
-      const text = stringParam(params, "text");
-      const holdMs = intParam(params, "holdMs") ?? 0;
-      const restoreCursor = boolParam(params, "restoreCursor") !== false;
+    // 键盘输入恒走物理注入，独立成模块（见 key-handler.ts）。
+    [methods.KEY]: createKeyHandler(resolveElement),
 
-      if (!chord && !text) {
-        throw Object.assign(new Error("key 需要 chord 或 text"), { code: "bad_request" });
-      }
-
-      const before = captureDesktopState();
-      const results: { step: string; ok: boolean; injected: number; unknownKey?: string }[] = [];
-
-      // 可选：先给目标元素焦点。没有焦点时键盘输入会打到别处。
-      const targetIndex = intParam(params, "targetIndex");
-      const stateId = stringParam(params, "stateId");
-      if (targetIndex !== undefined && stateId) {
-        const { element } = resolveElement(stateId, targetIndex);
-        // 焦点是靠 UIA SetFocus 拿的，它会激活窗口——这点与二级同性质
-        focusElement(element);
-      }
-
-      try {
-        if (chord) {
-          const result = sendKeyChord(chord, holdMs);
-          results.push({ step: `chord:${chord}`, ...result });
-          if (!result.ok) {
-            throw Object.assign(
-              new Error(
-                result.unknownKey
-                  ? `无法发送组合键 "${chord}"：键 "${result.unknownKey}" 不能与修饰键组合。` +
-                    "请改用 text 参数直接输入该字符，或用 set_value 设置文本。"
-                  : `发送组合键 "${chord}" 失败`,
-              ),
-              { code: "element_unavailable" },
-            );
-          }
-        }
-
-        if (text) {
-          const result = sendText(text);
-          results.push({ step: `text:${text.length}chars`, ...result });
-          if (!result.ok) {
-            throw Object.assign(new Error(`输入文本失败（${text.length} 字符）`), {
-              code: "element_unavailable",
-            });
-          }
-        }
-      } finally {
-        if (restoreCursor) restoreCursorTo(before);
-      }
-
-      const restored = verifyRestoration(before);
-      const totalInjected = results.reduce((sum, r) => sum + r.injected, 0);
-
-      return {
-        path: DISPATCH_PATH.FOREGROUND_SEND_INPUT,
-        dispatchStatus: totalInjected > 0 ? "sent" : "not_sent",
-        effect: totalInjected > 0 ? "unverifiable" : "refused",
-        grabInput: true,
-        activatesWindow: true,
-        cursorRestored: restoreCursor ? restored.cursorRestored : true,
-        injectedEvents: totalInjected,
-        steps: results,
-        elapsedMs: Date.now() - startedAt,
-      };
-    },
-
-    /**
-     * 滚动。
-     *
-     * 两条路径：
-     *   1. 消息投递（`WM_MOUSEWHEEL`）—— 零干扰，但对 Chromium 无效
-     *      （它只认真实输入队列里的滚轮）
-     *   2. 物理注入 —— 必生效，抢键鼠
-     *
-     * 按预算选路。预算为 quiet 时只允许消息投递，若目标不接受就会失败——
-     * 这是正确行为，不静默升级到抢键鼠。
-     */
-    [methods.SCROLL]: (params) => {
-      const startedAt = Date.now();
-      const wheelCount = intParam(params, "wheelCount");
-      if (wheelCount === undefined || wheelCount === 0) {
-        throw Object.assign(new Error("wheelCount 缺失或为 0"), { code: "bad_request" });
-      }
-
-      // 坐标滚动：不需要元素索引，但仍需要 stateId 定位窗口。
-      if (readCoordinate(params)) {
-        const target = resolveCoordinate(params, "coordinate", snapshots);
-        const budget = budgetParam(params);
-        const allowPhysicalInjection = boolParam(params, "allowPhysicalInjection") === true;
-        const forcedPath = stringParam(params, "preferPath");
-
-        if (budget !== "unrestricted" && forcedPath !== DISPATCH_PATH.FOREGROUND_SEND_INPUT) {
-          const result = postScroll({
-            hwnd: target.hwnd,
-            screenX: target.screenX,
-            screenY: target.screenY,
-            wheelCount,
-          });
-          return {
-            path: result.path,
-            dispatchStatus: result.ok ? "sent" : "not_sent",
-            effect: "unverifiable",
-            grabInput: false,
-            activatesWindow: false,
-            wheelCount,
-            budget,
-            coordinate: target.coordinate,
-            screenPoint: { x: target.screenX, y: target.screenY },
-            elapsedMs: Date.now() - startedAt,
-          };
-        }
-
-        if (!allowPhysicalInjection) {
-          throw Object.assign(
-            new Error(
-              "坐标滚动需要物理注入（抢鼠标），但用户尚未授权。请在设置中开启，或改用 balanced/quiet 预算下的消息投递。",
-            ),
-            { code: "authorization_required" },
-          );
-        }
-
-        const result = sendScrollAt({
-          screenX: target.screenX,
-          screenY: target.screenY,
-          wheelCount,
-        });
-        return {
-          path: result.path,
-          dispatchStatus: result.ok ? "sent" : "not_sent",
-          effect: "unverifiable",
-          grabInput: true,
-          activatesWindow: false,
-          wheelCount,
-          budget,
-          coordinate: target.coordinate,
-          screenPoint: { x: target.screenX, y: target.screenY },
-          elapsedMs: Date.now() - startedAt,
-        };
-      }
-
-      const stateId = stringParam(params, "stateId");
-      const index = intParam(params, "index");
-
-      const { snapshot, node, element } = resolveElement(stateId, index);
-      if (!node.bounds) {
-        throw Object.assign(new Error(`element ${index} 没有可用坐标`), {
-          code: "element_unavailable",
-        });
-      }
-
-      const budget = budgetParam(params);
-      const allowPhysicalInjection = boolParam(params, "allowPhysicalInjection") === true;
-      const forcedPath = stringParam(params, "preferPath");
-
-      const centerX = Math.round(node.bounds.left + node.bounds.width / 2);
-      const centerY = Math.round(node.bounds.top + node.bounds.height / 2);
-
-      const hwnd =
-        normalizeHwnd(readNativeWindowHandle(element)) ??
-        normalizeHwnd(readNativeWindowHandle(snapshot.rootElement));
-
-      // quiet / balanced：只允许消息投递
-      if (budget !== "unrestricted" && forcedPath !== DISPATCH_PATH.FOREGROUND_SEND_INPUT) {
-        if (!hwnd) {
-          throw Object.assign(new Error("无法获取窗口句柄"), { code: "element_unavailable" });
-        }
-        const result = postScroll({ hwnd, screenX: centerX, screenY: centerY, wheelCount });
-        return {
-          path: result.path,
-          dispatchStatus: result.ok ? "sent" : "not_sent",
-          effect: "unverifiable",
-          grabInput: false,
-          activatesWindow: false,
-          wheelCount,
-          budget,
-          elapsedMs: Date.now() - startedAt,
-        };
-      }
-
-      // unrestricted：需要授权才能物理注入
-      if (!allowPhysicalInjection) {
-        throw Object.assign(
-          new Error(
-            "滚动需要物理注入（抢鼠标），但用户尚未授权。请在设置中开启，或改用 balanced/quiet 预算下的消息投递。",
-          ),
-          { code: "authorization_required" },
-        );
-      }
-
-      const result = sendScrollAt({ screenX: centerX, screenY: centerY, wheelCount });
-      return {
-        path: result.path,
-        dispatchStatus: result.ok ? "sent" : "not_sent",
-        effect: "unverifiable",
-        grabInput: true,
-        activatesWindow: false,
-        wheelCount,
-        budget,
-        elapsedMs: Date.now() - startedAt,
-      };
-    },
+    // 滚动有独立的两条路径，独立成模块（见 scroll-handler.ts）。
+    [methods.SCROLL]: createScrollHandler({ snapshots, resolveElement }),
 
     /**
      * 拖拽。
@@ -955,6 +843,7 @@ export function buildActionHandlers(
       const buttonRaw = stringParam(params, "button");
       const button: MouseButton =
         buttonRaw === "right" || buttonRaw === "middle" ? buttonRaw : "left";
+      const allowWindowRestore = boolParam(params, "allowWindowRestore") === true;
 
       // 坐标拖拽：起点与终点都是 0-1000 归一化坐标。
       if (readCoordinate(params, "fromCoordinate") && readCoordinate(params, "toCoordinate")) {
@@ -968,6 +857,7 @@ export function buildActionHandlers(
           toY: to.screenY,
           button,
           steps: intParam(params, "steps"),
+          allowWindowRestore,
         });
         return {
           path: DISPATCH_PATH.FOREGROUND_SEND_INPUT,
@@ -1014,6 +904,7 @@ export function buildActionHandlers(
         toY: Math.round(to.node.bounds.top + to.node.bounds.height / 2),
         button,
         steps: intParam(params, "steps"),
+        allowWindowRestore,
       });
 
       return {

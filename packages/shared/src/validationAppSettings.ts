@@ -549,13 +549,19 @@ const appSettingsObjectSchema = z.object({
   // runtime 的类型定义里、没有任何注入点，导致上述四个方法对用户永久不可用，
   // 模型只能提示「请在设置中开启」而设置里并无此开关。
   //
-  // 默认值保持最保守（balanced + 不授权）：老用户升级后行为不变，
-  // 必须显式打开才会抢占键鼠。
-  computerUseInterferenceBudget: z.enum(["quiet", "balanced", "unrestricted"]).default("balanced"),
+  // 默认值保持最保守（quiet + 不授权）：默认不激活窗口、不抢键鼠、不弹窗。
+  // 必须显式打开对应开关才会提升能力。
+  computerUseInterferenceBudget: z.enum(["quiet", "balanced", "unrestricted"]).default("quiet"),
   computerUseAllowPhysicalInjection: z.boolean().default(false),
+  // 后台窗口激活授权：UIA 语义动作会把后台窗口切到前台，属于可见干扰。
+  // 前台应用不受影响；只有后台应用需要本开关。默认关闭。
+  computerUseAllowWindowActivation: z.boolean().default(false),
   // 窗口恢复授权：restore 阶段会把最小化窗口拉回前台，属于可见干扰，
   // 与物理注入分开授权。默认关闭；打开时同样把预算提到 unrestricted。
   computerUseAllowWindowRestore: z.boolean().default(false),
+  // 独立桌面 Beta：开启后 CUA 使用隐藏桌面上的第二 Helper，
+  // 用户当前桌面不受影响。默认关闭；只支持通过 launch_app 新启动的应用。
+  computerUseIsolatedDesktopEnabled: z.boolean().default(false),
   taskAutoArchiveEnabled: z.boolean().default(false),
   taskAutoArchiveResetVersion: z.literal(1).default(1),
   taskAutoArchiveOlderThanDays: z.number().int().positive().max(365).default(30),
@@ -700,7 +706,9 @@ export const appSettingsPatchSchema = z.object({
   computerUseComposerEntryHidden: z.boolean().optional(),
   computerUseInterferenceBudget: z.enum(["quiet", "balanced", "unrestricted"]).optional(),
   computerUseAllowPhysicalInjection: z.boolean().optional(),
+  computerUseAllowWindowActivation: z.boolean().optional(),
   computerUseAllowWindowRestore: z.boolean().optional(),
+  computerUseIsolatedDesktopEnabled: z.boolean().optional(),
   taskAutoArchiveEnabled: z.boolean().optional(),
   taskAutoArchiveOlderThanDays: z.number().int().positive().max(365).optional(),
   startupShowHome: z.boolean().optional(),

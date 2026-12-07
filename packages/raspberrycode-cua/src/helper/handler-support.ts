@@ -204,9 +204,24 @@ function inferActionsFor(node: {
  */
 export function describeNoPath(
   budget: InterferenceBudget,
-  blockedBy: "no_bounds" | "no_semantic" | "budget" | undefined,
+  blockedBy:
+    | "no_bounds"
+    | "no_semantic"
+    | "budget"
+    | "elevated"
+    | "post_message_ineffective"
+    | undefined,
   availableSemantic: readonly string[],
 ): string {
+  if (blockedBy === "elevated") {
+    return "目标应用以管理员权限运行，后台消息与无障碍动作都会被系统拒绝。请降权目标应用或提权 RaspberryCode。";
+  }
+  if (blockedBy === "post_message_ineffective") {
+    return (
+      "该应用已连续两次忽略后台消息投递，且当前预算不允许语义动作。" +
+      "请改用其他元素，或如实告知用户需要放宽预算/开启物理注入。"
+    );
+  }
   if (blockedBy === "no_bounds") {
     return "该元素没有可用的屏幕坐标，且不支持任何无障碍语义动作；无法操作。请重新观察或换一个目标元素。";
   }

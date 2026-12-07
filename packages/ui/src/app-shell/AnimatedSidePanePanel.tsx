@@ -43,6 +43,7 @@ import { GitPane } from "@/GitPane.js";
 import { TreemappingPane } from "@/TreemappingPane.js";
 import { WhiteboardPane } from "@/WhiteboardPane.js";
 import { ModelTrajectoryPane } from "@/ModelTrajectoryPane.js";
+import { CuaPreviewPane } from "@/app-shell/CuaPreviewPane.js";
 import { PluginStorePage } from "@/settings/PluginStorePage.js";
 import { DeveloperToolsPane } from "@/DeveloperToolsPane.js";
 import { cn } from "@/components/lib/utils.js";
@@ -980,6 +981,7 @@ export function AnimatedSidePanePanel({
           id: "modelTrajectory.title",
         }),
         newTabTitle: intl.formatMessage({ id: "sidePane.newTab" }),
+        cuaPreviewTitle: intl.formatMessage({ id: "cuaPreview.title" }),
         pluginMarketTitle: intl.formatMessage({ id: "workspace.openPluginsSettings" }),
         developerToolsTitle: intl.formatMessage({
           id: "developerTools.title",
@@ -1411,6 +1413,11 @@ export function AnimatedSidePanePanel({
                             workspacePath={workspaceAbsPath}
                             workspaceIdentity={workspaceIdentity}
                             onClose={() => onCloseTab(tab.id)}
+                          />
+                        ) : tab.type === "cua-preview" ? (
+                          <CuaPreviewPane
+                            workspaceKey={workspaceKey}
+                            isVisible={isVisible && tab.id === contentActiveTabId}
                           />
                         ) : tab.type === "new-tab" ? (
                           openTabLauncher

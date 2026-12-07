@@ -5,7 +5,22 @@
  * 放在实现文件里会让实现文件随字段增长持续膨胀。
  */
 
+import type { AppCapability, PostMessageEffect } from "../helper/app-capability.ts";
+
 export type HelperState = "stopped" | "starting" | "ready" | "unavailable";
+
+/**
+ * 一次派发尝试。
+ *
+ * 用于解释升级路径：例如消息投递因窗口最小化失败后改走语义动作，
+ * 收据里应能看到「先试了什么、为什么没成、最后用了什么」。
+ */
+export interface DeliveryAttempt {
+  path: string;
+  status: "sent" | "not_sent" | "skipped";
+  effect?: string;
+  reason?: string;
+}
 
 /**
  * 动作收据。
@@ -71,8 +86,26 @@ export interface ActReceipt {
   clientPoint?: { x: number; y: number };
   targetDepth?: number;
   hwndSource?: string;
-  messages: { name: string; ok: boolean }[];
+  messages: { name: string; ok: boolean; errorCode?: number }[];
+  /** 目标窗口的能力画像（Qt 分流依据）。 */
+  capability?: AppCapability;
+  /** PostMessage 动作的效果验证结果。 */
+  post_message_effect?: PostMessageEffect;
+  /** 本次动作对用户桌面的打扰等级。 */
+  disturbance?: "none" | "activate" | "input" | "restore";
+  /** 本次动作依据的授权来源。 */
+  authorization?: "budget" | "window_activation" | "physical_injection" | "window_restore";
+  /** 升级路径的尝试记录（仅在发生降级时出现）。 */
+  deliveryAttempts?: DeliveryAttempt[];
   elapsedMs: number;
+}
+
+/** 当前 Helper 的隐藏桌面状态（独立桌面 Beta）。 */
+export interface IsolatedDesktopInfo {
+  enabled: boolean;
+  desktopName?: string;
+  launchedPid?: number;
+  error?: string;
 }
 
 export interface HelperClientOptions {
@@ -101,6 +134,12 @@ export interface HelperClientOptions {
   targetSessionId?: number;
   /** 空闲超时，传给 Helper。 */
   idleTimeoutMs?: number;
+  /**
+   * 独立桌面 Beta：让 Helper 创建并切换到隐藏桌面。
+   *
+   * 开启后该 Helper 的 UIA/窗口调用都落在隐藏桌面，用户桌面不受影响。
+   */
+  isolatedDesktop?: boolean;
   /** 用于测试注入。 */
   logger?: {
     debug: (message: string, meta?: unknown) => void;

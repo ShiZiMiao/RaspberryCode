@@ -7150,6 +7150,12 @@ const koKR: Record<string, string> = {
   "remoteSync.providers.error.sessionUnavailable": "원격 연결을 더 이상 사용할 수 없습니다",
   "remoteSync.providers.error.hostExecutionFailed": "이 기기에서 동기화를 실행할 수 없습니다",
   "remoteSync.providers.error.unknown": "알 수 없는 오류",
+  "cuaPreview.title": "격리된 데스크톱 미리보기",
+  "cuaPreview.status.active": "실행 중",
+  "cuaPreview.status.ended": "종료됨",
+  "cuaPreview.status.waiting": "화면을 기다리는 중…",
+  "cuaPreview.empty": "화면을 기다리는 중…",
+  "cuaPreview.imageAlt": "격리된 데스크톱 스크린샷",
 };
 
 export default koKR;

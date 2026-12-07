@@ -35,6 +35,7 @@ import {
   navigateFileManagerSidePane,
   openCodeViewerSidePanes,
   openTerminalSidePane,
+  openCuaPreviewSidePane,
   reorderSidePaneTab,
   resolveActiveTabForOwner,
   resolveSidePaneScopeState,
@@ -117,6 +118,21 @@ describe("workspaceSidePane", () => {
     expect(isSidePaneTabVisibleInScope(tab, { ...scope, ownerTaskId: "task-b" })).toBe(false);
     expect(isSidePaneTabVisibleInScope(tab, { ...scope, workspaceKey: "workspace-b" })).toBe(false);
     expect(normalizeWorkspaceSidePaneState(state)).toEqual(state);
+  });
+
+  it("独立桌面预览标签页按 workspace 复用，且不随任务切换隐藏", () => {
+    const first = openCuaPreviewSidePane(null);
+    expect(first.tabs).toHaveLength(1);
+    expect(first.tabs[0]).toMatchObject({ id: "cua-preview", type: "cua-preview" });
+    const second = openCuaPreviewSidePane(first);
+    expect(second.tabs).toHaveLength(1);
+    expect(second.activeTabId).toBe("cua-preview");
+    const scope = { workspaceKey: "workspace-a", ownerTaskId: "task-a" };
+    const stamped = stampSidePaneTabsOwnership(second, scope)!;
+    const tab = stamped.tabs[0]!;
+    // 独立桌面是 workspace 级资源：切换任务后仍可见。
+    expect(isSidePaneTabVisibleInScope(tab, { ...scope, ownerTaskId: "task-b" })).toBe(true);
+    expect(isSidePaneTabVisibleInScope(tab, { ...scope, workspaceKey: "workspace-b" })).toBe(false);
   });
 
   const viewerSource = {

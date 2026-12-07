@@ -63,6 +63,19 @@ export const TOOL_NAMES = Object.freeze({
    * 由上层（UI）在需要后台采集时调用。
    */
   WINDOW_OFFSCREEN: "window_offscreen",
+  /**
+   * 按任务授权。
+   *
+   * 不属于模型面：模型不能给自己授权，否则默认 0 打扰形同虚设。
+   * 由宿主/UI 在用户确认后调用，授权只对当前 session + turn 生效。
+   */
+  GRANT_AUTHORIZATION: "grant_authorization",
+  /** 控制器租约诊断（不属于模型面）。 */
+  CONTROLLER_STATUS: "controller_status",
+  /** 强制接管控制器租约（不属于模型面，由宿主/UI 调用）。 */
+  CONTROLLER_TAKEOVER: "controller_takeover",
+  /** 停止当前控制器并释放租约（不属于模型面）。 */
+  CONTROLLER_STOP: "controller_stop",
 });
 
 // ---------------------------------------------------------------------------
@@ -204,6 +217,10 @@ export async function handleGetAppState(
     coordinateSpace: snapshot.coordinateSpace,
     relatedWindows: snapshot.relatedWindows,
     elements: snapshot.elements,
+    ...(snapshot.capability ? { capability: snapshot.capability } : {}),
+    ...(snapshot.surfaces ? { surfaces: snapshot.surfaces } : {}),
+    modalBlocker: snapshot.modal_blocker ?? null,
+    associatedMenu: snapshot.associated_menu ?? null,
   });
 
   if (snapshot.capacityExceeded) {
@@ -247,9 +264,13 @@ export async function handleGetAppState(
   try {
     capture = await client.screenshot({ stateId: snapshot.stateId });
   } catch (error) {
+    // 截图失败不否定整次观察：树仍然有效。
+    // 但要把错误码带出来，模型才能区分「layered 窗口截不到」
+    // 与「提权应用被 UIPI 拒绝」——两者的下一步完全不同。
+    const classified = classifyError(error);
     return appendText(
       observation,
-      `\n[screenshot unavailable: ${error instanceof Error ? error.message : String(error)}]`,
+      `\n[screenshot unavailable: ${classified.code}: ${classified.message}]`,
     );
   }
 
@@ -274,6 +295,11 @@ export async function handleGetAppState(
     coordinate_space: capture.coordinate_space,
     blank: false,
     ...(capture.may_be_frozen ? { may_be_frozen: true } : {}),
+    ...(capture.layered ? { layered: true } : {}),
+    ...(capture.elevated ? { elevated: true } : {}),
+    ...(capture.composited_windows
+      ? { composited_windows: capture.composited_windows }
+      : {}),
   };
 
   // 画面可能冻结时**仍然把图交出去**——它有结构信息，比没有好。
@@ -356,6 +382,8 @@ export async function handleLeftClick(
           }),
       budget: policy.budget,
       allowPhysicalInjection: policy.allowPhysicalInjection,
+      allowWindowActivation: policy.allowWindowActivation,
+      allowWindowRestore: policy.allowWindowRestore,
       intent: { kind: "click", button, clickCount },
       preferPath,
     }),
@@ -420,7 +448,12 @@ export async function handleType(
   }
 
   const result = await withRequestContext(
-    client.sendKey({ stateId: focus.stateId, targetIndex: focus.index, text }),
+    client.sendKey({
+      stateId: focus.stateId,
+      targetIndex: focus.index,
+      text,
+      allowWindowRestore: policy.allowWindowRestore,
+    }),
     { budget: policy.budget, method: SDK_METHODS.TYPE },
   );
 
@@ -459,6 +492,7 @@ export async function handleKey(
       targetIndex: focus.index,
       chord,
       holdMs: typeof params.hold_seconds === "number" ? params.hold_seconds * 1000 : undefined,
+      allowWindowRestore: policy.allowWindowRestore,
     }),
     { budget: policy.budget, method: SDK_METHODS.KEY },
   );
@@ -502,6 +536,7 @@ export async function handleScroll(
       wheelCount,
       budget: policy.budget,
       allowPhysicalInjection: policy.allowPhysicalInjection,
+      allowWindowRestore: policy.allowWindowRestore,
     }),
     { budget: policy.budget, method: SDK_METHODS.SCROLL },
   );
@@ -573,6 +608,7 @@ export async function handleDrag(
         toCoordinate: { x: toTarget.x, y: toTarget.y },
         ...(coordinateSpace ? { coordinate_space: coordinateSpace } : {}),
         button,
+        allowWindowRestore: policy.allowWindowRestore,
       }),
       { budget: policy.budget, method: SDK_METHODS.LEFT_CLICK_DRAG },
     );
@@ -601,6 +637,7 @@ export async function handleDrag(
       fromIndex,
       toIndex,
       button,
+      allowWindowRestore: policy.allowWindowRestore,
     }),
     { budget: policy.budget, method: SDK_METHODS.LEFT_CLICK_DRAG },
   );
@@ -640,6 +677,8 @@ export async function handleSetValue(
       index: target.index,
       budget: policy.budget,
       allowPhysicalInjection: policy.allowPhysicalInjection,
+      allowWindowActivation: policy.allowWindowActivation,
+      allowWindowRestore: policy.allowWindowRestore,
       intent: { kind: "set_value", value },
     }),
     { budget: policy.budget, method: SDK_METHODS.SET_VALUE },
@@ -705,10 +744,13 @@ export async function handlePaste(
 
   // 粘贴不写系统剪贴板——那会覆盖用户自己的剪贴板内容，是不可接受的副作用。
   // 这里用 Unicode 逐字符输入达到同样效果。
-  const result = await withRequestContext(client.sendKey({ text }), {
-    budget: policy.budget,
-    method: SDK_METHODS.PASTE,
-  });
+  const result = await withRequestContext(
+    client.sendKey({ text, allowWindowRestore: policy.allowWindowRestore }),
+    {
+      budget: policy.budget,
+      method: SDK_METHODS.PASTE,
+    },
+  );
 
   return buildKeyResult(result, SDK_METHODS.PASTE);
 }
@@ -739,6 +781,8 @@ export async function handlePerformAction(
       index: target.index,
       budget: policy.budget,
       allowPhysicalInjection: policy.allowPhysicalInjection,
+      allowWindowActivation: policy.allowWindowActivation,
+      allowWindowRestore: policy.allowWindowRestore,
       intent: { kind: "click", semantic: action },
       preferPath: policy.budget === "quiet" ? "post_message" : undefined,
     }),
@@ -870,6 +914,8 @@ export async function handleActInternal(
       index,
       budget: policy.budget,
       allowPhysicalInjection: policy.allowPhysicalInjection,
+      allowWindowActivation: policy.allowWindowActivation,
+      allowWindowRestore: policy.allowWindowRestore,
       intent: {
         kind: intent.kind === "set_value" ? "set_value" : "click",
         button: intent.button === "right" || intent.button === "middle" ? intent.button : "left",

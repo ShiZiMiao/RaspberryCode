@@ -12,6 +12,7 @@ export interface SidePaneTabPresentationLabels {
   developerToolsTitle: string;
   pluginMarketTitle: string;
   newTabTitle?: string;
+  cuaPreviewTitle: string;
   browserPermissionsTitle: string;
   terminalTitle: string;
   subagentTypeLabel: string;
@@ -64,6 +65,7 @@ export function getSidePaneTabSearchHint(tab: WorkspaceSidePaneTab): string {
     return `${tab.title ?? ""} ${tab.sessionId} browser use`;
   }
   if (tab.type === "new-tab") return "new tab launcher";
+  if (tab.type === "cua-preview") return "cua preview isolated desktop computer use";
   if (tab.type === "git") return "git diff";
   if (tab.type === "treemapping") return "file activity diff map treemapping";
   if (tab.type === "whiteboard") return `${tab.title} whiteboard canvas draw sketch`;
@@ -116,6 +118,7 @@ export function getSidePaneTabTypeLabel(
   labels: SidePaneTabPresentationLabels,
 ): string {
   if (tab.type === "new-tab") return labels.newTabTitle ?? "New tab";
+  if (tab.type === "cua-preview") return labels.cuaPreviewTitle;
   if (tab.type === "plan-detail") return labels.planTitle;
   if (tab.type === "plugin-ui") return tab.title;
   if (tab.type === "workflow-run") return labels.workflowRunTitle;

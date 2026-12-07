@@ -301,8 +301,8 @@ export interface AppSettings {
   /**
    * 电脑控制的干扰预算（当前任务可以打扰用户到什么程度）。
    *
-   * - `quiet`：只允许消息投递，完全无感但能力有限
-   * - `balanced`（默认）：可用无障碍语义动作，会激活窗口但不抢键鼠
+   * - `quiet`（默认）：只允许消息投递，完全无感但能力有限
+   * - `balanced`：可用无障碍语义动作，会激活窗口但不抢键鼠
    * - `unrestricted`：允许物理注入（需同时开启下面的授权）
    *
    * 由 runtime 从请求 context 读取；context 未给时回落到环境变量默认值。
@@ -318,12 +318,26 @@ export interface AppSettings {
    */
   computerUseAllowPhysicalInjection?: boolean;
   /**
+   * 用户是否允许电脑控制激活后台窗口。
+   *
+   * 前台应用不受影响；只有目标窗口在后台、需要 UIA 语义动作把它切到前台时，
+   * 才需要本开关。默认关闭，保证默认 0 打扰。
+   */
+  computerUseAllowWindowActivation?: boolean;
+  /**
    * 用户是否允许电脑控制恢复最小化窗口（restore_window 的 restore 阶段）。
    *
    * 与预算的关系同样是**与门**：只有预算为 `unrestricted` 且本项为 true，
    * restore 才会执行。与物理注入分开是因为它不抢键鼠，但会把窗口拉回前台。
    */
   computerUseAllowWindowRestore?: boolean;
+  /**
+   * 独立桌面 Beta 总开关。
+   *
+   * 开启后 CUA 使用隐藏桌面上的第二 Helper，用户当前桌面不受影响。
+   * 只支持通过 `launch_app` 新启动的应用；默认关闭。
+   */
+  computerUseIsolatedDesktopEnabled?: boolean;
   /** 自动归档旧会话的总开关 */
   taskAutoArchiveEnabled?: boolean;
   /** 自动归档修复后的一次性关闭标记；只用于设置迁移，不参与归档判断。 */

@@ -563,20 +563,6 @@ export const hostPluginSandboxRegisterResultMessageSchema = z
   })
   .strict();
 
-export const hostCuaPipFocusChangedMessageSchema = z
-  .object({
-    type: z.literal("cua-pip-focus-changed"),
-    event: z
-      .object({
-        kind: z.literal("focus-changed"),
-        revision: z.number().int().nonnegative().safe(),
-        sourceWindowId: nonEmptyStringSchema.max(255),
-        sessionId: nonEmptyStringSchema.max(255).nullable(),
-      })
-      .strict(),
-  })
-  .strict();
-
 export const hostApplicationLocaleChangedMessageSchema = z
   .object({
     type: z.literal("application-locale-changed"),
@@ -708,7 +694,6 @@ export const hostIncomingMessageSchema = z.discriminatedUnion("type", [
   hostCredentialCipherResultMessageSchema,
   hostCredentialKeyShareResultMessageSchema,
   hostPluginSandboxRegisterResultMessageSchema,
-  hostCuaPipFocusChangedMessageSchema,
   hostApplicationLocaleChangedMessageSchema,
   hostReplyLanguageChangedMessageSchema,
   hostProviderProvisioningExecuteMessageSchema,
@@ -1061,6 +1046,8 @@ export const hostCuaOperationStateResponseSchema = z
     turnId: nonEmptyStringSchema,
     workspacePath: nonEmptyStringSchema,
     workspaceIdentity: nonEmptyStringSchema.optional(),
+    /** 独立桌面 Beta：renderer 只在该值为 true 时打开预览标签页。 */
+    isolatedDesktop: z.boolean().optional(),
   })
   .strict();
 

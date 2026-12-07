@@ -64,6 +64,12 @@ export function createDesktopPlatform(options: {
     startCuaHelperPermissionDrag: window.raspberrycode.startCuaHelperPermissionDrag
       ? () => window.raspberrycode.startCuaHelperPermissionDrag?.()
       : undefined,
+    onCuaOperationState: window.raspberrycode.onCuaOperationState
+      ? (handler) => window.raspberrycode.onCuaOperationState!(handler)
+      : undefined,
+    readCuaPreviewFrame: window.raspberrycode.readCuaPreviewFrame
+      ? (sinceMtimeMs) => window.raspberrycode.readCuaPreviewFrame!(sinceMtimeMs)
+      : undefined,
     notifyRendererReady: () => window.raspberrycode.notifyRendererReady(),
     syncTelemetryContext: (context) => window.raspberrycode.syncTelemetryContext(context),
     reportTelemetryEvent: (payload) => window.raspberrycode.reportTelemetryEvent(payload),
@@ -87,7 +93,6 @@ export function createDesktopPlatform(options: {
     showTaskNotification: (payload) => window.raspberrycode.showTaskNotification(payload),
     syncWindowTabs: (paths) => window.raspberrycode.syncWindowTabs(paths),
     syncWindowUnreadCount: (count) => window.raspberrycode.syncWindowUnreadCount(count),
-    syncActiveTaskSession: (sessionId) => window.raspberrycode.syncActiveTaskSession(sessionId),
     syncAppSettings: (patch) => window.raspberrycode.syncAppSettings?.(patch),
     // 桥缺失（旧 preload 升级窗口）时按 supported 兜底，与 Windows 现状一致，设置开关可用。
     getCloseToTrayCapability: () =>

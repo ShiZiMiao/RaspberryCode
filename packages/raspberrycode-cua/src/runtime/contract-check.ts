@@ -78,8 +78,14 @@ export type ContextInterferenceBudget = Assert<
 export type ContextAllowPhysicalInjection = Assert<
   Exact<PublicContext["allowPhysicalInjection"], ImplContext["allowPhysicalInjection"]>
 >;
+export type ContextAllowWindowActivation = Assert<
+  Exact<PublicContext["allowWindowActivation"], ImplContext["allowWindowActivation"]>
+>;
 export type ContextAllowWindowRestore = Assert<
   Exact<PublicContext["allowWindowRestore"], ImplContext["allowWindowRestore"]>
+>;
+export type ContextIsolatedDesktop = Assert<
+  Exact<PublicContext["isolatedDesktop"], ImplContext["isolatedDesktop"]>
 >;
 /**
  * 字段数量必须一致。

@@ -7286,6 +7286,12 @@ const ruRU: Record<string, string> = {
   "remoteSync.providers.error.hostExecutionFailed":
     "Синхронизацию не удалось выполнить на этом устройстве",
   "remoteSync.providers.error.unknown": "Неизвестная ошибка",
+  "cuaPreview.title": "Предпросмотр изолированного рабочего стола",
+  "cuaPreview.status.active": "Выполняется",
+  "cuaPreview.status.ended": "Завершено",
+  "cuaPreview.status.waiting": "Ожидание кадра…",
+  "cuaPreview.empty": "Ожидание кадра…",
+  "cuaPreview.imageAlt": "Снимок изолированного рабочего стола",
 };
 
 export default ruRU;

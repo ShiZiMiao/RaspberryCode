@@ -39,6 +39,14 @@ export const RASPBERRYCODE_CUA_INTERFERENCE_BUDGET_ENV = "RASPBERRYCODE_CUA_INTE
 export const RASPBERRYCODE_CUA_ALLOW_PHYSICAL_INJECTION_ENV =
   "RASPBERRYCODE_CUA_ALLOW_PHYSICAL_INJECTION";
 /**
+ * 后台窗口激活授权（用户设置 → host → node_repl → runtime）。
+ *
+ * 前台应用不受影响；只有后台应用需要 UIA 语义动作把它切到前台时才检查本项。
+ * 默认关闭，保证默认 0 打扰。
+ */
+export const RASPBERRYCODE_CUA_ALLOW_WINDOW_ACTIVATION_ENV =
+  "RASPBERRYCODE_CUA_ALLOW_WINDOW_ACTIVATION";
+/**
  * 窗口恢复授权（用户设置 → host → node_repl → runtime）。
  *
  * restore 阶段会把最小化窗口拉回前台，属于可见干扰，因此与物理注入分开授权。
@@ -46,6 +54,13 @@ export const RASPBERRYCODE_CUA_ALLOW_PHYSICAL_INJECTION_ENV =
  */
 export const RASPBERRYCODE_CUA_ALLOW_WINDOW_RESTORE_ENV =
   "RASPBERRYCODE_CUA_ALLOW_WINDOW_RESTORE";
+/**
+ * 独立桌面 Beta 开关（用户设置 → host → node_repl → runtime）。
+ *
+ * 开启后 runtime 使用第二个 Helper，该 Helper 创建并切换到隐藏桌面。
+ * 只支持通过 `launch_app` 新启动的应用；默认关闭。
+ */
+export const RASPBERRYCODE_CUA_ISOLATED_DESKTOP_ENV = "RASPBERRYCODE_CUA_ISOLATED_DESKTOP";
 
 /**
  * 自研（self-hosted）CUA Helper 的入口脚本绝对路径。

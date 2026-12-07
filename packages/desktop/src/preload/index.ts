@@ -84,6 +84,7 @@ import type {
   CreateTempTextAttachmentRequest,
   MaterializeWorkflowArtifactFileRequest,
   OpenCuaPermissionOnboardingOptions,
+  HostCuaOperationStateResponse,
   ConfigureFinalArmsCustomEventE2ERequest,
   FinalArmsCustomEventE2EEntry,
 } from "@raspberrycode/shared";
@@ -320,8 +321,6 @@ contextBridge.exposeInMainWorld("raspberrycode", {
   /** 同步当前窗口的未读 task 数到 main 进程 */
   syncWindowUnreadCount: (count: number) =>
     ipcRenderer.send(PlatformChannels.SyncWindowUnreadCount, count),
-  syncActiveTaskSession: (sessionId: string | null) =>
-    ipcRenderer.send(PlatformChannels.SyncActiveTaskSession, sessionId),
   /** 同步需要 main 进程即时感知的应用设置 */
   syncAppSettings: (patch: Partial<AppSettings>) =>
     ipcRenderer.send(PlatformChannels.SyncAppSettings, patch),
@@ -610,6 +609,17 @@ contextBridge.exposeInMainWorld("raspberrycode", {
   /** 从权限浮窗拖拽 Helper.app 到 macOS 权限列表。必须是 send —— invoke 的往返会错过手势。 */
   startCuaHelperPermissionDrag: () =>
     ipcRenderer.send(PlatformChannels.StartCuaHelperPermissionDrag),
+  /** 注册 CUA 操作状态回调（独立桌面预览标签页据此自动打开），返回 disposer。 */
+  onCuaOperationState: (
+    callback: (event: HostCuaOperationStateResponse) => void,
+  ): (() => void) => {
+    const handler = (_event: unknown, payload: HostCuaOperationStateResponse) => callback(payload);
+    ipcRenderer.on(PlatformChannels.CuaOperationState, handler);
+    return () => ipcRenderer.removeListener(PlatformChannels.CuaOperationState, handler);
+  },
+  /** 读取独立桌面预览帧；sinceMtimeMs 与当前文件一致时返回 null。 */
+  readCuaPreviewFrame: (sinceMtimeMs?: number) =>
+    ipcRenderer.invoke(PlatformChannels.ReadCuaPreviewFrame, { sinceMtimeMs }),
   /** 通知 main process renderer 已就绪 */
   notifyRendererReady: () => ipcRenderer.send(PlatformChannels.RendererReady),
   /** 同步 renderer telemetry 上下文到 main process */

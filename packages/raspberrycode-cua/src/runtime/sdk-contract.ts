@@ -15,6 +15,8 @@
  */
 
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { AppCapability } from "../helper/app-capability.ts";
+import type { SurfaceInfo } from "../helper/surfaces.ts";
 import type { ActReceipt } from "./helper-client.ts";
 
 /** SDK 暴露的 14 个方法名。事实来源是 plugin SDK 的 COMPUTER_METHOD_NAMES。 */
@@ -57,6 +59,13 @@ export const MUTATING_METHODS: ReadonlySet<string> = new Set([
 export interface DispatchPolicy {
   budget: "quiet" | "balanced" | "unrestricted";
   allowPhysicalInjection: boolean;
+  /**
+   * 是否允许激活后台窗口。
+   *
+   * 前台应用不受影响；只有目标窗口在后台、需要 UIA 语义动作把它切到前台时，
+   * 才检查本项。默认 false，保证默认 0 打扰。
+   */
+  allowWindowActivation: boolean;
   /**
    * 是否允许窗口恢复（`restore_window` 的 restore 阶段）。
    *
@@ -101,6 +110,7 @@ export interface ObservationInput {
     title: string;
     class_name: string;
     is_modal: boolean;
+    surface_kind?: string;
   }[];
   elements: {
     index: number;
@@ -113,6 +123,12 @@ export interface ObservationInput {
     bounds: { left: number; top: number; width: number; height: number } | undefined;
     actions: string[];
   }[];
+  /** 目标窗口的能力画像（Qt 分流依据）。 */
+  capability?: AppCapability;
+  /** 表面/菜单模型：主窗口、模态、弹窗、菜单及其归属。 */
+  surfaces?: SurfaceInfo[];
+  modalBlocker?: string | null;
+  associatedMenu?: string | null;
   baseStateId?: string;
 }
 
@@ -142,6 +158,10 @@ export function buildObservationResult(input: ObservationInput): CallToolResult 
       coordinate_root_id: input.coordinateRootId,
       coordinate_space: input.coordinateSpace,
       related_windows: input.relatedWindows,
+      ...(input.capability ? { capability: input.capability } : {}),
+      ...(input.surfaces ? { surfaces: input.surfaces } : {}),
+      ...(input.modalBlocker !== undefined ? { modal_blocker: input.modalBlocker } : {}),
+      ...(input.associatedMenu !== undefined ? { associated_menu: input.associatedMenu } : {}),
       ...(input.capacityExceeded ? { capacity_exceeded: true } : {}),
       ...(input.baseStateId ? { base_state_id: input.baseStateId } : {}),
       // 诊断字段
@@ -173,12 +193,19 @@ export function buildActionResult(
   receipt: ActReceipt,
   method: string,
 ): CallToolResult {
+  const disturbance = receipt.disturbance ?? disturbanceOf(receipt);
+  const authorization = receipt.authorization ?? authorizationOf(receipt);
   const lines = [
     `path=${receipt.path}`,
     `dispatch_status=${receipt.dispatchStatus}`,
     `effect=${receipt.effect}`,
+    `disturbance=${disturbance}`,
+    `authorization=${authorization}`,
   ];
   if (receipt.semanticAction) lines.push(`semantic=${receipt.semanticAction}`);
+  if (receipt.post_message_effect) {
+    lines.push(`post_message_effect=${receipt.post_message_effect}`);
+  }
   if (receipt.activatesWindow) lines.push("activated_window=true");
   if (receipt.path === "foreground_send_input") {
     lines.push("grab_input=true");
@@ -215,6 +242,8 @@ export function buildActionResult(
       },
       path: receipt.path,
       budget: receipt.budget,
+      disturbance,
+      authorization,
       escalated: receipt.escalated,
       state_id: receipt.stateId,
       element_index: receipt.index,
@@ -227,8 +256,34 @@ export function buildActionResult(
       ...(receipt.frameId ? { frame_id: receipt.frameId } : {}),
       // 降级来源：让用户能查到「为什么这个动作走了更重的那条路」
       ...(receipt.degradedFrom ? { degraded_from: receipt.degradedFrom } : {}),
+      // 能力画像与 PostMessage 效果：解释「为什么走了这条路径」
+      ...(receipt.capability ? { capability: receipt.capability } : {}),
+      ...(receipt.post_message_effect
+        ? { post_message_effect: receipt.post_message_effect }
+        : {}),
+      ...(receipt.deliveryAttempts
+        ? { delivery_attempts: receipt.deliveryAttempts }
+        : {}),
       elapsed_ms: receipt.elapsedMs,
     },
   };
+}
+
+/** 由实际路径推导打扰等级。 */
+function disturbanceOf(
+  receipt: ActReceipt,
+): "none" | "activate" | "input" | "restore" {
+  if (receipt.path === "foreground_send_input") return "input";
+  if (receipt.path === "ax" || receipt.path === "ax_text") return "activate";
+  return "none";
+}
+
+/** 由实际路径推导授权来源。 */
+function authorizationOf(
+  receipt: ActReceipt,
+): "budget" | "window_activation" | "physical_injection" | "window_restore" {
+  if (receipt.path === "foreground_send_input") return "physical_injection";
+  if (receipt.path === "ax" && receipt.activatesWindow) return "window_activation";
+  return "budget";
 }
 
