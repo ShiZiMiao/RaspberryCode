@@ -708,8 +708,7 @@ const enUS: Record<string, string> = {
   "chat.promptEnhance.empty": "Type a prompt before enhancing it",
   "chat.promptEnhance.emptyResult": "The model returned no usable content. Please retry.",
   "chat.promptEnhance.cancelDescription": "Click again to cancel the current prompt enhancement.",
-  "chat.promptEnhance.description":
-    "Refine the current draft with the selected model configuration.",
+  "chat.promptEnhance.description": "Optimize your prompt",
   "chat.stop.short": "Stop",
   "chat.message.toolSnapshot.loading": "Loading...",
   "chat.message.toolSnapshot.notice":

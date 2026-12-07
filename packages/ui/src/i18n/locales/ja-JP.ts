@@ -5227,7 +5227,7 @@ const jaJP: Record<string, string> = {
   "chat.stop": "停止",
   "chat.stop.short": "停止",
   "chat.promptEnhance.title": "プロンプトを強化",
-  "chat.promptEnhance.description": "選択したモデル構成で現在の下書きを改善します。",
+  "chat.promptEnhance.description": "プロンプトを最適化します",
   "chat.promptEnhance.cancel": "強化をキャンセル",
   "chat.promptEnhance.cancelDescription":
     "もう一度クリックすると、現在のプロンプト強化をキャンセルします。",

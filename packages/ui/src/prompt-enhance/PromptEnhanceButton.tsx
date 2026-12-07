@@ -42,6 +42,11 @@ export function PromptEnhanceButton({
   onUndo,
 }: PromptEnhanceButtonProps) {
   const { intl } = useRaspberryCodeIntl();
+  // 进行中与可撤销都必须可点：它们本身就是「停止」和「回退」的唯一入口。
+  const interactive = pending || undoable;
+  const buttonDisabled = !interactive && disabled;
+  const handleClick = pending ? onClick : undoable ? onUndo : onClick;
+
   // 三态文案：进行中是「取消」，可撤销时是「撤销」，其余是「增强提示词」。
   // 用户必须能从按钮本身看出再点一次会发生什么。
   const label = pending
@@ -49,39 +54,45 @@ export function PromptEnhanceButton({
     : undoable
       ? intl.formatMessage({ id: "chat.promptEnhance.undo" })
       : intl.formatMessage({ id: "chat.promptEnhance.title" });
+  // 调用方会常驻传入 disabledReason（空草稿/缺模型），只有按钮真的禁用时才把它当提示；
+  // 否则有草稿可点时仍会显示「请先输入…」，与按钮状态矛盾。
   const tooltip = pending
     ? intl.formatMessage({ id: "chat.promptEnhance.cancelDescription" })
     : undoable
       ? intl.formatMessage({ id: "chat.promptEnhance.undoDescription" })
-      : (disabledReason ?? intl.formatMessage({ id: "chat.promptEnhance.description" }));
+      : buttonDisabled && disabledReason
+        ? disabledReason
+        : intl.formatMessage({ id: "chat.promptEnhance.description" });
 
-  // 进行中与可撤销都必须可点：它们本身就是「停止」和「回退」的唯一入口。
-  const interactive = pending || undoable;
-  const handleClick = pending ? onClick : undoable ? onUndo : onClick;
+  const button = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-md"
+      data-testid="chat-prompt-enhance-trigger"
+      data-state={pending ? "pending" : undoable ? "undo" : "idle"}
+      aria-label={label}
+      aria-busy={pending || undefined}
+      disabled={buttonDisabled}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={handleClick}
+    >
+      {pending ? (
+        <Loader2 className="size-4 animate-spin" />
+      ) : undoable ? (
+        <Undo2 className="size-4" />
+      ) : (
+        <WandSparkles className="size-4" />
+      )}
+      <span className="sr-only">{label}</span>
+    </Button>
+  );
 
   return (
     <ControlHintTooltip title={tooltip}>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-md"
-        data-testid="chat-prompt-enhance-trigger"
-        data-state={pending ? "pending" : undoable ? "undo" : "idle"}
-        aria-label={label}
-        aria-busy={pending || undefined}
-        disabled={!interactive && disabled}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={handleClick}
-      >
-        {pending ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : undoable ? (
-          <Undo2 className="size-4" />
-        ) : (
-          <WandSparkles className="size-4" />
-        )}
-        <span className="sr-only">{label}</span>
-      </Button>
+      {/* 禁用按钮带 pointer-events-none 且不派发鼠标事件，提示必须挂在可接收指针的外层，
+          否则空草稿时悬停看不到「请先输入需要优化提示词」。 */}
+      {buttonDisabled ? <span className="inline-flex shrink-0">{button}</span> : button}
     </ControlHintTooltip>
   );
 }

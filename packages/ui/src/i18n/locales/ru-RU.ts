@@ -5200,8 +5200,7 @@ const ruRU: Record<string, string> = {
   "chat.stop": "Остановить",
   "chat.stop.short": "Стоп",
   "chat.promptEnhance.title": "Улучшить промпт",
-  "chat.promptEnhance.description":
-    "Доработать текущий черновик с помощью выбранной конфигурации модели.",
+  "chat.promptEnhance.description": "Оптимизировать ваш промпт",
   "chat.promptEnhance.cancel": "Отменить улучшение",
   "chat.promptEnhance.cancelDescription":
     "Нажмите ещё раз, чтобы отменить текущее улучшение промпта.",

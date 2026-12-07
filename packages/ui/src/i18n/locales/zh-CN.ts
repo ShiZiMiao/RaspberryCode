@@ -331,11 +331,11 @@ const zhCN: Record<string, string> = {
   "settings.source.retry": "重试",
   "settings.migration.currentWorkspaceDescription":
     "这里只作为可选筛选条件使用；不选择当前 workspace 时，会扫描全部 Claude 记录。",
-  "chat.promptEnhance.description": "使用当前选中的模型配置润色这条草稿。",
+  "chat.promptEnhance.description": "优化您的提示词",
   "settings.mcp.plugin.disabled": "插件未启用",
   "automations.workspace.label": "项目",
   "browser.elementPicker.popover.font": "字体",
-  "chat.promptEnhance.empty": "请先输入需要增强的提示词",
+  "chat.promptEnhance.empty": "请先输入需要优化提示词",
   "chat.promptEnhance.emptyResult": "模型没有返回可用的内容，请重试。",
   "settings.plugins.checkForUpdates": "检查更新",
   "settings.plugins.marketplace.searchResults": "匹配 {count} 个插件",

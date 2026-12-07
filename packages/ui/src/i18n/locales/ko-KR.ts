@@ -5109,7 +5109,7 @@ const koKR: Record<string, string> = {
   "chat.stop": "중지",
   "chat.stop.short": "중지",
   "chat.promptEnhance.title": "프롬프트 개선",
-  "chat.promptEnhance.description": "선택한 모델 구성으로 현재 초안을 다듬습니다.",
+  "chat.promptEnhance.description": "프롬프트를 최적화합니다",
   "chat.promptEnhance.cancel": "개선 취소",
   "chat.promptEnhance.cancelDescription": "현재 프롬프트 개선을 취소하려면 다시 클릭하세요.",
   "chat.promptEnhance.cancelled": "프롬프트 개선을 취소했습니다",
