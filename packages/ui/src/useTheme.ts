@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useSyncExternalStore } from "react";
 
 export type Theme = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
@@ -10,9 +10,10 @@ const LEGACY_THEME_MAP: Record<string, Theme> = {
 
 const STORAGE_KEY = "raspberrycode-theme";
 const BROWSER_THEME_SURFACE_ATTRIBUTE = "data-raspberrycode-browser-theme-surface";
+const SYSTEM_THEME_MEDIA_QUERY = "(prefers-color-scheme: dark)";
 
 function getSystemTheme(): ResolvedTheme {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return window.matchMedia(SYSTEM_THEME_MEDIA_QUERY).matches ? "dark" : "light";
 }
 
 export function resolveTheme(theme: Theme): ResolvedTheme {
@@ -21,6 +22,58 @@ export function resolveTheme(theme: Theme): ResolvedTheme {
   }
 
   return theme === "dark" ? "dark" : "light";
+}
+
+const subscribeToNothing = () => () => {};
+
+function getSystemThemeSnapshot(): ResolvedTheme {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return "light";
+  }
+
+  return window.matchMedia(SYSTEM_THEME_MEDIA_QUERY).matches ? "dark" : "light";
+}
+
+function subscribeToSystemTheme(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+
+  const mediaQuery = window.matchMedia(SYSTEM_THEME_MEDIA_QUERY);
+  if (typeof mediaQuery.addEventListener === "function") {
+    mediaQuery.addEventListener("change", onStoreChange);
+    return () => mediaQuery.removeEventListener("change", onStoreChange);
+  }
+
+  // 旧版 Electron/Chromium 只实现 addListener/removeListener。
+  if (typeof mediaQuery.addListener === "function") {
+    mediaQuery.addListener(onStoreChange);
+    return () => mediaQuery.removeListener(onStoreChange);
+  }
+
+  return () => {};
+}
+
+/**
+ * 渲染期使用的解析主题。
+ *
+ * `resolveTheme` 只读取当前 matchMedia 快照；Electron 把界面主题写进
+ * nativeTheme.themeSource 后，`prefers-color-scheme` 会在 IPC 完成后才变化。
+ * 若组件只在 props 变化时计算主题，切回“系统”后会一直停留在旧亮暗，直到刷新。
+ * 这里在 system 模式下订阅媒体查询变化，驱动用到主题的组件重新渲染。
+ */
+export function useResolvedTheme(theme: Theme): ResolvedTheme {
+  const systemTheme = useSyncExternalStore(
+    theme === "system" ? subscribeToSystemTheme : subscribeToNothing,
+    getSystemThemeSnapshot,
+    getSystemThemeSnapshot,
+  );
+
+  if (theme !== "system") {
+    return theme === "dark" ? "dark" : "light";
+  }
+
+  return systemTheme;
 }
 
 export function normalizeThemePreference(theme: Theme | string | null | undefined): Theme {

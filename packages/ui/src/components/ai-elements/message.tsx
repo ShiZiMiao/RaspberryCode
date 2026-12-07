@@ -113,7 +113,7 @@ import { useWorkspaceOpenInEditorTarget } from "@/hooks/useWorkspaceOpenInEditor
 import { useOptionalServices } from "@/hooks/useServices.js";
 import { useRaspberryCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
-import type { Theme } from "@/useTheme.js";
+import { useResolvedTheme, type Theme } from "@/useTheme.js";
 import { createRaspberryCodeFileCitationRemarkPlugin } from "@/lib/raspberrycodeFileCitationRemarkPlugin.js";
 import { windowsFileLinkEscapeRemarkPlugin } from "@/lib/windowsFileLinkEscapeRemarkPlugin.js";
 import { projectRaspberryCodeFileCitations } from "@/lib/raspberrycodeFileCitation.js";
@@ -1308,7 +1308,9 @@ function createStreamingRevealPlugin(state: StreamingRevealState) {
           // 行内 code 渲染器会把属性透传到 <code>，底色和文字一起按排期淡入。
           mergeRevealProperties(
             slot.node,
-            slot.start >= revealed ? nextRevealProperties() : { "data-raspberrycode-reveal": "settled" },
+            slot.start >= revealed
+              ? nextRevealProperties()
+              : { "data-raspberrycode-reveal": "settled" },
           );
           continue;
         }
@@ -1322,7 +1324,9 @@ function createStreamingRevealPlugin(state: StreamingRevealState) {
               type: "element",
               tagName: "span",
               properties:
-                cursor >= revealed ? nextRevealProperties() : { "data-raspberrycode-reveal": "settled" },
+                cursor >= revealed
+                  ? nextRevealProperties()
+                  : { "data-raspberrycode-reveal": "settled" },
               children: [{ type: "text", value: unit }],
             });
           }
@@ -1371,21 +1375,6 @@ const messageDefaultRemarkPlugins: PluggableList = Object.entries(defaultRemarkP
     return disableSingleTilde(plugin);
   },
 );
-
-function resolveMessageCodeTheme(
-  theme: Theme,
-  codePreviewSettings: { lightTheme: BundledTheme; darkTheme: BundledTheme },
-): BundledTheme {
-  if (theme === "system" && typeof window !== "undefined") {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? codePreviewSettings.darkTheme
-      : codePreviewSettings.lightTheme;
-  }
-
-  return theme === "dark"
-    ? codePreviewSettings.darkTheme
-    : codePreviewSettings.lightTheme;
-}
 
 export function buildMessageStreamdownRenderKey(params: {
   attachmentReaderEpoch?: number;
@@ -1964,12 +1953,14 @@ export const MessageResponse = memo(
     children,
   }: MessageResponseProps) => {
     const wrapLongLines = forceCodeWrap || codePreviewSettings.wrapLongLines;
+    const resolvedTheme = useResolvedTheme(theme);
     const rawMarkdown = useMemo(() => extractCodeText(children), [children]);
     const renderStreaming = streaming;
     const projectedCitationMarkdown = useMemo(
       () =>
         renderRaspberryCodeFileCitations
-          ? projectRaspberryCodeFileCitations(rawMarkdown, { streaming: renderStreaming }).visibleText
+          ? projectRaspberryCodeFileCitations(rawMarkdown, { streaming: renderStreaming })
+              .visibleText
           : rawMarkdown,
       [rawMarkdown, renderStreaming, renderRaspberryCodeFileCitations],
     );
@@ -2042,8 +2033,9 @@ export const MessageResponse = memo(
       [renderStreaming, streamdownMode, targetMarkdown.length],
     );
     const codeBlockTheme = useMemo(
-      () => resolveMessageCodeTheme(theme, codePreviewSettings),
-      [codePreviewSettings, theme],
+      () =>
+        resolvedTheme === "dark" ? codePreviewSettings.darkTheme : codePreviewSettings.lightTheme,
+      [codePreviewSettings.darkTheme, codePreviewSettings.lightTheme, resolvedTheme],
     );
     const shikiTheme = useMemo(
       () =>
