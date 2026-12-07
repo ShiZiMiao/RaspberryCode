@@ -29,7 +29,7 @@ import { GitPaneChangeCard } from "@/GitPaneChangeCard.js";
 import { getFileChangeFindState } from "@/GitPane/fileChangeFindSearch.js";
 import { logger } from "@/logger.js";
 import { useRaspberryCodeStore } from "@/store/StoreProvider.js";
-import { resolveTheme } from "@/useTheme.js";
+import { useResolvedTheme } from "@/useTheme.js";
 import { getWorkspaceFileRelativePath } from "@/workspace-file-tree/model.js";
 
 interface GitDiffLoadState {
@@ -88,7 +88,7 @@ export function GitPane({
     remoteTarget: workspaceOpenTarget.remoteTarget,
     workspaceIdentity,
   });
-  const resolvedTheme = resolveTheme(theme);
+  const resolvedTheme = useResolvedTheme(theme);
   const [expandedPath, setExpandedPath] = useState<string | null>(null);
   const [diffStateByKey, setDiffStateByKey] = useState<Record<string, GitDiffLoadState>>({});
   const diffGenerationRef = useRef(0);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CodeBlock, CodeBlockHeader } from "@/components/ai-elements/code-block.js";
 import { useRaspberryCodeStoreWithDefault } from "@/store/StoreProvider.js";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings.js";
-import { resolveTheme, type Theme } from "@/useTheme.js";
+import { useResolvedTheme, type Theme } from "@/useTheme.js";
 import { Checkbox } from "@/components/ui/checkbox.js";
 import { XIcon, TriangleAlertIcon, FolderIcon, SquareTerminalIcon, GlobeIcon } from "lucide-react";
 import {
@@ -42,6 +42,7 @@ export function ConfirmDialogHost() {
     (state) => state.codePreviewSettings,
     DEFAULT_CODE_PREVIEW_SETTINGS,
   );
+  const resolvedTheme = useResolvedTheme(theme);
   const pendingRequest = useConfirmDialogStore((state) => state.pendingRequest);
   const settleConfirmation = useConfirmDialogStore((state) => state.settleConfirmation);
   const startPreparation = useConfirmDialogStore((state) => state.startPreparation);
@@ -292,9 +293,7 @@ export function ConfirmDialogHost() {
           <CodeBlock
             {...displayedRequest.codeBlock}
             data-testid="confirm-dialog-code"
-            theme={
-              resolveTheme(theme) === "dark" ? codeSettings.darkTheme : codeSettings.lightTheme
-            }
+            theme={resolvedTheme === "dark" ? codeSettings.darkTheme : codeSettings.lightTheme}
             fontSizePx={codeSettings.fontSizePx}
             showLineNumbers
             wrapLongLines

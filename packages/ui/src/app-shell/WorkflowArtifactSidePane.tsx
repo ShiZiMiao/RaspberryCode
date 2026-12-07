@@ -29,7 +29,7 @@ import {
 import { joinFilePath } from "@/lib/path.js";
 import type { WorkflowArtifactSidePaneTab } from "@/lib/workspaceSidePane.js";
 import { useRaspberryCodeStoreWithDefault } from "@/store/StoreProvider.js";
-import { resolveTheme, type Theme } from "@/useTheme.js";
+import { useResolvedTheme, type Theme } from "@/useTheme.js";
 import type { PaneWorkspaceScope } from "@/v4/paneLayoutStore.js";
 import type { SessionLease } from "@/v4/sessionDataLayer.js";
 import { useConversationProjection } from "@/v4/useConversationProjection.js";
@@ -145,6 +145,7 @@ function WorkflowArtifactView({
   onRevealFileInTree?: (path: string) => void;
 }) {
   const { intl } = useRaspberryCodeIntl();
+  const resolvedTheme = useResolvedTheme(theme);
   const preset = isArtifactPresetKind(artifact.kind);
 
   // 版本步进器的落点。tab 上的 `version` 只是**打开时**的初始值（chip 从不带版本号，
@@ -321,7 +322,7 @@ function WorkflowArtifactView({
           loading={bytesState.loading}
           metadataLoading={metadataLoading}
           objectUrl={bytesState.objectUrl}
-          resolvedTheme={resolveTheme(theme)}
+          resolvedTheme={resolvedTheme}
           theme={theme}
           version={version}
           {...(localSourcePath === undefined ? {} : { localSourcePath })}

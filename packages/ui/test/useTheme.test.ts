@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyTheme, normalizeThemePreference } from "@/useTheme.js";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { applyTheme, normalizeThemePreference, useResolvedTheme, type Theme } from "@/useTheme.js";
 
 beforeEach(() => {
   document.head.innerHTML = "";
@@ -15,7 +16,49 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
+});
+
+describe("useResolvedTheme", () => {
+  it("显式主题直接返回，不读取系统偏好", () => {
+    const { result, rerender } = renderHook(
+      ({ theme }: { theme: Theme }) => useResolvedTheme(theme),
+      { initialProps: { theme: "dark" as Theme } },
+    );
+
+    expect(result.current).toBe("dark");
+
+    rerender({ theme: "light" });
+    expect(result.current).toBe("light");
+  });
+
+  it("system 模式订阅系统亮暗变化并重新渲染", () => {
+    let matches = true;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({
+        get matches() {
+          return matches;
+        },
+        addEventListener: (_event: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_event: string, listener: () => void) => listeners.delete(listener),
+      })),
+    );
+
+    const { result } = renderHook(() => useResolvedTheme("system"));
+    expect(result.current).toBe("dark");
+
+    act(() => {
+      matches = false;
+      for (const listener of listeners) {
+        listener();
+      }
+    });
+
+    expect(result.current).toBe("light");
+  });
 });
 
 describe("normalizeThemePreference", () => {

@@ -110,3 +110,10 @@ tokens (`light-dark(var(--diffs-token-light), var(--diffs-token-dark))`), so the
 tokens do not need to be regenerated and the viewer is not remounted. Explicit
 code themes keep their own appearance. Custom light/dark code themes from the
 Appearance settings still do not apply to default-theme blocks.
+
+Components that resolve a custom code theme use `useResolvedTheme`, which
+subscribes to `prefers-color-scheme` while the app theme is `system`. Electron
+updates `nativeTheme.themeSource` asynchronously, so the media query can still
+report the previous appearance during the first render after switching back to
+System; the subscription re-renders those components when the native theme sync
+completes, without requiring a reload.

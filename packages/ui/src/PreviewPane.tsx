@@ -42,7 +42,7 @@ import { OpenSplitButton } from "@/OpenSplitButton.js";
 import { logger } from "@/logger.js";
 import { useRaspberryCodeStore } from "@/store/StoreProvider.js";
 import { useCodeCommentPreviewStore } from "@/store/codeCommentPreviewStore.js";
-import { resolveTheme } from "@/useTheme.js";
+import { useResolvedTheme } from "@/useTheme.js";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -591,7 +591,7 @@ export function PreviewPane({
     scrollTop: 0,
   });
   const previousRenderHeavyContentRef = useRef(renderHeavyContent);
-  const resolvedTheme = resolveTheme(theme);
+  const resolvedTheme = useResolvedTheme(theme);
   const codeTheme =
     resolvedTheme === "dark" ? codePreviewSettings.darkTheme : codePreviewSettings.lightTheme;
   const imageSource = useMemo(() => resolvePreviewPaneImageSource(source), [source]);

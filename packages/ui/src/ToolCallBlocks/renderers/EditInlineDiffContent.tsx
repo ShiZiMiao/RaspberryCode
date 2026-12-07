@@ -1,5 +1,4 @@
 import { memo, useMemo } from "react";
-import type { BundledTheme } from "shiki";
 import {
   buildHighlightedLightweightDiffCode,
   getHighlightedLightweightDiffLine,
@@ -9,31 +8,12 @@ import { inferCodeLanguage, type PatchCodeViewerSource } from "@/lib/codeViewer.
 import { getPlainTextPatchPreviewLines } from "@/lib/patchDiffPreview.js";
 import type { CodePreviewSettings } from "@/lib/codePreviewSettings.js";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings.js";
-import type { Theme } from "@/useTheme.js";
+import { useResolvedTheme, type Theme } from "@/useTheme.js";
 
 export {
   buildHighlightedLightweightDiffCode as buildInlineDiffHighlightCode,
   getHighlightedLightweightDiffLine as getInlineDiffHighlightLine,
 };
-
-function resolveInlineDiffHighlightTheme(
-  theme: Theme | undefined,
-  codePreviewSettings: CodePreviewSettings,
-): BundledTheme {
-  if (theme === "system") {
-    if (typeof window !== "undefined") {
-      return window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? codePreviewSettings.darkTheme
-        : codePreviewSettings.lightTheme;
-    }
-
-    return codePreviewSettings.lightTheme;
-  }
-
-  return theme === "dark"
-    ? codePreviewSettings.darkTheme
-    : codePreviewSettings.lightTheme;
-}
 
 export const EditInlineDiffContent = memo(function EditInlineDiffContent({
   preview,
@@ -54,9 +34,11 @@ export const EditInlineDiffContent = memo(function EditInlineDiffContent({
     () => inferCodeLanguage(preview.path ?? preview.title, preview.patch),
     [preview.patch, preview.path, preview.title],
   );
+  const resolvedTheme = useResolvedTheme(theme);
   const highlightTheme = useMemo(
-    () => resolveInlineDiffHighlightTheme(theme, codePreviewSettings),
-    [codePreviewSettings, theme],
+    () =>
+      resolvedTheme === "dark" ? codePreviewSettings.darkTheme : codePreviewSettings.lightTheme,
+    [codePreviewSettings.darkTheme, codePreviewSettings.lightTheme, resolvedTheme],
   );
 
   return (
