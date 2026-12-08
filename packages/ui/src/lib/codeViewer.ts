@@ -149,6 +149,7 @@ const EXTENSION_TO_LANGUAGE: Record<string, BundledLanguage> = {
   cc: "cpp",
   cpp: "cpp",
   css: "css",
+  csv: "csv",
   diff: "diff",
   go: "go",
   h: "c",

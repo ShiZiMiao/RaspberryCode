@@ -1959,6 +1959,7 @@ const ruRU: Record<string, string> = {
   "codeBlock.mermaid.ariaLabel": "Диаграмма Mermaid",
   "codeBlock.wrapLines": "Перенос строк",
   "codeBlock.copyCode": "Копировать код",
+  "codeBlock.rainbowCsv.toggle": "Радужный CSV",
   "codeBlock.mermaid.empty": "Исходный код Mermaid пуст.",
   "codeBlock.mermaid.error": "Не удалось отрисовать диаграмму Mermaid",
   "codeBlock.mermaid.openPreview": "Открыть предпросмотр",

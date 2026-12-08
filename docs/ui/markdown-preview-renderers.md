@@ -99,6 +99,19 @@ Keep new markdown block styling in these renderer components when possible.
 `MessageResponse` should stay focused on connecting Streamdown component names to
 the local renderers.
 
+## Rainbow CSV code blocks
+
+CSV fenced code blocks use Shiki's built-in `csv` grammar, which colors each
+comma-separated column with the active code theme's rainbow scopes. The
+conversation area always renders CSV with this grammar and has no toggle.
+
+The right-side Preview Pane reuses the same Shiki grammar for `.csv` files and
+exposes a rainbow toggle at the top-right of the content area. The toggle is
+hidden by default, fades to 80% opacity while hovered or focused, and hides
+again when the pointer leaves. Turning it off switches the same file to the
+`log` grammar (plain text) without changing the file content. The toggle is
+local to each preview and defaults to on.
+
 ## Code block theme sync
 
 Code blocks that do not receive an explicit shiki theme follow the application

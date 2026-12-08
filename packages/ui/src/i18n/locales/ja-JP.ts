@@ -1979,6 +1979,7 @@ const jaJP: Record<string, string> = {
   "codeBlock.mermaid.ariaLabel": "Mermaid 図",
   "codeBlock.wrapLines": "行を折り返す",
   "codeBlock.copyCode": "コードをコピー",
+  "codeBlock.rainbowCsv.toggle": "レインボー CSV",
   "codeBlock.mermaid.empty": "Mermaid のソースが空です。",
   "codeBlock.mermaid.error": "Mermaid 図をレンダリングできませんでした",
   "codeBlock.mermaid.openPreview": "プレビューを開く",

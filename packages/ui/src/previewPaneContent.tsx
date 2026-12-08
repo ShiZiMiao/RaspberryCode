@@ -261,6 +261,7 @@ export function PreviewPaneContent({
       <CodeContent
         code={source.content}
         language={source.language}
+        rainbowCsv
         codePreviewSettings={codePreviewSettings}
         codeTheme={codeTheme}
         theme={theme}
@@ -494,6 +495,7 @@ export function PreviewPaneContent({
     <CodeContent
       code={filePreview.content}
       language={fileLanguage}
+      rainbowCsv={source.type !== "code-review"}
       codePreviewSettings={codePreviewSettings}
       codeTheme={codeTheme}
       theme={theme}

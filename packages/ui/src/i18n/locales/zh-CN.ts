@@ -2650,6 +2650,7 @@ const zhCN: Record<string, string> = {
   "codeBlock.mermaid.ariaLabel": "Mermaid 图表",
   "codeBlock.wrapLines": "自动换行",
   "codeBlock.copyCode": "复制代码",
+  "codeBlock.rainbowCsv.toggle": "彩虹 CSV",
   "codeBlock.mermaid.openPreview": "放大查看",
   "codeBlock.mermaid.previewDescription": "可缩放和平移的 Mermaid 图表预览。",
   "codeBlock.mermaid.zoomIn": "放大",

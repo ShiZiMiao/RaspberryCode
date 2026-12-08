@@ -2837,6 +2837,7 @@ const enUS: Record<string, string> = {
   "codeBlock.mermaid.ariaLabel": "Mermaid diagram",
   "codeBlock.wrapLines": "Wrap lines",
   "codeBlock.copyCode": "Copy code",
+  "codeBlock.rainbowCsv.toggle": "Rainbow CSV",
   "codeBlock.mermaid.openPreview": "Open preview",
   "codeBlock.mermaid.previewDescription": "Zoomable and pannable Mermaid diagram preview.",
   "codeBlock.mermaid.zoomIn": "Zoom in",

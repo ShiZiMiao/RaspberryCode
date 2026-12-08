@@ -1918,6 +1918,7 @@ const koKR: Record<string, string> = {
   "codeBlock.mermaid.ariaLabel": "Mermaid 다이어그램",
   "codeBlock.wrapLines": "줄 바꿈",
   "codeBlock.copyCode": "코드 복사",
+  "codeBlock.rainbowCsv.toggle": "레인보우 CSV",
   "codeBlock.mermaid.empty": "Mermaid 소스가 비어 있습니다.",
   "codeBlock.mermaid.error": "Mermaid 다이어그램을 렌더링하지 못했습니다",
   "codeBlock.mermaid.openPreview": "미리 보기 열기",
