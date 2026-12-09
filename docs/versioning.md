@@ -237,3 +237,4 @@ R2 作为后续备选：`scripts/publish-r2.mjs` 已预留（生成 `releases.at
 | 2026-11-18 | `0.2.5` | PATCH（自有功能） | 输入框「增强提示词」（三态 idle/pending/undo，走 workspace/generateText）；轮尾「重新生成」入口与本轮用量 chip（`turnHeader.usage`，live/cold 双路径归约，缺席不落 0） |
 | 2026-11-27 | `0.2.10` | PATCH（自有修复） | 默认更新镜像切换为自建 `https://ghm.shizimiao.cc.cd/`，并改为路径式拼接（`https://<mirror>/<owner>/<repo>/...`）；客户端自更新与远程资产下载同步生效，直连兜底不变 |
 | 2026-11-30 | `0.3.0` | MINOR（同步上游） | 工具分组对齐上游跨类型连续摘要分组：移除 Explore/Terminal/Changes 三个分组设置与旧同类聚合 renderer，接入思考 + Explore/Run/Change/Session 摘要统计；保留本地 CUA 分组、消息编辑/回退与下一步输入预测；清理旧分组 i18n、测试、E2E 与文档 |
+| 2026-12-08 | `0.3.1` | PATCH（自有小更新） | 新增跨项目全局记忆与远程同步；CUA 零打扰策略与独立桌面 Beta 预览标签页；粉彩 1.1 图标（叶片降饱和）；代码块主题跟随界面主题、深色表头对比度与 CSV 预览彩虹列；Token 用量缓存归因口径统一；任务栏未读角标恢复本次运行基线；取消自定义服务端点与更新源仓库设置；预留 R2 发布同步脚本 |

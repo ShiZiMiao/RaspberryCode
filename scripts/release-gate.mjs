@@ -267,7 +267,10 @@ if (!existsSync(unpackedAsar)) {
       // 这些标记代表近期修复真的在包里。新增重要修复时在此登记，
       // 防止「改了源码但产物没重编」这类问题再次静默通过。
       const requiredMarkers = [
-        ["镜像重定向装在 updater session", "mirror redirect installed"],
+        // 修复原因（2026-12-08）：4cf6e071 把日志文案从 "mirror redirect installed"
+        // 改为 "source redirect installed"（镜像已扩展为通用更新源重定向），门禁标记未同步，
+        // 导致 0.3.1 产物明明包含该逻辑却被误判为旧 out/。标记必须跟随源码实际文案。
+        ["镜像重定向装在 updater session", "source redirect installed"],
         ["按阶段切换代理", "update session proxy ->"],
         ["代理同步注册", "registerUpdateSessionProxySync"],
         ["下载降级重试", "retry via"],

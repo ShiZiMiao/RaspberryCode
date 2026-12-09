@@ -385,8 +385,11 @@ describe("全局工作流中枢 E2E", () => {
     );
     const order = await browser.execute(
       (globalTid: string, projectTid: string) => {
-        const globalEl = document.querySelector<HTMLElement>(`[data-testid="${globalTid}"]`);
-        const projectEl = document.querySelector<HTMLElement>(`[data-testid="${projectTid}"]`);
+        // 修复原因：项目组 testid 含 workspace 路径，Windows 反斜杠会让
+        // `[data-testid="..."]` 成为非法 CSS 选择器；改为遍历 dataset 精确匹配。
+        const all = Array.from(document.querySelectorAll<HTMLElement>("[data-testid]"));
+        const globalEl = all.find((element) => element.dataset.testid === globalTid);
+        const projectEl = all.find((element) => element.dataset.testid === projectTid);
         if (!globalEl || !projectEl) return null;
         // Node.DOCUMENT_POSITION_FOLLOWING = 4：project 在 global 之后。
         return (globalEl.compareDocumentPosition(projectEl) & 4) !== 0
@@ -958,6 +961,9 @@ describe("直接启动 E2E", () => {
   // 会话里唯一在跑的是一条工作流时，点徽标不展开状态胶囊，直接打开该 run 的详情 side tab。
   it("唯一在跑的工作流：Activity 胶囊展开后从运行行打开详情 side tab", async function () {
     this.timeout(180000);
+    // 修复原因：本用例依赖 world.run("sleep") 让 run 停留在 running，而 sleep 是 POSIX 命令；
+    // Windows 上 run 会立即失败，无法构造 running 现场。按用例注释约定只在 macOS/Linux 运行。
+    if (process.platform === "win32") this.skip();
 
     await prepareHubCase();
 
@@ -1084,6 +1090,8 @@ describe("直接启动 E2E", () => {
   // 不再把一条已经没有东西在它下面跑的界挂成实时读数。
   it("并发芯片：在跑的 run 就地调小界后显示「最大并发数 N」，run 完成后芯片离开", async function () {
     this.timeout(180000);
+    // 修复原因：同「唯一在跑的工作流」，依赖 POSIX sleep 构造 running 现场，Windows 上无法成立。
+    if (process.platform === "win32") this.skip();
 
     await prepareHubCase();
 

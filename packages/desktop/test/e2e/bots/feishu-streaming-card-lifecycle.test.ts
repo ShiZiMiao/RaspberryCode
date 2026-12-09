@@ -25,7 +25,9 @@ type RecordedRequest = {
 };
 
 const FIXTURE_URL = new URL(
-  "../../fixtures/bots/feishu-streaming-card-lifecycle.json",
+  // 修复原因：fixture 实际位于 test/e2e/fixtures/bots/，从 test/e2e/bots/ 只需上跳一级；
+  // 原路径多上跳一级落到 test/fixtures/bots/，导致 E2E 必然 ENOENT。
+  "../fixtures/bots/feishu-streaming-card-lifecycle.json",
   import.meta.url,
 );
 

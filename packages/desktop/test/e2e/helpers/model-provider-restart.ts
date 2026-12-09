@@ -34,6 +34,22 @@ const CREDENTIALS_FILE = paths.credentialsFile;
 const ONBOARDING_RECORD_FILE = join(paths.appDataDir, "onboarding-record.json");
 const BIGMODEL_E2E_USER_ID = "bigmodel-e2e-user";
 async function currentComposerRecentKey(): Promise<string> {
+  // 修复原因：workspace 注册与草稿 owner 落库是异步的，冷启动/高负载下会晚于调用点；
+  // 原来直接抛「未就绪」会把时序问题误报成产品失败。这里等待状态出现，超时才失败。
+  await browser.waitUntil(
+    async () =>
+      browser.execute((workspacePath) => {
+        const state = (
+          window as Window & {
+            __raspberrycodeSessionStoreE2E?: {
+              getState(): { workspaces: Record<string, { draftProjectId?: string | null }> };
+            };
+          }
+        ).__raspberrycodeSessionStoreE2E?.getState().workspaces[workspacePath];
+        return Boolean(state);
+      }, paths.workspace),
+    { timeout: 30_000, timeoutMsg: `当前工作区草稿状态未就绪: ${paths.workspace}` },
+  );
   return browser.execute((workspacePath) => {
     // 首次草稿可能尚无导航缓存；直接读当前草稿 owner，不能用旧 workspace 键或猜测项目。
     const state = (
