@@ -217,7 +217,7 @@ R2 作为后续备选：`scripts/publish-r2.mjs` 已预留（生成 `releases.at
 9. 打 tag `v<version>` 并推送；创建 GitHub Release，**必须上传以下资产**：
    - Windows：`RaspberryCode-<version>-win-x64.exe`、`RaspberryCode-<version>-win-x64.exe.blockmap`（差量更新用）、`latest.yml`（自更新清单）；ARM64 另发 `RaspberryCode-<version>-win-arm64.exe` 与 `.blockmap`，**不要覆盖 `latest.yml`**
    - macOS：`RaspberryCode-<version>-mac-x64.dmg`、`RaspberryCode-<version>-mac-arm64.dmg`，以及自动更新所需的 `RaspberryCode-<version>-mac-<arch>.zip`、`.zip.blockmap` 和合并后的 `latest-mac.yml`
-   - Linux：`RaspberryCode-<version>-linux-<arch>.AppImage`、`.deb`、`.rpm`、`.pkg.tar.zst`，以及 `latest-linux.yml` / `latest-linux-arm64.yml`
+   - Linux：`RaspberryCode-<version>-linux-<arch>.AppImage`、`.deb`、`.rpm`、`.pkg.tar.zst`，以及合并后的 `latest-linux.yml`（双架构共用）
    - Source Server：`source-server-release.json` 与四个平台 `raspberrycode-server-*.tar.gz`
 10. 发布后自查：`latest.yml` 里的 `version` 与 tag 一致、`sha512` 与实际文件匹配；
     镜像上 `releases.atom` 的 tag 与 `releases/latest` 的 `tag_name` 一致。
@@ -250,7 +250,9 @@ sudo xattr -rd com.apple.quarantine /Applications/RaspberryCode.app
 ### Linux 客户端与 Windows ARM64 构建（GitHub Actions）
 
 - `Build Linux Client`：在 `ubuntu-latest`（x64）与 `ubuntu-24.04-arm`（arm64）上构建
-  AppImage / deb / rpm / pacman，并上传 `latest-linux.yml` / `latest-linux-arm64.yml`。
+  AppImage / deb / rpm / pacman，两个架构的更新清单合并成一份 `latest-linux.yml`。
+  客户端 updater 已把 Linux channel 前缀固定为 `-linux`，arm64 也读这份清单，
+  再按文件名中的 `arm64` 选择对应 AppImage。
   runner 标签只是构建机镜像，产物目标仍是 `linux-x64` / `linux-arm64`。
 - `Build Windows ARM64`：在 `windows-2022` 上交叉构建 arm64 NSIS 安装包。
   只上传 `.exe` 与 `.exe.blockmap`，不上传 `latest.yml`——Windows 更新清单不分架构，
