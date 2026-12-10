@@ -1002,4 +1002,51 @@ describe("SSHBackend", () => {
       consoleErrorSpy.mockRestore();
     }
   });
+
+  it("POSIX 探测失败后应回退到 PowerShell 探测并切换 Windows 策略", async () => {
+    const backend = new SSHBackend({
+      host: "example.com",
+      username: "root",
+      password: "secret",
+    });
+    const executedCommands: string[] = [];
+    const fakeClient = {
+      exec: (
+        command: string,
+        callback: (error: Error | null, channel: FakeExecChannel) => void,
+      ) => {
+        executedCommands.push(command);
+        const channel = new FakeExecChannel();
+        callback(null, channel);
+        if (command.startsWith("/bin/sh -c")) {
+          emitExecResult(channel, {
+            stderr: "'/bin/sh' is not recognized as an internal or external command",
+            exitCode: 1,
+          });
+          return;
+        }
+        emitExecResult(channel, { stdout: "platform=win32\narch=X64\n", exitCode: 0 });
+      },
+    };
+    const mutableBackend = backend as unknown as {
+      client: typeof fakeClient;
+      connected: boolean;
+    };
+    mutableBackend.client = fakeClient;
+    mutableBackend.connected = true;
+
+    await expect(backend.detect()).resolves.toEqual({ platform: "win32", arch: "x64" });
+    expect(backend.shellStrategy.kind).toBe("windows");
+    expect(executedCommands[0]).toMatch(/^\/bin\/sh -c /u);
+    expect(executedCommands[1]).toMatch(
+      /^powershell -NoProfile -NonInteractive -EncodedCommand /u,
+    );
+
+    // 探测完成后，后续 exec 必须使用 PowerShell 包装，而不是继续走 /bin/sh。
+    const stream = await backend.exec("Write-Output 'hi'");
+    await new Promise<void>((resolve) => stream.onClose(() => resolve()));
+    expect(executedCommands[2]).toMatch(
+      /^powershell -NoProfile -NonInteractive -EncodedCommand /u,
+    );
+  });
 });

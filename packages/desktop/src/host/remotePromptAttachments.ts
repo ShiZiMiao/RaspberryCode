@@ -1,10 +1,19 @@
 import type { IRemoteBackend, RemoteUploadOptions } from "@raspberrycode/server/remote";
-import { quotePosixPathArg } from "@raspberrycode/server/remote/posixShell.js";
+import {
+  POSIX_SHELL_STRATEGY,
+  type RemoteShellStrategy,
+} from "@raspberrycode/server/remote/posixShell.js";
 import type { TraceId, RaspberryCodePromptAttachment } from "@raspberrycode/shared";
 import { randomUUID } from "node:crypto";
 
 export const REMOTE_PROMPT_ATTACHMENT_ROOT = "~/.raspberrycode/tmp/prompt-attachments";
 const REMOTE_PROMPT_ATTACHMENT_RELATIVE_ROOT = ".raspberrycode/tmp/prompt-attachments";
+
+type AttachmentBackend = Pick<IRemoteBackend, "exec" | "upload" | "shellStrategy">;
+
+function attachmentShellStrategy(backend: AttachmentBackend): RemoteShellStrategy {
+  return backend.shellStrategy ?? POSIX_SHELL_STRATEGY;
+}
 
 export interface RemotePromptAttachmentMaterializeInput {
   taskId?: string;
@@ -22,7 +31,7 @@ export interface RemotePromptAttachmentMaterializeResult {
 export async function materializeRemotePromptAttachments(
   input: RemotePromptAttachmentMaterializeInput,
   options: {
-    backend: Pick<IRemoteBackend, "exec" | "upload">;
+    backend: AttachmentBackend;
     uploadOptions?: RemoteUploadOptions;
   },
 ): Promise<RemotePromptAttachmentMaterializeResult> {
@@ -103,27 +112,55 @@ export async function materializeRemotePromptAttachments(
 
 /** eager staging 删除入口；只允许操作附件私有根目录下的路径。 */
 export async function cleanupRemotePromptAttachment(
-  backend: Pick<IRemoteBackend, "exec">,
+  backend: AttachmentBackend,
   remotePath: string,
 ): Promise<void> {
   const root = await resolveRemotePromptAttachmentRoot(backend);
   if (!isRemotePromptAttachmentPath(remotePath, root)) return;
+  const strategy = attachmentShellStrategy(backend);
   const remoteDir = remoteDirname(remotePath);
+  if (strategy.kind === "windows") {
+    await waitForRemoteCommand(
+      backend,
+      strategy.chain([
+        strategy.remove(remotePath),
+        `Remove-Item -LiteralPath ${strategy.quotePath(remoteDir)} -Force -ErrorAction SilentlyContinue`,
+      ]),
+    );
+    return;
+  }
   await waitForRemoteCommand(
     backend,
-    `rm -f ${quotePosixPathArg(remotePath)} && rmdir ${quotePosixPathArg(remoteDir)} 2>/dev/null || true`,
+    `rm -f ${strategy.quotePath(remotePath)} && rmdir ${strategy.quotePath(remoteDir)} 2>/dev/null || true`,
   );
 }
 
 /** host 重建后回收无 renderer 持有者的历史暂存附件。 */
 export async function cleanupStaleRemotePromptAttachments(
-  backend: Pick<IRemoteBackend, "exec">,
+  backend: AttachmentBackend,
   olderThanMinutes = 24 * 60,
 ): Promise<void> {
   const root = await resolveRemotePromptAttachmentRoot(backend);
+  const strategy = attachmentShellStrategy(backend);
+  const minutes = Math.max(1, Math.floor(olderThanMinutes));
+  if (strategy.kind === "windows") {
+    const quotedRoot = strategy.quotePath(root);
+    await waitForRemoteCommand(
+      backend,
+      [
+        `$root = ${quotedRoot}`,
+        "if (Test-Path -LiteralPath $root) {",
+        `  $cutoff = (Get-Date).AddMinutes(-${minutes})`,
+        "  Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $cutoff } | Remove-Item -Force -ErrorAction SilentlyContinue",
+        "  Get-ChildItem -LiteralPath $root -Recurse -Directory -Force -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Where-Object { -not (Get-ChildItem -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue) } | Remove-Item -Force -ErrorAction SilentlyContinue",
+        "}",
+      ].join("\n"),
+    );
+    return;
+  }
   await waitForRemoteCommand(
     backend,
-    `if [ -d ${quotePosixPathArg(root)} ]; then find ${quotePosixPathArg(root)} -type f -mmin +${Math.max(1, Math.floor(olderThanMinutes))} -delete; find ${quotePosixPathArg(root)} -mindepth 1 -depth -type d -empty -delete; fi`,
+    `if [ -d ${strategy.quotePath(root)} ]; then find ${strategy.quotePath(root)} -type f -mmin +${minutes} -delete; find ${strategy.quotePath(root)} -mindepth 1 -depth -type d -empty -delete; fi`,
   );
 }
 
@@ -143,32 +180,47 @@ export function buildRemotePromptAttachmentPath(params: {
 }
 
 async function ensureRemotePromptAttachmentDirectory(
-  backend: Pick<IRemoteBackend, "exec">,
+  backend: AttachmentBackend,
   remotePath: string,
   root: string,
 ): Promise<void> {
+  const strategy = attachmentShellStrategy(backend);
   const remoteDir = remoteDirname(remotePath);
   const privateDirs = collectRemotePromptAttachmentPrivateDirs(remoteDir, root);
   // prompt 附件可能包含剪贴板、图片和本地文件内容，不能落在公共 /tmp；远端物化前先创建用户私有目录并收紧权限。
+  if (strategy.kind === "windows") {
+    await waitForRemoteCommand(backend, strategy.mkdir(remoteDir));
+    return;
+  }
   const command = [
-    `mkdir -p ${quotePosixPathArg(remoteDir)}`,
-    `command chmod 700 ${privateDirs.map((dir) => quotePosixPathArg(dir)).join(" ")}`,
+    strategy.mkdir(remoteDir),
+    `command chmod 700 ${privateDirs.map((dir) => strategy.quotePath(dir)).join(" ")}`,
   ].join(" && ");
   await waitForRemoteCommand(backend, command);
 }
 
 async function lockDownRemotePromptAttachmentFile(
-  backend: Pick<IRemoteBackend, "exec">,
+  backend: AttachmentBackend,
   remotePath: string,
 ): Promise<void> {
-  await waitForRemoteCommand(backend, `command chmod 600 ${quotePosixPathArg(remotePath)}`);
+  const strategy = attachmentShellStrategy(backend);
+  if (strategy.kind === "windows") {
+    // Windows 没有 POSIX 权限位；附件目录位于用户 profile 下，ACL 已限制为当前用户。
+    return;
+  }
+  await waitForRemoteCommand(backend, `command chmod 600 ${strategy.quotePath(remotePath)}`);
 }
 
-async function resolveRemotePromptAttachmentRoot(
-  backend: Pick<IRemoteBackend, "exec">,
-): Promise<string> {
-  const homeDir = await readRemoteCommandStdout(backend, 'printf %s "$HOME"');
-  const normalizedHome = homeDir.trim().replace(/\/+$/u, "");
+async function resolveRemotePromptAttachmentRoot(backend: AttachmentBackend): Promise<string> {
+  const strategy = attachmentShellStrategy(backend);
+  const homeDir = await readRemoteCommandStdout(backend, strategy.homeDirProbe());
+  const normalizedHome = homeDir.trim().replace(/[\\/]+$/u, "");
+  if (strategy.kind === "windows") {
+    if (!/^[A-Za-z]:[\\/]/u.test(normalizedHome)) {
+      throw new Error("remote USERPROFILE is not an absolute path");
+    }
+    return `${normalizedHome}\\${REMOTE_PROMPT_ATTACHMENT_RELATIVE_ROOT.replaceAll("/", "\\")}`;
+  }
   if (!normalizedHome.startsWith("/")) {
     throw new Error("remote HOME is not an absolute path");
   }
@@ -232,7 +284,9 @@ function isRemotePromptAttachmentPath(path: string, remoteRoot: string): boolean
 }
 
 function isPathInRoot(path: string, root: string): boolean {
-  return path === root || path.startsWith(`${root}/`);
+  const normalizedPath = path.replaceAll("\\", "/");
+  const normalizedRoot = root.replaceAll("\\", "/");
+  return normalizedPath === normalizedRoot || normalizedPath.startsWith(`${normalizedRoot}/`);
 }
 
 function remoteDirname(remotePath: string): string {

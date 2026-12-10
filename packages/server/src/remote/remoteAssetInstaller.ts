@@ -16,7 +16,11 @@ import {
   type RemoteAssetDeployOptions,
   waitForClose,
 } from "@raspberrycode/server/remote/deployShared.js";
-import { quotePosixPathArg, quotePosixShellArg } from "@raspberrycode/server/remote/posixShell.js";
+import {
+  quotePosixPathArg,
+  quotePosixShellArg,
+  WINDOWS_SHELL_STRATEGY,
+} from "@raspberrycode/server/remote/posixShell.js";
 import {
   buildComponentArtifactUrlCandidates,
   buildReleaseAssetUrlCandidates,
@@ -204,6 +208,9 @@ export function buildRemoteChecksumCommand(params: {
   tool: RemoteSha256Tool;
   filePath: string;
 }): string {
+  if (params.tool === "get-filehash") {
+    return `(Get-FileHash -LiteralPath ${WINDOWS_SHELL_STRATEGY.quotePath(params.filePath)} -Algorithm SHA256).Hash.ToLower()`;
+  }
   const file = quotePosixPathArg(params.filePath);
   if (params.tool === "sha256sum") {
     return `checksum_output=$(sha256sum ${file}) && printf '%s' "\${checksum_output%% *}"`;
@@ -212,6 +219,40 @@ export function buildRemoteChecksumCommand(params: {
     return `checksum_output=$(shasum -a 256 ${file}) && printf '%s' "\${checksum_output%% *}"`;
   }
   return `checksum_output=$(openssl dgst -sha256 ${file}) && printf '%s' "\${checksum_output##* }"`;
+}
+
+/**
+ * Windows 原生远端的归档下载：curl.exe 逐 URL 尝试，Get-FileHash 校验。
+ * 与 POSIX 版本共用同一份 URL 候选与 sha256 语义，只是不依赖 awk/wc/date。
+ */
+export function buildWindowsRemoteArtifactDownloadCommand(params: {
+  urls: string[];
+  outputPath: string;
+  progressLabel: string;
+  expectedSha256?: string;
+}): string {
+  const output = WINDOWS_SHELL_STRATEGY.quotePath(params.outputPath);
+  const urls = params.urls.map((url) => WINDOWS_SHELL_STRATEGY.quoteArg(url)).join(", ");
+  const expectedSha256 = params.expectedSha256?.trim().toLowerCase();
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    `$urls = @(${urls})`,
+    "$ok = $false",
+    "foreach ($url in $urls) {",
+    `  Remove-Item -LiteralPath ${output} -Force -ErrorAction SilentlyContinue`,
+    `  curl.exe -fL --retry 2 --connect-timeout 20 -o ${output} $url`,
+    "  if ($LASTEXITCODE -ne 0) { continue }",
+    ...(expectedSha256
+      ? [
+          `  $hash = (Get-FileHash -LiteralPath ${output} -Algorithm SHA256).Hash.ToLower()`,
+          `  if ($hash -ne ${WINDOWS_SHELL_STRATEGY.quoteArg(expectedSha256)}) { [Console]::Error.WriteLine(${WINDOWS_SHELL_STRATEGY.quoteArg(`[remote-assets] sha256 mismatch for ${params.progressLabel}: expected=${expectedSha256}, actual=$hash`)}); continue }`,
+        ]
+      : []),
+    "  $ok = $true",
+    "  break",
+    "}",
+    "if (-not $ok) { exit 1 }",
+  ].join("\n");
 }
 
 export class LocalUploadAssetInstaller implements RemoteAssetInstaller {

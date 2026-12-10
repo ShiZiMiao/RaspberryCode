@@ -1,8 +1,9 @@
 import type { IRemoteBackend, StdioStream } from "@raspberrycode/server/remote/backend.js";
+import { getRemoteShellStrategy } from "@raspberrycode/server/remote/backend.js";
 import { waitForClose } from "@raspberrycode/server/remote/deployShared.js";
 
 export type RemoteDownloadTool = "curl" | "wget";
-export type RemoteSha256Tool = "sha256sum" | "shasum" | "openssl";
+export type RemoteSha256Tool = "sha256sum" | "shasum" | "openssl" | "get-filehash";
 
 export interface RemoteAssetTools {
   download: RemoteDownloadTool;
@@ -24,7 +25,9 @@ export async function detectRemoteTarTool(
 ): Promise<"tar"> {
   loggers.log("[remote-assets] preflight: checking remote archive tools");
   const stream = await backend.exec(
-    "tar_tool=; if command -v tar >/dev/null 2>&1; then tar_tool=tar; fi; printf 'tar=%s\\n' \"$tar_tool\"",
+    getRemoteShellStrategy(backend).kind === "windows"
+      ? "if (Get-Command tar.exe -ErrorAction SilentlyContinue) { Write-Output 'tar=tar' } else { Write-Output 'tar=' }"
+      : "tar_tool=; if command -v tar >/dev/null 2>&1; then tar_tool=tar; fi; printf 'tar=%s\\n' \"$tar_tool\"",
   );
   const stdoutPromise = collectStdout(stream);
   await waitForClose(stream);
@@ -39,7 +42,11 @@ export async function detectRemoteAssetTools(
 ): Promise<RemoteAssetTools> {
   loggers.log("[remote-assets] preflight: checking remote download tools");
 
-  const stream = await backend.exec(buildPreflightCommand());
+  const stream = await backend.exec(
+    getRemoteShellStrategy(backend).kind === "windows"
+      ? buildWindowsPreflightCommand()
+      : buildPreflightCommand(),
+  );
   const stdoutPromise = collectStdout(stream);
   await waitForClose(stream);
   const stdout = await stdoutPromise;
@@ -85,6 +92,18 @@ function buildPreflightCommand(): string {
   ].join("; ");
 }
 
+function buildWindowsPreflightCommand(): string {
+  return [
+    "$download = if (Get-Command curl.exe -ErrorAction SilentlyContinue) { 'curl' } else { '' }",
+    "$tar = if (Get-Command tar.exe -ErrorAction SilentlyContinue) { 'tar' } else { '' }",
+    "$sha = if (Get-Command Get-FileHash -ErrorAction SilentlyContinue) { 'get-filehash' } else { '' }",
+    "Write-Output \"download=$download\"",
+    "Write-Output \"tar=$tar\"",
+    "Write-Output \"sha256=$sha\"",
+    "Write-Output 'progress=basic'",
+  ].join("\n");
+}
+
 function parseToolLines(stdout: string): Record<string, string> {
   const values: Record<string, string> = {};
   for (const line of stdout.split("\n")) {
@@ -102,7 +121,9 @@ function parseDownloadTool(value?: string): RemoteDownloadTool | null {
 }
 
 function parseSha256Tool(value?: string): RemoteSha256Tool | null {
-  return value === "sha256sum" || value === "shasum" || value === "openssl" ? value : null;
+  return value === "sha256sum" || value === "shasum" || value === "openssl" || value === "get-filehash"
+    ? value
+    : null;
 }
 
 async function collectStdout(stream: StdioStream): Promise<string> {

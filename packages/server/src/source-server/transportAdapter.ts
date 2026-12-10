@@ -10,6 +10,8 @@ import {
   type RemoteTarget,
 } from "@raspberrycode/shared";
 import type { IRemoteBackend } from "@raspberrycode/server/remote/backend.js";
+import { getRemoteShellStrategy } from "@raspberrycode/server/remote/backend.js";
+import type { RemoteShellStrategy } from "@raspberrycode/server/remote/posixShell.js";
 import { createRemoteBackend } from "@raspberrycode/server/remote/create-backend.js";
 import { resolveRemoteServerBase } from "@raspberrycode/server/remote/deployShared.js";
 import { detectRemoteTarTool } from "@raspberrycode/server/remote/remoteAssetPreflight.js";
@@ -257,6 +259,9 @@ class BackendSourceServerTransportAdapter implements SourceServerTransportAdapte
   ): Promise<void> {
     throwIfAborted(context.signal);
     const backend = await this.getBackend(target);
+    if (getRemoteShellStrategy(backend).kind === "windows") {
+      return await this.installReleaseWindows(target, release, context, options, backend);
+    }
     const operationId = `${process.pid}-${Date.now()}`;
     const serverRoot = await resolveRemoteServerBase(backend);
     const rootShell = toQuotedShellRoot(serverRoot);
@@ -400,6 +405,130 @@ class BackendSourceServerTransportAdapter implements SourceServerTransportAdapte
     });
   }
 
+  /**
+   * Windows 原生远端的 archive 安装：PowerShell staging + bsdtar 解压 + CLI update。
+   * 与 POSIX 路径共用同一份 release 资产与 CLI 更新事务，只是 shell 原语不同。
+   */
+  private async installReleaseWindows(
+    target: RemoteTarget,
+    release: ServerReleaseAsset,
+    context: TransportContext,
+    options: SourceServerInstallOrUpdateOptions,
+    backend: IRemoteBackend,
+  ): Promise<void> {
+    const strategy = getRemoteShellStrategy(backend);
+    const operationId = `${process.pid}-${Date.now()}`;
+    const serverRoot = await resolveRemoteServerBase(backend);
+    const bootstrapRoot = strategy.joinPath(serverRoot, `.bootstrap-${operationId}`);
+    const bootstrapDir = strategy.joinPath(bootstrapRoot, "extract");
+    const remoteArchive = strategy.joinPath(bootstrapRoot, "raspberrycode-server.zip");
+    const cleanupCommand = strategy.remove(bootstrapRoot, { recursive: true });
+    const prepareBootstrapRoot = async (): Promise<void> => {
+      const result = await collectCommand(
+        await backend.exec(
+          buildWindowsPrepareBootstrapRootCommand(strategy, serverRoot, bootstrapRoot),
+        ),
+      );
+      if (result.exitCode !== 0) {
+        throw new Error(result.stderr.trim() || "Source Server bootstrap staging failed");
+      }
+    };
+    const remoteDownload =
+      target.kind === "ssh" &&
+      normalizeRemoteAssetInstallMode(target.assetInstallMode) === "remote-download" &&
+      !release.localArchivePath;
+    if (remoteDownload) {
+      context.onLog?.({
+        phase: "download",
+        message: `Downloading Source Server ${release.version} on remote host`,
+      });
+      const downloadCommand = await buildSourceServerReleaseDownloadCommand({
+        backend,
+        release,
+        remoteArchive,
+        onLog: (message) => context.onLog?.({ phase: "download", message }),
+      });
+      await prepareBootstrapRoot();
+      const downloadResult = await collectCommand(await backend.exec(downloadCommand), (line) => {
+        if (/^download progress:/iu.test(line.trim()))
+          context.onLog?.({ phase: "download", message: line.trim() });
+      });
+      if (downloadResult.exitCode !== 0) {
+        await collectCommand(await backend.exec(cleanupCommand)).catch(() => undefined);
+        throw new Error(
+          downloadResult.stderr.trim() || "Remote Source Server archive download failed",
+        );
+      }
+    } else {
+      if (!release.localArchivePath) {
+        throw new Error("Source Server local archive is unavailable for upload");
+      }
+      context.onLog?.({
+        phase: "preflight",
+        message: "Checking remote installation prerequisites",
+      });
+      await detectRemoteTarTool(backend, {
+        log: (message) => context.onLog?.({ phase: "preflight", message: String(message) }),
+      });
+      await prepareBootstrapRoot();
+      context.onLog?.({
+        phase: "upload",
+        message: `Uploading Source Server ${release.version}`,
+      });
+      const uploadStartedAt = Date.now();
+      try {
+        await backend.upload(release.localArchivePath, remoteArchive, {
+          signal: context.signal,
+          onProgress: ({ uploadedBytes, totalBytes }) =>
+            context.onLog?.({
+              phase: "upload",
+              message: `upload progress: ${(totalBytes > 0 ? (uploadedBytes / totalBytes) * 100 : 0).toFixed(1)}% (${(uploadedBytes / 1048576).toFixed(1)}/${(totalBytes / 1048576).toFixed(1)} MB, ${(uploadedBytes / 1048576 / Math.max(0.001, (Date.now() - uploadStartedAt) / 1000)).toFixed(2)} MB/s)`,
+              progress: totalBytes > 0 ? uploadedBytes / totalBytes : 0,
+            }),
+        });
+      } catch (error) {
+        await collectCommand(await backend.exec(cleanupCommand)).catch(() => undefined);
+        throw error;
+      }
+    }
+    context.onLog?.({ phase: "extract", message: INSTALL_PROGRESS_MESSAGES.extract });
+    const command = buildWindowsInstallCommand({
+      strategy,
+      serverRoot,
+      bootstrapRoot,
+      bootstrapDir,
+      remoteArchive,
+      force: options.force,
+      allowDowngrade: options.allowDowngrade,
+    });
+    const result = await collectCommand(await backend.exec(command), (line) => {
+      let value: unknown;
+      try {
+        value = JSON.parse(line);
+      } catch {
+        return;
+      }
+      const event = sourceServerInstallProgressSchema.safeParse(value);
+      if (event.success) {
+        context.onLog?.({
+          phase: event.data.phase,
+          message: INSTALL_PROGRESS_MESSAGES[event.data.phase],
+        });
+      }
+    });
+    if (result.exitCode !== 0) {
+      throw createServerCommandError(result, "Source Server archive installation failed");
+    }
+    const response = readLastJsonLine(result.stdout);
+    if (response.ok === false || response.applied !== true) {
+      throw new Error("Source Server archive installation did not apply the release");
+    }
+    context.onLog?.({
+      phase: "install",
+      message: `Source Server ${release.version} installed`,
+    });
+  }
+
   public async ensureDaemon(
     target: RemoteTarget,
     context: TransportContext,
@@ -474,7 +603,6 @@ class BackendSourceServerTransportAdapter implements SourceServerTransportAdapte
     throwIfAborted(context.signal);
     const backend = (await this.getBackend(target)) as DirectChannelBackend;
     const serverRoot = await resolveRemoteServerBase(backend);
-    const rootShell = toQuotedShellRoot(serverRoot);
     if (this.kind === "ssh" && backend.openDirectTcpChannel) {
       try {
         return await backend.openDirectTcpChannel(ingress.port);
@@ -486,7 +614,14 @@ class BackendSourceServerTransportAdapter implements SourceServerTransportAdapte
       }
     }
     return duplexFromStdio(
-      await backend.exec(`${rootShell}/bin/raspberrycode server proxy-stdio --server-root ${rootShell}`),
+      await backend.exec(
+        getRemoteShellStrategy(backend).launchCli(serverRoot, [
+          "server",
+          "proxy-stdio",
+          "--server-root",
+          serverRoot,
+        ]),
+      ),
     );
   }
 
@@ -498,21 +633,22 @@ class BackendSourceServerTransportAdapter implements SourceServerTransportAdapte
     throwIfAborted(context.signal);
     const backend = await this.getBackend(target);
     const serverRoot = await resolveRemoteServerBase(backend);
-    const rootShell = toQuotedShellRoot(serverRoot);
     const hasServerRoot = argv.includes("--server-root");
     // `restart` 会在远端重新执行 serve --daemon，必须与它一样保持 detached fallback（R2 §8.1）。
     const startsDaemon =
       (argv[0] === "serve" && argv.includes("--daemon")) || argv[0] === "restart";
-    const daemonEnvironment =
-      this.kind !== "ssh" && startsDaemon ? "RASPBERRYCODE_SERVER_SKIP_SERVICE_REGISTRATION=1 " : "";
-    const command = [
-      // Bug 原因：WSL/Docker 没有稳定的用户级服务管理器；若沿用 SSH 命令会尝试
-      // 注册 systemd user service 并在常见环境中失败。两者必须显式进入 detached fallback。
-      `${daemonEnvironment}${rootShell}/bin/raspberrycode`,
-      ...argv.map(quoteShellArg),
-      ...(hasServerRoot ? [] : ["--server-root", rootShell]),
-    ].join(" ");
-    return await collectCommand(await backend.exec(command));
+    const command = getRemoteShellStrategy(backend).launchCli(serverRoot, [
+      ...argv,
+      ...(hasServerRoot ? [] : ["--server-root", serverRoot]),
+    ]);
+    // Bug 原因：WSL/Docker 没有稳定的用户级服务管理器；若沿用 SSH 命令会尝试
+    // 注册 systemd user service 并在常见环境中失败。两者必须显式进入 detached fallback。
+    // 该前缀只用于 POSIX 后端（WSL/Docker），Windows 原生远端固定走 SSH。
+    const finalCommand =
+      this.kind !== "ssh" && startsDaemon
+        ? `RASPBERRYCODE_SERVER_SKIP_SERVICE_REGISTRATION=1 ${command}`
+        : command;
+    return await collectCommand(await backend.exec(finalCommand));
   }
 
   public dispose(): void {
@@ -553,6 +689,69 @@ class BackendSourceServerTransportAdapter implements SourceServerTransportAdapte
     }
     return await backend;
   }
+}
+
+export function buildWindowsPrepareBootstrapRootCommand(
+  strategy: RemoteShellStrategy,
+  serverRoot: string,
+  bootstrapRoot: string,
+): string {
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    `$root = ${strategy.quotePath(serverRoot)}`,
+    "$now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()",
+    "Get-ChildItem -LiteralPath $root -Directory -Filter '.bootstrap-*' -ErrorAction SilentlyContinue | ForEach-Object {",
+    "  $suffix = $_.Name.Substring('.bootstrap-'.Length)",
+    "  $created = 0L",
+    `  if ([long]::TryParse($suffix, [ref]$created) -and ($now - $created) -gt ${STALE_BOOTSTRAP_AGE_MS}) {`,
+    "    Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue",
+    "  }",
+    "}",
+    `Remove-Item -LiteralPath ${strategy.quotePath(bootstrapRoot)} -Recurse -Force -ErrorAction SilentlyContinue`,
+    `New-Item -ItemType Directory -Force -Path ${strategy.quotePath(bootstrapRoot)} | Out-Null`,
+  ].join("\n");
+}
+
+export function buildWindowsInstallCommand(params: {
+  strategy: RemoteShellStrategy;
+  serverRoot: string;
+  bootstrapRoot: string;
+  bootstrapDir: string;
+  remoteArchive: string;
+  force?: boolean;
+  allowDowngrade?: boolean;
+}): string {
+  const { strategy } = params;
+  const bootstrapRoot = strategy.quotePath(params.bootstrapRoot);
+  const bootstrapDir = strategy.quotePath(params.bootstrapDir);
+  const archive = strategy.quotePath(params.remoteArchive);
+  const launcher = strategy.quotePath(
+    strategy.joinPath(params.bootstrapDir, "bin", "raspberrycode.cmd"),
+  );
+  const args = [
+    "update",
+    "--from-archive",
+    archive,
+    ...(params.force ? ["--force"] : []),
+    ...(params.allowDowngrade ? ["--allow-downgrade"] : []),
+    "--server-root",
+    strategy.quotePath(params.serverRoot),
+    "--json",
+    "--progress",
+  ];
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    "try {",
+    `  Remove-Item -LiteralPath ${bootstrapDir} -Recurse -Force -ErrorAction SilentlyContinue`,
+    `  New-Item -ItemType Directory -Force -Path ${bootstrapDir} | Out-Null`,
+    `  tar.exe -xf ${archive} -C ${bootstrapDir} --strip-components=1`,
+    "  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+    `  & ${launcher} ${args.join(" ")}`,
+    "  exit $LASTEXITCODE",
+    "} finally {",
+    `  Remove-Item -LiteralPath ${bootstrapRoot} -Recurse -Force -ErrorAction SilentlyContinue`,
+    "}",
+  ].join("\n");
 }
 
 export function createSourceServerTransportAdapter(

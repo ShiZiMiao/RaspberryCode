@@ -3,7 +3,6 @@ import { Client as SSHClient } from "ssh2";
 import type { ConnectConfig } from "ssh2";
 import { createReadStream } from "node:fs";
 import type { Duplex } from "node:stream";
-import { posix } from "node:path";
 import { Emitter } from "@raspberrycode/rpc";
 import { resolveRaspberryCodeRuntimeEnv } from "@raspberrycode/shared";
 import type {
@@ -25,8 +24,9 @@ import {
 } from "@raspberrycode/server/remote/closeEvent.js";
 import {
   buildPosixShellExecCommand,
-  quotePosixShellArg,
-  resolvePosixHomePath,
+  POSIX_SHELL_STRATEGY,
+  resolveRemoteShellStrategy,
+  type RemoteShellStrategy,
 } from "@raspberrycode/server/remote/posixShell.js";
 import {
   buildSSHConnectConfig,
@@ -98,6 +98,8 @@ export class SSHBackend implements IRemoteBackend {
   private connected = false;
   private readonly config: ConnectConfig;
   private homeDirPromise: Promise<string> | null = null;
+  private environment: RemoteEnvironment | null = null;
+  private strategy: RemoteShellStrategy = POSIX_SHELL_STRATEGY;
   private execUploadOnly = false;
   private disposed = false;
   private hasEverConnected = false;
@@ -240,13 +242,45 @@ export class SSHBackend implements IRemoteBackend {
     this.disconnectEmitter.fire(error ? { reason, error } : { reason });
   }
 
+  get shellStrategy(): RemoteShellStrategy {
+    return this.strategy;
+  }
+
   async detect(): Promise<RemoteEnvironment> {
     await this.ensureConnected();
+    if (this.environment) {
+      return this.environment;
+    }
+    try {
+      const environment = await this.detectPosix();
+      this.applyEnvironment(environment);
+      return environment;
+    } catch (posixError) {
+      // Windows OpenSSH 的默认 shell 是 cmd/PowerShell，`/bin/sh` 不存在；
+      // POSIX 探测失败后再用 PowerShell 探测，两者都失败时保留 POSIX 的原始错误。
+      try {
+        const environment = await this.detectWindows();
+        this.applyEnvironment(environment);
+        return environment;
+      } catch {
+        throw posixError;
+      }
+    }
+  }
+
+  private applyEnvironment(environment: RemoteEnvironment): void {
+    this.environment = environment;
+    this.strategy = resolveRemoteShellStrategy(environment.platform);
+  }
+
+  private async detectPosix(): Promise<RemoteEnvironment> {
     // Bug 原因：冷启动曾为 platform、arch、kernel ostype 串行创建三个 SSH exec channel，
     // 仅环境探测就占掉大部分 10 秒恢复预算。保持一个 POSIX channel 可同时避免首次多 channel 竞态。
-    const output = await this.execSimple(
-      "printf 'platform='; uname -s; printf 'arch='; uname -m; printf 'kernel='; " +
-        "if [ -r /proc/sys/kernel/ostype ]; then cat /proc/sys/kernel/ostype; else printf '\\n'; fi",
+    const output = await this.execSimpleRaw(
+      buildPosixShellExecCommand(
+        "printf 'platform='; uname -s; printf 'arch='; uname -m; printf 'kernel='; " +
+          "if [ -r /proc/sys/kernel/ostype ]; then cat /proc/sys/kernel/ostype; else printf '\\n'; fi",
+      ),
     );
     const readField = (name: string): string =>
       output
@@ -259,12 +293,39 @@ export class SSHBackend implements IRemoteBackend {
     const kernelOstype = readField("kernel");
     const platform = resolveRemotePlatform(reportedPlatform, kernelOstype);
 
+    if (!reportedPlatform || !arch) {
+      throw new Error("POSIX remote environment probe returned incomplete output");
+    }
+
     if (platform !== reportedPlatform) {
       console.warn(
         `[ssh] detect: uname reported ${reportedPlatform}, but kernel ostype is ${kernelOstype}; fallback to ${platform}`,
       );
     }
 
+    return { platform, arch };
+  }
+
+  private async detectWindows(): Promise<RemoteEnvironment> {
+    // -EncodedCommand 避免 cmd.exe / PowerShell 默认 shell 对引号的二次解析。
+    const script = [
+      "Write-Output 'platform=win32'",
+      "Write-Output ('arch=' + [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)",
+    ].join("; ");
+    const output = await this.execSimpleRaw(
+      `powershell -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(script, "utf16le").toString("base64")}`,
+    );
+    const readField = (name: string): string =>
+      output
+        .split(/\r?\n/u)
+        .find((line) => line.startsWith(`${name}=`))
+        ?.slice(name.length + 1)
+        .trim() ?? "";
+    const platform = normalizeRemotePlatform(readField("platform"));
+    const arch = normalizeRemoteArch(readField("arch"));
+    if (platform !== "win32" || !arch) {
+      throw new Error("Windows remote environment probe returned incomplete output");
+    }
     return { platform, arch };
   }
 
@@ -281,8 +342,15 @@ export class SSHBackend implements IRemoteBackend {
     this.assertNotDisposed();
     const uploadLabel = formatSSHUploadLabel(resolved);
     console.log(`[ssh] upload: resolved ${uploadLabel} to ${resolved}`);
-    const dir = posix.dirname(resolved);
-    await this.execSimple(`mkdir -p ${quotePosixShellArg(dir)}`);
+    const dir = this.strategy.dirname(resolved);
+    await this.execSimple(this.strategy.mkdir(dir));
+
+    // Windows OpenSSH 的 SFTP 路径语义与 Win32 路径不一致（反斜杠会被当成文件名字符），
+    // 直接走 exec pipe 用 PowerShell 流式写入，避免“上传成功但文件落在错误路径”。
+    if (this.strategy.kind === "windows") {
+      await this.uploadViaExec(localPath, resolved, options);
+      return;
+    }
 
     if (this.execUploadOnly) {
       // exec-only 只缓存传输能力，不能丢掉每次上传独立的取消信号与进度回调；
@@ -317,8 +385,9 @@ export class SSHBackend implements IRemoteBackend {
     this.assertNotDisposed();
     return new Promise((resolve, reject) => {
       // SSH exec 会先交给远端用户的默认 shell；fish 会把部署脚本里的 `download=` 等 POSIX 语法当成错误。
-      // 在 SSH 边界统一进入 /bin/sh，保证 remote deploy、preflight 和 server 启动脚本都按项目声明的 POSIX shell 语义执行。
-      this.client.exec(buildPosixShellExecCommand(command), (err, channel) => {
+      // 在 SSH 边界统一进入策略声明的 shell（POSIX 为 /bin/sh，Windows 为 PowerShell），
+      // 保证 remote deploy、preflight 和 server 启动脚本都按同一语义执行。
+      this.client.exec(this.strategy.wrapCommand(command), (err, channel) => {
         if (err) return reject(err);
 
         const onClose = createCloseEventController();
@@ -371,9 +440,7 @@ export class SSHBackend implements IRemoteBackend {
   async exists(remotePath: string): Promise<boolean> {
     try {
       const resolvedRemotePath = await this.resolveRemotePath(remotePath);
-      const result = await this.execSimple(
-        `test -f ${quotePosixShellArg(resolvedRemotePath)} && printf OK`,
-      );
+      const result = await this.execSimple(this.strategy.existsProbe(resolvedRemotePath));
       return result.trim() === "OK";
     } catch {
       return false;
@@ -382,16 +449,21 @@ export class SSHBackend implements IRemoteBackend {
 
   async readFile(remotePath: string): Promise<string> {
     const resolvedRemotePath = await this.resolveRemotePath(remotePath);
-    return this.execSimple(`cat ${quotePosixShellArg(resolvedRemotePath)}`);
+    return this.execSimple(this.strategy.readFile(resolvedRemotePath));
   }
 
   /** Execute a simple command and return stdout as string */
   private execSimple(command: string): Promise<string> {
+    // execSimple 同样会执行 shell 片段（例如 `[ -r ... ]`、变量展开）。
+    // 这里和 exec 保持同一层 shell 策略，避免 detect/exists/readFile 在 fish 默认 shell 下先于部署失败。
+    return this.execSimpleRaw(this.strategy.wrapCommand(command));
+  }
+
+  /** 直接执行远端命令，不再包一层 shell；仅用于探测阶段选择 shell 策略。 */
+  private execSimpleRaw(command: string): Promise<string> {
     this.assertNotDisposed();
     return new Promise((resolve, reject) => {
-      // execSimple 同样会执行 POSIX 片段（例如 `[ -r ... ]`、变量展开）。
-      // 这里和 exec 保持同一层 shell 策略，避免 detect/exists/readFile 在 fish 默认 shell 下先于部署失败。
-      this.client.exec(buildPosixShellExecCommand(command), (err, channel) => {
+      this.client.exec(command, (err, channel) => {
         if (err) return reject(err);
         let stdout = "";
         let stderr = "";
@@ -433,7 +505,9 @@ export class SSHBackend implements IRemoteBackend {
       return this.homeDirPromise;
     }
 
-    this.homeDirPromise = this.execSimple('printf %s "$HOME"').then((homeDir) => homeDir.trim());
+    this.homeDirPromise = this.execSimple(this.strategy.homeDirProbe()).then((homeDir) =>
+      homeDir.trim(),
+    );
     return this.homeDirPromise;
   }
 
@@ -566,8 +640,11 @@ export class SSHBackend implements IRemoteBackend {
       options?.onProgress?.({ uploadedBytes, totalBytes: totalBytes ?? 0 });
     };
     throwIfUploadAborted(options?.signal);
-    const parentDir = posix.dirname(resolvedRemotePath);
-    const command = `mkdir -p ${quotePosixShellArg(parentDir)} && cat > ${quotePosixShellArg(resolvedRemotePath)}`;
+    const parentDir = this.strategy.dirname(resolvedRemotePath);
+    const command = this.strategy.chain([
+      this.strategy.mkdir(parentDir),
+      this.strategy.writeFileFromStdin(resolvedRemotePath),
+    ]);
     console.log(
       `[ssh] upload: started via exec pipe for ${uploadLabel} (${localPath} -> ${resolvedRemotePath})`,
     );
@@ -631,7 +708,7 @@ export class SSHBackend implements IRemoteBackend {
 
   private async resolveRemotePath(remotePath: string): Promise<string> {
     const homeDir = await this.resolveHomeDir();
-    return resolvePosixHomePath(remotePath, homeDir);
+    return this.strategy.resolveHomePath(remotePath, homeDir);
   }
 
   dispose(): void {

@@ -3,11 +3,12 @@ import {
   normalizeRemotePlatform,
   resolveRemotePlatform,
 } from "@raspberrycode/server/remote/detectEnv.js";
-import type { IRemoteBackend } from "@raspberrycode/server/remote/backend.js";
+import {
+  getRemoteShellStrategy,
+  type IRemoteBackend,
+} from "@raspberrycode/server/remote/backend.js";
 import {
   assertSupportedRemoteEnvironment,
-  createUnsupportedRemotePlatformError,
-  WINDOWS_NATIVE_REMOTE_UNSUPPORTED_MESSAGE,
 } from "@raspberrycode/server/remote/remotePlatformSupport.js";
 import {
   collectCommand,
@@ -76,6 +77,52 @@ function readSourceServerProbeSections(output: string): Map<string, string> {
     sections.set(parts[index]!, parts[index + 1]!.trim());
   }
   return sections;
+}
+
+/**
+ * Windows 原生远端的探测脚本（PowerShell）。
+ *
+ * 输出与 POSIX 探测相同的 marker 段，后续解析完全复用；只读取 CLI 自己持久化的
+ * current/status 文件，不额外启动 Server CLI。
+ */
+export function buildWindowsSourceServerProbeCommand(includeReleaseIdentity: boolean): string {
+  const lines = [
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    "$root = Join-Path $env:USERPROFILE '.raspberrycode\\server'",
+    "$current = Join-Path $root 'current.json'",
+    `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}PLATFORM__'`,
+    "Write-Output 'win32'",
+    `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}ARCH__'`,
+    "Write-Output ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)",
+    `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}ROOT__'`,
+    "Write-Output $root",
+    `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}KERNEL__'`,
+    "Write-Output ''",
+    `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}LIBC__'`,
+    "Write-Output ''",
+    `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}INSTALLED__'`,
+    "if (Test-Path -LiteralPath (Join-Path $root 'bin\\raspberrycode.cmd')) { Write-Output '1' } else { Write-Output '0' }",
+  ];
+  if (includeReleaseIdentity) {
+    lines.push(
+      `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}RELEASE__'`,
+      "if (Test-Path -LiteralPath $current) { Get-Content -LiteralPath $current -Raw }",
+    );
+  }
+  lines.push(
+    `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}RELEASEID__'`,
+    "if (Test-Path -LiteralPath $current) { $currentJson = Get-Content -LiteralPath $current -Raw | ConvertFrom-Json; if ($currentJson.releaseId) { Write-Output $currentJson.releaseId } }",
+    `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}DOWNGRADE__'`,
+    "$downgrade = Join-Path $root 'downgrade.json'",
+    "if (Test-Path -LiteralPath $downgrade) { (Get-Content -LiteralPath $downgrade -Raw).Trim() }",
+    `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}VERSION__'`,
+    "if (Test-Path -LiteralPath $current) { $currentJson = Get-Content -LiteralPath $current -Raw | ConvertFrom-Json; if ($currentJson.version) { Write-Output $currentJson.version } }",
+    `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}STATUS__'`,
+    "$status = Join-Path $root 'run\\status.json'",
+    "if (Test-Path -LiteralPath $status) { $statusText = Get-Content -LiteralPath $status -Raw; $statusJson = $statusText | ConvertFrom-Json; if ($statusJson.pid -and (Get-Process -Id $statusJson.pid -ErrorAction SilentlyContinue)) { Write-Output $statusText.Trim() } }",
+    `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}END__'`,
+  );
+  return lines.join("\n");
 }
 
 /** 远端环境检查本身的失败；只有它归入预检失败，建立连接或执行命令的传输失败不借探测阶段兜底。 */
@@ -147,6 +194,10 @@ export async function probeSourceServer(
   options: SourceServerProbeOptions,
 ): Promise<SourceServerProbeResult> {
   throwIfAborted(context.signal);
+  // Windows 原生远端由 backend 探测后切换为 PowerShell 策略；此时直接走 Windows 探测脚本。
+  if (getRemoteShellStrategy(backend).kind === "windows") {
+    return await probeWindowsSourceServer(backend, context, options);
+  }
   // Bug 原因：冷启动曾串行/并发创建多个 SSH channel 读取环境、安装、release、version、status；
   // 串行会超出 10 秒预算，并发又会在首次握手期触发 Bad packet length。一个只读 POSIX channel
   // 同时给三种 Backend 使用，既保留 Adapter 合同，也把 probe 收敛为单次远端 round-trip。
@@ -161,16 +212,48 @@ export async function probeSourceServer(
     // Bug 原因：Windows OpenSSH 的默认 shell 是 cmd/PowerShell，固定的 `/bin/sh` 无法启动，
     // 旧逻辑只报“远端环境检查失败”并把 GBK 乱码当原因展示，用户看不出是不支持 Windows 原生主机。
     if (isWindowsNativeShellFailure(result.stderr)) {
-      throw Object.assign(
-        createUnsupportedRemotePlatformError(WINDOWS_NATIVE_REMOTE_UNSUPPORTED_MESSAGE),
-        { cause: new Error(result.stderr.trim()) },
+      // 让 backend 完成平台探测并切换 shell 策略；确认是 win32 后复用同一套 marker 解析。
+      const environment = await backend.detect();
+      if (environment.platform === "win32") {
+        return await probeWindowsSourceServer(backend, context, options);
+      }
+      throw new SourceServerProbeEnvironmentError(
+        result.stderr.trim() || "Source Server environment probe failed",
       );
     }
     throw new SourceServerProbeEnvironmentError(
       result.stderr.trim() || "Source Server environment probe failed",
     );
   }
-  const sections = readSourceServerProbeSections(result.stdout);
+  return parseSourceServerProbeOutput(result.stdout, context, result.stderr);
+}
+
+async function probeWindowsSourceServer(
+  backend: IRemoteBackend,
+  context: TransportContext,
+  options: SourceServerProbeOptions,
+): Promise<SourceServerProbeResult> {
+  throwIfAborted(context.signal);
+  const result = await collectCommand(
+    await backend.exec(
+      buildWindowsSourceServerProbeCommand(options.includeReleaseIdentity === true),
+    ),
+  );
+  if (result.exitCode !== 0) {
+    await backend.diagnoseExecFailure?.();
+    throw new SourceServerProbeEnvironmentError(
+      result.stderr.trim() || "Source Server environment probe failed",
+    );
+  }
+  return parseSourceServerProbeOutput(result.stdout, context, result.stderr);
+}
+
+function parseSourceServerProbeOutput(
+  stdout: string,
+  context: TransportContext,
+  stderr = "",
+): SourceServerProbeResult {
+  const sections = readSourceServerProbeSections(stdout);
   // Bug 原因（ZCT-2114700808714715136）：退出 0 不保证脚本执行完整；缺失字段被默认为空，
   // 不仅误报系统不支持，还会把缺失的 INSTALLED 当作未安装并覆盖已有 Source 的安装状态。
   // 在唯一的探测边界拒绝不完整结果，不让上层依据未知值选包或修改安装状态。
@@ -178,10 +261,10 @@ export async function probeSourceServer(
   if (!["0", "1"].includes(sections.get("INSTALLED") ?? "")) invalidFields.push("INSTALLED");
   if (!sections.has("END")) invalidFields.push("END");
   if (invalidFields.length) {
-    const stderr = result.stderr.trim().slice(0, 2_048);
+    const stderrSummary = stderr.trim().slice(0, 2_048);
     throw new SourceServerProbeEnvironmentError(
       `Source Server environment probe returned incomplete or invalid output: ${invalidFields.join(", ")}` +
-        (stderr ? `; ${stderr}` : ""),
+        (stderrSummary ? `; ${stderrSummary}` : ""),
     );
   }
   const reportedPlatform = sections.get("PLATFORM") ?? "";

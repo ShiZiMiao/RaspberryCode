@@ -58,6 +58,7 @@ class FakeBackend implements IRemoteBackend {
       return completedStream(
         `__RASPBERRYCODE_PROBE_PLATFORM__\nLinux\n` +
           `__RASPBERRYCODE_PROBE_ARCH__\nx86_64\n` +
+          `__RASPBERRYCODE_PROBE_ROOT__\n/root/.raspberrycode/server\n` +
           `__RASPBERRYCODE_PROBE_KERNEL__\nLinux\n` +
           `__RASPBERRYCODE_PROBE_INSTALLED__\n1\n` +
           releaseSection +
@@ -217,29 +218,46 @@ describe("probe failure classification", () => {
     await expect(
       probeWith(async () =>
         completedStream(
-          "__RASPBERRYCODE_PROBE_PLATFORM__\nMINGW64_NT-10.0\n__RASPBERRYCODE_PROBE_ARCH__\nx86_64\n" +
+          "__RASPBERRYCODE_PROBE_PLATFORM__\nFreeBSD\n__RASPBERRYCODE_PROBE_ARCH__\nriscv64\n" +
+            "__RASPBERRYCODE_PROBE_ROOT__\n/home/user/.raspberrycode/server\n" +
             "__RASPBERRYCODE_PROBE_INSTALLED__\n0\n__RASPBERRYCODE_PROBE_END__\n",
         ),
       ),
-    ).rejects.toMatchObject({ code: "remote-preflight-failed" });
+    ).rejects.toMatchObject({ code: "remote-platform-unsupported" });
   });
 
   const linuxProbeOutput = (libc: string) =>
-    "__RASPBERRYCODE_PROBE_PLATFORM__\nLinux\n__RASPBERRYCODE_PROBE_ARCH__\nx86_64\n__RASPBERRYCODE_PROBE_KERNEL__\nLinux\n" +
+    "__RASPBERRYCODE_PROBE_PLATFORM__\nLinux\n__RASPBERRYCODE_PROBE_ARCH__\nx86_64\n" +
+    "__RASPBERRYCODE_PROBE_ROOT__\n/root/.raspberrycode/server\n__RASPBERRYCODE_PROBE_KERNEL__\nLinux\n" +
     `__RASPBERRYCODE_PROBE_LIBC__\n${libc}\n__RASPBERRYCODE_PROBE_INSTALLED__\n0\n__RASPBERRYCODE_PROBE_END__\n`;
 
+  const probeWithLogs = async (exec: () => Promise<StdioStream>) => {
+    const backend = new FakeBackend();
+    backend.exec = async (command) => {
+      backend.commands.push(command);
+      return exec();
+    };
+    const logs: Array<{ phase: string; message: string; level?: string }> = [];
+    const result = await createSourceServerTransportAdapter("ssh", {
+      createBackend: async () => backend,
+    }).probe(target, { onLog: (event) => logs.push(event) });
+    return { result, logs };
+  };
+
   it.each(["2.17", "2.27"])(
-    "rejects Linux glibc %s before install because the bundled Node runtime needs glibc 2.28",
+    "warns about Linux glibc %s but keeps the install chain",
     async (version) => {
-      // ZCT-2112008575366098944：CentOS 7 先上传 87MB archive，解压后执行 bin/raspberrycode 才报 7 行 not found。
-      await expect(
-        probeWith(async () => completedStream(linuxProbeOutput(`glibc ${version}`))),
-      ).rejects.toMatchObject({
-        code: "remote-preflight-failed",
-        message: expect.stringMatching(
-          new RegExp(`glibc ${version.replace(".", "\\.")}\\b.*glibc 2\\.28`, "u"),
+      // 旧实现把系统 glibc 报告当作拒连依据；现在只提示随包 runtime 的兼容风险，
+      // 实际能否运行由后续安装/启动决定。
+      const { result, logs } = await probeWithLogs(async () =>
+        completedStream(linuxProbeOutput(`glibc ${version}`)),
+      );
+      expect(result).toMatchObject({ platform: "linux", installed: false });
+      expect(
+        logs.some(
+          (log) => log.level === "warn" && log.message.includes(`glibc ${version}`),
         ),
-      });
+      ).toBe(true);
     },
   );
 
@@ -283,7 +301,11 @@ it("reuses a just-probed ready daemon status instead of running serve --daemon a
 
   await expect(
     adapter.ensureDaemon(targets[0]!, {}, { observedStatus: probe.daemonStatus }),
-  ).resolves.toEqual({ port: 43123, ingressToken: "ingress-token-value" });
+  ).resolves.toEqual({
+    port: 43123,
+    ingressToken: "ingress-token-value",
+    reusedProbeStatus: true,
+  });
 
   expect(backend.commands.slice(commandCountBeforeEnsure)).not.toEqual(
     expect.arrayContaining([expect.stringContaining("'serve' '--daemon'")]),

@@ -225,7 +225,7 @@ async function resolveReleaseAsset(
   options: { metadataOnly?: boolean } = {},
 ): Promise<ServerReleaseAsset> {
   if (
-    (probe.platform !== "linux" && probe.platform !== "darwin") ||
+    (probe.platform !== "linux" && probe.platform !== "darwin" && probe.platform !== "win32") ||
     (probe.arch !== "x64" && probe.arch !== "arm64")
   ) {
     // Bug 原因：英文拒绝信息没有公开码，又被下载阶段兜底成 remote-download-failed，
@@ -233,7 +233,7 @@ async function resolveReleaseAsset(
     // Bug 原因：原因曾写成“Linux / macOS”，连接错误脱敏把空格后的裸 `/` 当作路径遮到行尾，
     // 用户只看到“只提供 Linux [redacted-path]”。脱敏无法区分路径与分隔符，列举改用顿号。
     throw createUnsupportedRemotePlatformError(
-      `当前不支持 ${probe.platform}-${probe.arch} 设备：远程服务只提供 Linux、macOS 的 x64 与 arm64 版本`,
+      `当前不支持 ${probe.platform}-${probe.arch} 设备：远程服务只提供 Linux、macOS、Windows 的 x64 与 arm64 版本`,
     );
   }
   const target = `${probe.platform}-${probe.arch}`;

@@ -1,4 +1,8 @@
 import type { IDisposable, Event } from "@raspberrycode/rpc";
+import {
+  POSIX_SHELL_STRATEGY,
+  type RemoteShellStrategy,
+} from "@raspberrycode/server/remote/posixShell.js";
 
 export interface RemoteEnvironment {
   platform: string; // "linux" | "darwin"
@@ -30,6 +34,11 @@ export interface RemoteUploadOptions {
 }
 
 export interface IRemoteBackend extends IDisposable {
+  /**
+   * 远端 shell 策略；SSH 按探测结果返回 POSIX 或 Windows。
+   * WSL/Docker 与测试 fake 不实现时统一按 POSIX 处理。
+   */
+  readonly shellStrategy?: RemoteShellStrategy;
   /** WSL 可选的运行时网络解析；其它远端类型保持未注入。 */
   resolveRuntimeProxy?(proxyUrl: string): Promise<string>;
   /** 等待当前 backend 自己创建的底层进程/连接完成回收；不允许扩大到共享运行时。 */
@@ -51,4 +60,9 @@ export interface IRemoteBackend extends IDisposable {
   exists(remotePath: string): Promise<boolean>;
   /** Read a small remote file (e.g. version string) */
   readFile(remotePath: string): Promise<string>;
+}
+
+/** 读取 backend 的 shell 策略；未实现（WSL/Docker/测试 fake）时按 POSIX 处理。 */
+export function getRemoteShellStrategy(backend: IRemoteBackend): RemoteShellStrategy {
+  return backend.shellStrategy ?? POSIX_SHELL_STRATEGY;
 }
