@@ -216,14 +216,14 @@ R2 作为后续备选：`scripts/publish-r2.mjs` 已预留（生成 `releases.at
 8. **主要功能以用户视角逐项点过**：新建对话收发消息、文件编辑、终端、
    设置页、MCP/技能/插件、自动化。UI 改动必须看真实截图。
 9. 打 tag `v<version>` 并推送；创建 GitHub Release，**必须上传以下资产**：
-   - Windows：`RaspberryCode-<version>-win-x64.exe`、`RaspberryCode-<version>-win-x64.exe.blockmap`（差量更新用）、`latest.yml`（自更新清单）；ARM64 另发 `RaspberryCode-<version>-win-arm64.exe` 与 `.blockmap`，**不要覆盖 `latest.yml`**
+   - Windows：`RaspberryCode-<version>-win-x64.exe`、`RaspberryCode-<version>-win-x64.exe.blockmap`（差量更新用）；ARM64 另发 `RaspberryCode-<version>-win-arm64.exe` 与 `.blockmap`；两个架构的 `latest.yml` 合并成一份（electron-updater 按文件名里的 `x64` / `arm64` 选择安装包）
    - macOS：`RaspberryCode-<version>-mac-x64.dmg`、`RaspberryCode-<version>-mac-arm64.dmg`，以及自动更新所需的 `RaspberryCode-<version>-mac-<arch>.zip`、`.zip.blockmap` 和合并后的 `latest-mac.yml`
    - Linux：`RaspberryCode-<version>-linux-<arch>.AppImage`，以及合并后的 `latest-linux.yml`（双架构共用）
    - Source Server：`source-server-release.json` 与六个平台 `raspberrycode-server-*`（win32 为 `.zip`，其余 `.tar.gz`）
 10. 发布后自查：`latest.yml` 里的 `version` 与 tag 一致、`sha512` 与实际文件匹配；
     镜像上 `releases.atom` 的 tag 与 `releases/latest` 的 `tag_name` 一致。
 
-> 自更新链路依赖以上三个 Windows 资产齐全。缺 `.blockmap` 会退化为整包下载（功能不受影响）；
+> 自更新链路依赖 Windows 双架构 exe、blockmap 与合并后的 `latest.yml` 齐全。缺 `.blockmap` 会退化为整包下载（功能不受影响）；
 > 缺 `latest.yml` 则**完全无法检查更新**。R2 同步为后续备选，当前不需要执行。
 
 ### macOS DMG 构建（GitHub Actions）
