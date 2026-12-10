@@ -62,6 +62,32 @@ jobs:
           done
           exit 1
 
+      - name: Prefetch Node runtimes
+        shell: bash
+        run: |
+          set -euo pipefail
+          # stageCli 的 fetch 下载在 GitHub runner 上会长时间无响应；先用 curl 带重试
+          # 把六个平台的 Node 运行时放进它检查的缓存目录，构建阶段直接复用。
+          node_version="v22.16.0"
+          cache_root="node_modules/.cache/raspberrycode-server-cli"
+          for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64 win32-arm64; do
+            if [[ "$target" == win32-* ]]; then
+              node_target="${target/win32-/win-}"
+              archive="node-${node_version}-${node_target}.zip"
+              binary="node.exe"
+            else
+              archive="node-${node_version}-${target}.tar.xz"
+              binary="node"
+            fi
+            dir="${cache_root}/node-${node_version}-${target}"
+            mkdir -p "$dir"
+            curl -fL --retry 5 --retry-delay 5 --max-time 600 \
+              -o "/tmp/${archive}" "https://nodejs.org/dist/${node_version}/${archive}"
+            tar -xf "/tmp/${archive}" -C "$dir" --strip-components=1
+            test -f "${dir}/${binary}"
+            echo "prefetched ${target}"
+          done
+
       - name: Build six-platform Source Server archives
         shell: bash
         env:
