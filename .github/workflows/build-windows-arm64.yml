@@ -1,8 +1,9 @@
 name: Build Windows ARM64
 
 # Windows ARM64 安装包由 x64 Windows runner 交叉构建（与上游 CI 一致）：
-# windows-11-arm 镜像没有 VS 2022，runtime-host 的 CMake 生成器会找不到 Visual Studio。
-# 构建脚本通过 RASPBERRYCODE_TARGET_ARCH=arm64 选择 ARM64 工具链与预编译产物。
+# windows-11-arm 镜像没有 VS 2022，runtime-host 的 CMake 生成器会找不到 Visual Studio；
+# windows-latest 已切到 VS 2026，而构建脚本固定使用 "Visual Studio 17 2022"。
+# 因此显式使用 windows-2022，并通过 RASPBERRYCODE_TARGET_ARCH=arm64 选择 ARM64 工具链。
 # 注意：当前只上传安装包与 blockmap，不上传 latest.yml——Windows 更新清单不分架构，
 # 覆盖 latest.yml 会让 x64 客户端收到 arm64 安装包。ARM64 自动更新需要单独设计。
 on:
@@ -31,7 +32,7 @@ concurrency:
 jobs:
   build:
     name: Windows ARM64
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 240
     env:
       ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
