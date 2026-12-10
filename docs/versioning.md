@@ -258,8 +258,11 @@ sudo xattr -rd com.apple.quarantine /Applications/RaspberryCode.app
 - `Build Windows Client`：在 `windows-2022` 上构建 x64 与 arm64 两个 NSIS 安装包，
   两个架构的 `latest.yml` 合并成一份；electron-updater 按文件名里的 `x64` / `arm64`
   选择对应安装包，因此双架构都能增量更新。
+- `Build Source Server Assets`：在 `windows-2022` 上构建六个平台的 Source Server 归档
+  （linux/darwin/win32 × x64/arm64），win32 使用 zip，其余使用 tar.gz；
+  产物包含 `source-server-release.json` 与六个 archive。
 
-两个 workflow 都支持 `tag`、`ref`、`upload` 输入，用法与 macOS workflow 一致。
+三个 workflow 都支持 `tag`、`ref`、`upload` 输入，用法与 macOS workflow 一致。
 
 ## 变更记录
 
