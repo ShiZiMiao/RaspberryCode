@@ -17,8 +17,8 @@ const RELEASE_FILES = [
   "raspberrycode-server-linux-arm64.tar.gz",
   "raspberrycode-server-darwin-x64.tar.gz",
   "raspberrycode-server-darwin-arm64.tar.gz",
-  "raspberrycode-server-win32-x64.tar.gz",
-  "raspberrycode-server-win32-arm64.tar.gz",
+  "raspberrycode-server-win32-x64.zip",
+  "raspberrycode-server-win32-arm64.zip",
 ];
 
 function normalize(path: string) {
@@ -30,14 +30,18 @@ function descriptor(targets: string[]) {
   return JSON.stringify({
     schemaVersion: 1,
     version: "3.12.0",
-    archives: targets.map((target) => ({
-      target,
-      version: "3.12.0",
-      fileName: `raspberrycode-server-${target}.tar.gz`,
-      sha256: "a".repeat(64),
-      sizeBytes: 1024,
-      urls: [`raspberrycode-server-${target}.tar.gz`],
-    })),
+    archives: targets.map((target) => {
+      const extension = target.startsWith("win32-") ? "zip" : "tar.gz";
+      const fileName = `raspberrycode-server-${target}.${extension}`;
+      return {
+        target,
+        version: "3.12.0",
+        fileName,
+        sha256: "a".repeat(64),
+        sizeBytes: 1024,
+        urls: [fileName],
+      };
+    }),
   });
 }
 
@@ -215,7 +219,7 @@ describe("ensureSshRemoteReleaseAssets（默认全平台判断）", () => {
         releaseDir: RELEASE_DIR,
       }),
     ).rejects.toThrow(
-      /prepare:remote-assets.*\/releases\/3\.12\.0.*raspberrycode-server-linux-arm64\.tar\.gz, raspberrycode-server-darwin-x64\.tar\.gz, raspberrycode-server-darwin-arm64\.tar\.gz, raspberrycode-server-win32-x64\.tar\.gz, raspberrycode-server-win32-arm64\.tar\.gz/u,
+      /prepare:remote-assets.*\/releases\/3\.12\.0.*raspberrycode-server-linux-arm64\.tar\.gz, raspberrycode-server-darwin-x64\.tar\.gz, raspberrycode-server-darwin-arm64\.tar\.gz, raspberrycode-server-win32-x64\.zip, raspberrycode-server-win32-arm64\.zip/u,
     );
     expect(prepareReleaseAssets).toHaveBeenCalledOnce();
   });
@@ -234,8 +238,10 @@ describe("ensureSshRemoteReleaseAssets（all → linux → all 切换）", () =>
       });
       const publish = (targets: readonly string[]) => () => {
         // 与发布器一致：只覆盖本轮目标的 archive，descriptor 只登记本轮目标。
-        for (const target of targets)
-          release.table.set(`${RELEASE_DIR}/raspberrycode-server-${target}.tar.gz`, "fresh");
+        for (const target of targets) {
+          const extension = target.startsWith("win32-") ? "zip" : "tar.gz";
+          release.table.set(`${RELEASE_DIR}/raspberrycode-server-${target}.${extension}`, "fresh");
+        }
         release.table.set(DESCRIPTOR_PATH, descriptor([...targets]));
       };
 

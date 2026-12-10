@@ -51,11 +51,16 @@ export async function collectSourceServerRemoteReleaseArchives(options: {
   await beginSourceServerRemoteReleaseGeneration({
     versionReleaseDir: options.versionReleaseDir,
   });
-  const sources = (options.targets ?? SOURCE_SERVER_REMOTE_RELEASE_TARGETS).map((target) => ({
-    target,
-    fileName: `raspberrycode-server-${target}.tar.gz`,
-    path: join(options.distReleaseDir, `raspberrycode-server-${target}.tar.gz`),
-  }));
+  const sources = (options.targets ?? SOURCE_SERVER_REMOTE_RELEASE_TARGETS).map((target) => {
+    // Windows 远端归档由 stage.ts 产出 zip，其余平台是 tar.gz。
+    const extension = target.startsWith("win32-") ? "zip" : "tar.gz";
+    const fileName = `raspberrycode-server-${target}.${extension}`;
+    return {
+      target,
+      fileName,
+      path: join(options.distReleaseDir, fileName),
+    };
+  });
   for (const source of sources) {
     try {
       await access(source.path);

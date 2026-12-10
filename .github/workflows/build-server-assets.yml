@@ -1,0 +1,106 @@
+name: Build Source Server Assets
+
+# 六个平台的 Source Server 归档（linux/darwin/win32 × x64/arm64）统一在 windows-2022 上构建：
+# - win32 目标需要 CMake + VS 2022 ARM64 工具链；
+# - linux/darwin 目标由 stageCli 交叉下载对应 Node 运行时并打包。
+# 产物写入 packages/desktop/mock-cdn/releases/<version>/，包含 descriptor 与六个 archive。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要上传的 Release tag（例如 v0.3.1）"
+        required: true
+        default: "v0.3.1"
+      ref:
+        description: "构建源码 ref（默认与 tag 相同；需要包含 tag 之后的构建修复时可填 main）"
+        required: false
+        default: ""
+      upload:
+        description: "构建完成后上传到该 Release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-server-assets-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Source Server Assets
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - name: Checkout ${{ inputs.ref || inputs.tag }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || inputs.tag }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.0
+          cache: pnpm
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if pnpm install --frozen-lockfile --child-concurrency=1; then
+              exit 0
+            fi
+            echo "pnpm install failed (attempt ${attempt}/3), retrying..."
+            sleep 10
+          done
+          exit 1
+
+      - name: Build six-platform Source Server archives
+        shell: bash
+        env:
+          RASPBERRYCODE_ENV: production
+        run: pnpm --filter @raspberrycode/server-cli run stage:remote-assets
+
+      - name: Verify archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -lh packages/desktop/mock-cdn/releases/*/source-server-release.json \
+            packages/desktop/mock-cdn/releases/*/raspberrycode-server-*
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-server-assets
+          path: |
+            packages/desktop/mock-cdn/releases/*/source-server-release.json
+            packages/desktop/mock-cdn/releases/*/raspberrycode-server-*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish to ${{ inputs.tag }}
+    needs: build
+    if: ${{ inputs.upload }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find artifacts -type f \( -name 'source-server-release.json' -o -name 'raspberrycode-server-*' \) | sort)
+          printf 'uploading:\n%s\n' "${files[*]}"
+          gh release upload "${{ inputs.tag }}" "${files[@]}" --repo ShiZiMiao/RaspberryCode --clobber

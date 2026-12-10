@@ -43,7 +43,9 @@ export const sourceServerReleaseArchiveSchema = z
   })
   .strict()
   .superRefine((archive, context) => {
-    const expectedFileName = `raspberrycode-server-${archive.target}.tar.gz`;
+    // Windows 远端归档使用 zip（stage.ts 对 win32-* 产出 zip），其余平台使用 tar.gz。
+    const extension = archive.target.startsWith("win32-") ? "zip" : "tar.gz";
+    const expectedFileName = `raspberrycode-server-${archive.target}.${extension}`;
     if (archive.fileName !== expectedFileName) {
       context.addIssue({
         code: "custom",

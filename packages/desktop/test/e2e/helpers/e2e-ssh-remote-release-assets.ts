@@ -8,7 +8,7 @@ import {
 
 /**
  * 远程资源就绪判断的范围。
- * - `all`：默认（服务器队列、本机），descriptor 须登记四个平台且对应 archive 都存在，缺失时调用全平台入口。
+ * - `all`：默认（服务器队列、本机），descriptor 须登记六个平台且对应 archive 都存在，缺失时调用全平台入口。
  * - `linux`：CI 与本机 Docker runner 声明「本次只需要 Linux 目标」，descriptor 须登记两个 Linux 目标
  *   且对应 archive 存在，缺失时调用 `RASPBERRYCODE_ENV=test pnpm prepare:remote-assets:linux`，永不调用全平台入口。
  */
@@ -116,7 +116,9 @@ async function listMissingReleaseAssets(
   }
   const missing: string[] = [];
   for (const target of targets) {
-    const fileName = `raspberrycode-server-${target}.tar.gz`;
+    // Windows 远端归档是 zip，其余平台是 tar.gz。
+    const extension = target.startsWith("win32-") ? "zip" : "tar.gz";
+    const fileName = `raspberrycode-server-${target}.${extension}`;
     if (!listed.has(target)) missing.push(`${target}（descriptor 未列出）`);
     else if (!(await exists(join(releaseDir, fileName)))) missing.push(fileName);
   }
