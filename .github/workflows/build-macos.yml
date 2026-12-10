@@ -10,6 +10,10 @@ on:
         description: "要构建并上传的 Release tag（例如 v0.3.1）"
         required: true
         default: "v0.3.1"
+      ref:
+        description: "构建源码 ref（默认与 tag 相同；需要包含 tag 之后的构建修复时可填 main）"
+        required: false
+        default: ""
       upload:
         description: "构建完成后上传到该 Release"
         type: boolean
@@ -41,10 +45,10 @@ jobs:
       # GitHub runner 直连官方 Electron 发布源；仓库默认的 npmmirror 在海外 runner 上可能超时。
       ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
     steps:
-      - name: Checkout ${{ inputs.tag }}
+      - name: Checkout ${{ inputs.ref || inputs.tag }}
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.ref || inputs.tag }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4

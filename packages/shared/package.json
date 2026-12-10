@@ -48,6 +48,7 @@
   },
   "dependencies": {
     "@raspberrycode/model-option-map": "workspace:*",
+    "@raspberrycode/session-control": "workspace:*",
     "zod": "4.6.5"
   },
   "devDependencies": {
