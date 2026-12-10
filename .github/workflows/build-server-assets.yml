@@ -66,6 +66,8 @@ jobs:
         shell: bash
         env:
           RASPBERRYCODE_ENV: production
+          # GitHub runner 直连官方 Node dist；默认 npmmirror 在海外 runner 上可能长时间卡住。
+          RASPBERRYCODE_NODE_DIST_MIRROR: https://nodejs.org/dist
         run: pnpm --filter @raspberrycode/server-cli run stage:remote-assets
 
       - name: Verify archives
