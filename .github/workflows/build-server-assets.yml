@@ -66,28 +66,56 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # stageCli 的 fetch 下载在 GitHub runner 上会长时间无响应；先用 curl 带重试
-          # 把六个平台的 Node 运行时放进它检查的缓存目录，构建阶段直接复用。
+          # stageCli 的 fetch 下载在 GitHub runner 上会长时间无响应：nodejs.org 直连超时
+          # （见 nodeDistMirror.ts 的说明）。先用 curl 把六个平台的 Node 运行时放进它检查的
+          # 缓存目录，构建阶段直接复用。
+          # 下载源优先 actions/node-versions 的 GitHub Release 资产（runner 访问 GitHub 最快），
+          # 失败再回退 npmmirror（仓库默认镜像）。
           node_version="v22.16.0"
+          node_versions_tag="22.16.0-15177438473"
           cache_root="node_modules/.cache/raspberrycode-server-cli"
           tmp_dir=".tmp-node-prefetch"
           mkdir -p "$tmp_dir"
-          # Git Bash 的 GNU tar 不支持 xz/zip；显式使用 Windows 自带 bsdtar。
+          # Git Bash 的 GNU tar 不支持 xz/zip/7z；显式使用 Windows 自带 bsdtar。
           tar_exe="/c/Windows/System32/tar.exe"
+          download() {
+            curl -4 -fL --connect-timeout 30 --max-time 900 \
+              --retry 3 --retry-delay 5 --retry-all-errors --no-progress-meter \
+              -o "$2" "$1"
+          }
           for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64 win32-arm64; do
             if [[ "$target" == win32-* ]]; then
-              node_target="${target/win32-/win-}"
-              archive="node-${node_version}-${node_target}.zip"
+              gh_asset="node-22.16.0-${target}.7z"
+              gh_member="node.exe"
+              gh_strip=1
+              mirror_archive="node-${node_version}-${target/win32-/win-}.zip"
+              mirror_member="node-${node_version}-${target/win32-/win-}/node.exe"
+              mirror_strip=1
               binary="node.exe"
             else
-              archive="node-${node_version}-${target}.tar.xz"
+              gh_asset="node-22.16.0-${target}.tar.gz"
+              gh_member="bin/node"
+              gh_strip=1
+              mirror_archive="node-${node_version}-${target}.tar.xz"
+              mirror_member="node-${node_version}-${target}/bin/node"
+              mirror_strip=2
               binary="node"
             fi
             dir="${cache_root}/node-${node_version}-${target}"
             mkdir -p "$dir"
-            curl -fL --retry 5 --retry-delay 5 --max-time 600 \
-              -o "${tmp_dir}/${archive}" "https://nodejs.org/dist/${node_version}/${archive}"
-            "$tar_exe" -xf "${tmp_dir}/${archive}" -C "$dir" --strip-components=1
+            # 只解出 node 二进制：官方归档里的 npm/npx/corepack 是符号链接，Windows 上
+            # bsdtar 无权限创建会以非零码退出。actions/node-versions 的归档是根级
+            # bin/node、node.exe；官方 dist 归档多一层 node-v<version>-<target>/。
+            archive="${tmp_dir}/${gh_asset}"
+            if download "https://github.com/actions/node-versions/releases/download/${node_versions_tag}/${gh_asset}" "$archive" \
+              && "$tar_exe" -xf "$archive" -C "$dir" --strip-components="$gh_strip" "$gh_member"; then
+              :
+            else
+              echo "GitHub-hosted asset unusable for ${target}; falling back to npmmirror"
+              archive="${tmp_dir}/${mirror_archive}"
+              download "https://cdn.npmmirror.com/binaries/node/${node_version}/${mirror_archive}" "$archive"
+              "$tar_exe" -xf "$archive" -C "$dir" --strip-components="$mirror_strip" "$mirror_member"
+            fi
             test -f "${dir}/${binary}"
             echo "prefetched ${target}"
           done
@@ -96,8 +124,8 @@ jobs:
         shell: bash
         env:
           RASPBERRYCODE_ENV: production
-          # GitHub runner 直连官方 Node dist；默认 npmmirror 在海外 runner 上可能长时间卡住。
-          RASPBERRYCODE_NODE_DIST_MIRROR: https://nodejs.org/dist
+          # 与 nodeDistMirror.ts 的默认值一致；nodejs.org 在 GitHub runner 上直连超时。
+          RASPBERRYCODE_NODE_DIST_MIRROR: https://cdn.npmmirror.com/binaries/node
         run: pnpm --filter @raspberrycode/server-cli run stage:remote-assets
 
       - name: Verify archives
