@@ -637,17 +637,21 @@ class BackendSourceServerTransportAdapter implements SourceServerTransportAdapte
     // `restart` 会在远端重新执行 serve --daemon，必须与它一样保持 detached fallback（R2 §8.1）。
     const startsDaemon =
       (argv[0] === "serve" && argv.includes("--daemon")) || argv[0] === "restart";
-    const command = getRemoteShellStrategy(backend).launchCli(serverRoot, [
+    const strategy = getRemoteShellStrategy(backend);
+    const command = strategy.launchCli(serverRoot, [
       ...argv,
       ...(hasServerRoot ? [] : ["--server-root", serverRoot]),
     ]);
     // Bug 原因：WSL/Docker 没有稳定的用户级服务管理器；若沿用 SSH 命令会尝试
     // 注册 systemd user service 并在常见环境中失败。两者必须显式进入 detached fallback。
-    // 该前缀只用于 POSIX 后端（WSL/Docker），Windows 原生远端固定走 SSH。
-    const finalCommand =
-      this.kind !== "ssh" && startsDaemon
-        ? `RASPBERRYCODE_SERVER_SKIP_SERVICE_REGISTRATION=1 ${command}`
-        : command;
+    // Windows SSH 的 schtasks ONLOGON 任务在非交互 SSH 会话里不会运行，同样强制 fallback。
+    const skipServiceRegistration =
+      startsDaemon && (this.kind !== "ssh" || strategy.kind === "windows");
+    const finalCommand = skipServiceRegistration
+      ? strategy.kind === "windows"
+        ? `$env:RASPBERRYCODE_SERVER_SKIP_SERVICE_REGISTRATION = '1'; $env:RASPBERRYCODE_SERVER_WMI_SUPERVISOR = '1'; ${command}`
+        : `RASPBERRYCODE_SERVER_SKIP_SERVICE_REGISTRATION=1 ${command}`
+      : command;
     return await collectCommand(await backend.exec(finalCommand));
   }
 

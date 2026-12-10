@@ -119,7 +119,8 @@ export function buildWindowsSourceServerProbeCommand(includeReleaseIdentity: boo
     "if (Test-Path -LiteralPath $current) { $currentJson = Get-Content -LiteralPath $current -Raw | ConvertFrom-Json; if ($currentJson.version) { Write-Output $currentJson.version } }",
     `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}STATUS__'`,
     "$status = Join-Path $root 'run\\status.json'",
-    "if (Test-Path -LiteralPath $status) { $statusText = Get-Content -LiteralPath $status -Raw; $statusJson = $statusText | ConvertFrom-Json; if ($statusJson.pid -and (Get-Process -Id $statusJson.pid -ErrorAction SilentlyContinue)) { Write-Output $statusText.Trim() } }",
+    // status.json 是缩进 JSON；marker 段必须压成单行，readLastJsonLine 才能解析。
+    "if (Test-Path -LiteralPath $status) { $statusText = Get-Content -LiteralPath $status -Raw; $statusJson = $statusText | ConvertFrom-Json; if ($statusJson.pid -and (Get-Process -Id $statusJson.pid -ErrorAction SilentlyContinue)) { Write-Output ($statusJson | ConvertTo-Json -Compress) } }",
     `Write-Output '${SOURCE_SERVER_PROBE_MARKER_PREFIX}END__'`,
   );
   return lines.join("\n");

@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- Server lifecycle、首装、迁移与卸载命令共享同一 CLI 解析和安全边界。 */
-import { fork } from "node:child_process";
+import { fork, spawn } from "node:child_process";
 import { access, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -387,37 +387,57 @@ async function runServe(
       // Bug 原因：archive bootstrap 协调更新时 import.meta.url 指向临时解压目录；handoff
       // 后该目录会被清理。fallback 必须复用本次目标 release 的真实 argv 入口。
       const supervisorEntry = process.argv[1] ?? fileURLToPath(import.meta.url);
-      const child = fork(
-        supervisorEntry,
-        [...SERVER_SERVICE_ARGS, "--server-root", layout.serverRoot],
-        {
-          detached: true,
-          stdio: "ignore",
-          env: {
-            ...process.env,
-            RASPBERRYCODE_DATA_BASE_DIR: layout.dataBaseDir,
-            RASPBERRYCODE_SERVER_ROOT: layout.serverRoot,
+      let startedDetached = false;
+      if (
+        process.platform === "win32" &&
+        process.env.RASPBERRYCODE_SERVER_WMI_SUPERVISOR === "1"
+      ) {
+        // Windows OpenSSH 会把会话进程放进 job object，SSH 断开时 fork(detached) 的
+        // Supervisor 仍会被一起结束。管理员用户可用 WMI 把 Supervisor 挂到 WmiPrvSE 下，
+        // 脱离 SSH 会话进程树；标准用户没有该权限时回退到 fork，daemon 仅存活于当前会话。
+        // 只有远端 SSH 启动命令显式设置该变量时才启用，避免影响本机 CLI 与测试。
+        try {
+          await startWindowsDetachedSupervisor(layout, supervisorEntry);
+          startedDetached = true;
+        } catch (error) {
+          console.warn(
+            `[serve] WMI detached supervisor unavailable, falling back to fork: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
+      if (!startedDetached) {
+        const child = fork(
+          supervisorEntry,
+          [...SERVER_SERVICE_ARGS, "--server-root", layout.serverRoot],
+          {
+            detached: true,
+            stdio: "ignore",
+            env: {
+              ...process.env,
+              RASPBERRYCODE_DATA_BASE_DIR: layout.dataBaseDir,
+              RASPBERRYCODE_SERVER_ROOT: layout.serverRoot,
+            },
           },
-        },
-      );
-      child.unref();
-      // Supervisor 是独立 daemon，不需要保留 CLI↔Supervisor 的 IPC 通道；关闭该通道
-      // 才能让一次性的 `serve --daemon` CLI 在返回 ready 后真正退出。
-      child.disconnect();
-      // 子 Supervisor 以 detached + stdio ignore 启动，锁冲突等启动失败时静默退出；
-      // 记录早退信息让等待循环立即报告真实原因。
-      const childExited = new Promise<void>((resolve) => {
-        child.once("exit", (code, signal) => {
-          childEarlyExit = { code, signal };
-          resolve();
+        );
+        child.unref();
+        // Supervisor 是独立 daemon，不需要保留 CLI↔Supervisor 的 IPC 通道；关闭该通道
+        // 才能让一次性的 `serve --daemon` CLI 在返回 ready 后真正退出。
+        child.disconnect();
+        // 子 Supervisor 以 detached + stdio ignore 启动，锁冲突等启动失败时静默退出；
+        // 记录早退信息让等待循环立即报告真实原因。
+        const childExited = new Promise<void>((resolve) => {
+          child.once("exit", (code, signal) => {
+            childEarlyExit = { code, signal };
+            resolve();
+          });
         });
-      });
-      reapForkedSupervisor = async () => {
-        // 已 unref 的 child 不再撑住事件循环；不重新 ref 的话，CLI 会在 exit 到达前无输出地退出。
-        child.ref();
-        child.kill("SIGKILL");
-        await childExited;
-      };
+        reapForkedSupervisor = async () => {
+          // 已 unref 的 child 不再撑住事件循环；不重新 ref 的话，CLI 会在 exit 到达前无输出地退出。
+          child.ref();
+          child.kill("SIGKILL");
+          await childExited;
+        };
+      }
     }
     // Bug 原因（ZCT-2117253090228297728 / ZCT-2117275161536565248）：本次启动没有写过状态时，错误只有原首句，
     // 而原因都在远端：现有 Supervisor 停在 crash-loop-stopped、新 Supervisor 写状态前就失败（fallback 方式的输出被
@@ -562,6 +582,56 @@ async function runServe(
     }
   });
   return 0;
+}
+
+/**
+ * Windows fallback：用 WMI 创建 Supervisor 进程，使其脱离 SSH 会话的 job object。
+ * 管理员用户可用；标准用户没有该权限时由调用方回退到 fork。
+ */
+async function startWindowsDetachedSupervisor(
+  layout: ReturnType<typeof resolveServerLayout>,
+  supervisorEntry: string,
+): Promise<void> {
+  const launcherPath = join(layout.runDir, `supervisor-launch-${process.pid}.cmd`);
+  await mkdir(layout.runDir, { recursive: true, mode: 0o700 });
+  const launcher = [
+    "@echo off",
+    `set "RASPBERRYCODE_DATA_BASE_DIR=${layout.dataBaseDir}"`,
+    `set "RASPBERRYCODE_SERVER_ROOT=${layout.serverRoot}"`,
+    `"${process.execPath}" "${supervisorEntry}" serve --supervisor --server-root "${layout.serverRoot}"`,
+    "",
+  ].join("\r\n");
+  await writeFile(launcherPath, launcher, "utf8");
+  const commandLine = `cmd.exe /c "${launcherPath}"`;
+  const quotePowerShell = (value: string): string => `'${value.replaceAll("'", "''")}'`;
+  const script = [
+    `$result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${quotePowerShell(commandLine)} } -ErrorAction Stop`,
+    "if ($result.ReturnValue -ne 0) { exit $result.ReturnValue }",
+  ].join("; ");
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+    let stderr = "";
+    child.stderr?.on("data", (chunk) => {
+      stderr = `${stderr}${String(chunk)}`.slice(-4_096);
+    });
+    child.once("error", reject);
+    child.once("exit", (code) => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+      reject(
+        new Error(
+          `Failed to start detached Windows supervisor (code=${code ?? "null"})${stderr.trim() ? `: ${stderr.trim()}` : ""}`,
+        ),
+      );
+    });
+  });
 }
 
 // apply-update 服务端最坏路径包含旧 Core 停止、新 Core ready 等待、新 Core 回滚停止、

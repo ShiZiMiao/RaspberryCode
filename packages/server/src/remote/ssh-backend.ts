@@ -345,10 +345,11 @@ export class SSHBackend implements IRemoteBackend {
     const dir = this.strategy.dirname(resolved);
     await this.execSimple(this.strategy.mkdir(dir));
 
-    // Windows OpenSSH 的 SFTP 路径语义与 Win32 路径不一致（反斜杠会被当成文件名字符），
-    // 直接走 exec pipe 用 PowerShell 流式写入，避免“上传成功但文件落在错误路径”。
+    // Windows OpenSSH 的 SFTP 接受正斜杠 Win32 路径（C:/Users/...），但反斜杠会被当成
+    // 文件名字符。这里统一转成正斜杠走 SFTP；PowerShell stdin 流式写入在 4MB 左右会卡住，
+    // 只保留为 SFTP 不可用时的兜底。
     if (this.strategy.kind === "windows") {
-      await this.uploadViaExec(localPath, resolved, options);
+      await this.uploadViaSftp(localPath, resolved.replaceAll("\\", "/"), options);
       return;
     }
 

@@ -125,7 +125,21 @@ interface RemoteShellStrategy {
 ## 分阶段
 
 1. **Phase 1（已完成）**：win32 archive 构建与发布、descriptor 扩展、release gate 更新。
-2. **Phase 2（本阶段）**：平台探测 fallback、`RemoteShellStrategy`、Source Server probe / install / daemon / channel / exec 的 Windows 分支、平台准入。
-3. **Phase 3**：真实 Windows 10/11 主机 E2E（x64 / arm64）、重连与升级回归。
+2. **Phase 2（已完成）**：平台探测 fallback、`RemoteShellStrategy`、Source Server probe / install / daemon / channel / exec 的 Windows 分支、平台准入。
+3. **Phase 3（已完成本机回归）**：Windows 11 x64 本机 + OpenSSH Server（22222 端口）真实回归：
+   - 首次连接：probe → 上传 zip → `tar.exe` 解压 → `raspberrycode.cmd update --from-archive` → daemon ready；
+   - `status --json` 返回 ready；
+   - 重连：probe 读到 `daemonStatus`，`ensureDaemon` 复用同一 daemon（`reusedProbeStatus: true`）；
+   - ingress channel：`GET /api/server-info` 返回 HTTP 200 与 server info。
 
-Phase 3 需要一台可 SSH 的 Windows 10/11 主机做真实回归；没有该环境时只能做命令构建单测，不能宣称支持完成。
+### Windows 启动方式
+
+- SSH 会话里 `serve --daemon` 强制跳过 schtasks 注册（`RASPBERRYCODE_SERVER_SKIP_SERVICE_REGISTRATION=1`）：
+  Windows 的 `schtasks /SC ONLOGON` 任务在非交互 SSH 会话中不会运行。
+- 管理员用户：`RASPBERRYCODE_SERVER_WMI_SUPERVISOR=1` 时用 WMI 创建 Supervisor，进程挂在
+  `WmiPrvSE.exe` 下，可跨 SSH 会话存活。
+- 标准用户：WMI 创建进程被拒绝，回退到 `fork(detached)`；daemon 仅存活于当前 SSH 会话，
+  断开后重连会重新启动 daemon（部署仍按版本跳过）。
+- 上传：Windows 走 SFTP + 正斜杠 Win32 路径；PowerShell stdin 流式写入在 4MB 左右会卡住，
+  仅作为 SFTP 不可用时的兜底。
+

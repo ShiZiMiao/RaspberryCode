@@ -204,7 +204,12 @@ export async function isServiceManagerAvailable(
 type ServiceRegistrationStage = "load" | "start";
 
 export function isServiceLoadFailure(error: unknown): boolean {
-  return error instanceof Error && (error as { stage?: unknown }).stage === "load";
+  if (!(error instanceof Error)) return false;
+  if ((error as { stage?: unknown }).stage === "load") return true;
+  // Windows Task Scheduler 的 /Create 失败表示没有创建任何任务，可以安全回退到 detached；
+  // /Run 失败时任务已存在，不能当作 load 失败。标准用户没有创建计划任务的权限时
+  // schtasks 返回“拒绝访问”，旧逻辑会直接抛错，导致 Windows 原生远端无法启动 daemon。
+  return /schtasks \/Create\b/u.test(error.message);
 }
 
 export async function registerService(
