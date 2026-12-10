@@ -123,8 +123,8 @@ channel 取 `rc`；而 atom 里没有任何 `rc` 条目（rc 不上传），
      （形如 `https://github.com/<owner>/<repo>/releases/download/v<version>`）；
    - `CDN_DOMAIN` + `OSS_PATH_PREFIX`：自建 CDN/OSS 形态。
    两源皆空时产物内没有发布根，远程连接必然失败——`release-gate.mjs` 会直接拒绝发版。
-2. **该发布根下有当前版本的 `source-server-release.json` 与四个平台 tar.gz**
-   （`linux-x64` / `linux-arm64` / `darwin-x64` / `darwin-arm64`）。
+2. **该发布根下有当前版本的 `source-server-release.json` 与六个平台 tar.gz**
+   （`linux-x64` / `linux-arm64` / `darwin-x64` / `darwin-arm64` / `win32-x64` / `win32-arm64`）。
    生成入口：`pnpm --filter @raspberrycode/server-cli run stage:remote-assets`
    （只做 Linux 时加 `--linux`），产物落在 `packages/desktop/mock-cdn/releases/<version>/`，
    发版时需随 Release 一起上传。
@@ -218,7 +218,7 @@ R2 作为后续备选：`scripts/publish-r2.mjs` 已预留（生成 `releases.at
    - Windows：`RaspberryCode-<version>-win-x64.exe`、`RaspberryCode-<version>-win-x64.exe.blockmap`（差量更新用）、`latest.yml`（自更新清单）；ARM64 另发 `RaspberryCode-<version>-win-arm64.exe` 与 `.blockmap`，**不要覆盖 `latest.yml`**
    - macOS：`RaspberryCode-<version>-mac-x64.dmg`、`RaspberryCode-<version>-mac-arm64.dmg`，以及自动更新所需的 `RaspberryCode-<version>-mac-<arch>.zip`、`.zip.blockmap` 和合并后的 `latest-mac.yml`
    - Linux：`RaspberryCode-<version>-linux-<arch>.AppImage`、`.deb`、`.rpm`、`.pkg.tar.zst`，以及合并后的 `latest-linux.yml`（双架构共用）
-   - Source Server：`source-server-release.json` 与四个平台 `raspberrycode-server-*.tar.gz`
+   - Source Server：`source-server-release.json` 与六个平台 `raspberrycode-server-*.tar.gz`
 10. 发布后自查：`latest.yml` 里的 `version` 与 tag 一致、`sha512` 与实际文件匹配；
     镜像上 `releases.atom` 的 tag 与 `releases/latest` 的 `tag_name` 一致。
 
@@ -247,16 +247,17 @@ sudo xattr -rd com.apple.quarantine /Applications/RaspberryCode.app
 需要签名与公证时，按 [macOS DMG 签名与公证](desktop/macos-dmg-signing-notarization.md)
 配置 Apple 凭据后再启用 `RASPBERRYCODE_ENABLE_MAC_SIGN=1`。
 
-### Linux 客户端与 Windows ARM64 构建（GitHub Actions）
+### Linux 客户端与 Windows 构建（GitHub Actions）
 
 - `Build Linux Client`：在 `ubuntu-latest`（x64）与 `ubuntu-24.04-arm`（arm64）上构建
-  AppImage / deb / rpm / pacman，两个架构的更新清单合并成一份 `latest-linux.yml`。
-  客户端 updater 已把 Linux channel 前缀固定为 `-linux`，arm64 也读这份清单，
-  再按文件名中的 `arm64` 选择对应 AppImage。
+  AppImage（Release 只发 AppImage，deb/rpm/pacman 需要时用
+  `RASPBERRYCODE_LINUX_TARGETS` 显式开启），两个架构的更新清单合并成一份
+  `latest-linux.yml`。客户端 updater 已把 Linux channel 前缀固定为 `-linux`，
+  arm64 也读这份清单，再按文件名中的 `arm64` 选择对应 AppImage。
   runner 标签只是构建机镜像，产物目标仍是 `linux-x64` / `linux-arm64`。
-- `Build Windows ARM64`：在 `windows-2022` 上交叉构建 arm64 NSIS 安装包。
-  只上传 `.exe` 与 `.exe.blockmap`，不上传 `latest.yml`——Windows 更新清单不分架构，
-  覆盖它会让 x64 客户端收到 arm64 安装包；ARM64 自动更新需要单独设计。
+- `Build Windows Client`：在 `windows-2022` 上构建 x64 与 arm64 两个 NSIS 安装包，
+  两个架构的 `latest.yml` 合并成一份；electron-updater 按文件名里的 `x64` / `arm64`
+  选择对应安装包，因此双架构都能增量更新。
 
 两个 workflow 都支持 `tag`、`ref`、`upload` 输入，用法与 macOS workflow 一致。
 

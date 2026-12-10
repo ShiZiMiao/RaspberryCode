@@ -58,14 +58,6 @@ jobs:
           node-version: 24.14.0
           cache: pnpm
 
-      - name: Install Linux packaging tools
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          # rpm 目标需要 rpmbuild；pacman 目标需要 zstd 与 bsdtar（libarchive-tools）；
-          # deb/rpm 由 fpm 调用系统工具。
-          sudo apt-get install -y --no-install-recommends rpm xz-utils zstd fakeroot libarchive-tools
-
       - name: Install dependencies
         run: |
           set -euo pipefail
@@ -81,19 +73,15 @@ jobs:
       - name: Build Linux ${{ matrix.arch }} packages
         env:
           RASPBERRYCODE_ENV: production
+          # Release 只发 AppImage：它是 electron-updater 的更新产物，且自带 blockmap。
+          RASPBERRYCODE_LINUX_TARGETS: AppImage
           REMOTE_ASSET_RELEASE_ROOT_URL: https://github.com/ShiZiMiao/RaspberryCode/releases/download/${{ inputs.tag }}
         run: pnpm bundle:desktop -- --os linux --arch ${{ matrix.arch }}
 
       - name: Verify artifacts
         run: |
           set -euo pipefail
-          # electron-builder 对 AppImage/deb/rpm 使用包管理器架构名（x86_64/amd64/aarch64），
-          # 只有 pacman 使用 x64/arm64；这里按 -linux-* 统一匹配，避免漏收产物。
-          ls -lh packages/desktop/dist/*-linux-*.AppImage \
-            packages/desktop/dist/*-linux-*.deb \
-            packages/desktop/dist/*-linux-*.rpm \
-            packages/desktop/dist/*-linux-*.pkg.tar.zst \
-            packages/desktop/dist/latest-linux*.yml
+          ls -lh packages/desktop/dist/*-linux-*.AppImage packages/desktop/dist/latest-linux*.yml
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -101,10 +89,6 @@ jobs:
           name: linux-${{ matrix.arch }}
           path: |
             packages/desktop/dist/*-linux-*.AppImage
-            packages/desktop/dist/*-linux-*.deb
-            packages/desktop/dist/*-linux-*.rpm
-            packages/desktop/dist/*-linux-*.pkg.tar.zst
-            packages/desktop/dist/*-linux-*.blockmap
             packages/desktop/dist/latest-linux*.yml
           if-no-files-found: error
           retention-days: 7
@@ -144,8 +128,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # 只上传合并后的 latest-linux.yml；两个架构目录里的同名清单不能一起上传。
-          mapfile -t files < <(find artifacts -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pkg.tar.zst' -o -name '*.blockmap' \) | sort)
+          # 只上传合并后的 latest-linux.yml 与 AppImage；两个架构目录里的同名清单不能一起上传。
+          mapfile -t files < <(find artifacts -type f -name '*.AppImage' | sort)
           files+=("$GITHUB_WORKSPACE/artifacts/latest-linux.yml")
           printf 'uploading:\n%s\n' "${files[*]}"
           gh release upload "${{ inputs.tag }}" "${files[@]}" --repo ShiZiMiao/RaspberryCode --clobber

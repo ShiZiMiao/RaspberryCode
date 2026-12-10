@@ -94,6 +94,12 @@ const runtimeModuleLookupRoots = [
   resolve(workspaceRoot, "node_modules", ".pnpm", "node_modules"),
 ];
 const desktopDistDir = process.env.RASPBERRYCODE_DESKTOP_DIST_DIR || "dist";
+// 本地默认构建全部 Linux 格式；发布 workflow 用 RASPBERRYCODE_LINUX_TARGETS=AppImage
+// 只产出自动更新所需的 AppImage，保持 Release 精简。
+const linuxTargets = (process.env.RASPBERRYCODE_LINUX_TARGETS ?? "")
+  .split(",")
+  .map((target) => target.trim())
+  .filter(Boolean);
 const bundledCuaHelperSource = resolve(
   desktopPackageRoot,
   "bundled-cua-helper",
@@ -1254,7 +1260,7 @@ export default {
       : {}),
   },
   linux: {
-    target: ["AppImage", "deb", "rpm", "pacman"],
+    target: linuxTargets.length > 0 ? linuxTargets : ["AppImage", "deb", "rpm", "pacman"],
     artifactName: buildDesktopArtifactName("linux"),
     // Modified for RaspberryCode: Linux 图标名随产品名改为 raspberrycode，
     // 保持 Icon=raspberrycode 与 /usr/share/icons/hicolor/*/apps/raspberrycode.png 一致。

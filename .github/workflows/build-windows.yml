@@ -1,11 +1,10 @@
-name: Build Windows ARM64
+name: Build Windows Client
 
-# Windows ARM64 安装包由 x64 Windows runner 交叉构建（与上游 CI 一致）：
-# windows-11-arm 镜像没有 VS 2022，runtime-host 的 CMake 生成器会找不到 Visual Studio；
-# windows-latest 已切到 VS 2026，而构建脚本固定使用 "Visual Studio 17 2022"。
-# 因此显式使用 windows-2022，并通过 RASPBERRYCODE_TARGET_ARCH=arm64 选择 ARM64 工具链。
-# 注意：当前只上传安装包与 blockmap，不上传 latest.yml——Windows 更新清单不分架构，
-# 覆盖 latest.yml 会让 x64 客户端收到 arm64 安装包。ARM64 自动更新需要单独设计。
+# Windows x64 / arm64 安装包统一在 windows-2022 上构建：
+# - x64 原生构建；
+# - arm64 由 x64 runner 交叉构建（windows-latest 已切到 VS 2026，脚本固定 VS 2022 生成器）。
+# 两个架构各自产出 latest.yml，publish job 合并成一份；electron-updater 的 findFile
+# 会按文件名里的 x64 / arm64 选择对应安装包，因此一份清单即可覆盖双架构增量更新。
 on:
   workflow_dispatch:
     inputs:
@@ -26,12 +25,18 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-windows-arm64-${{ inputs.tag }}
+  group: build-windows-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Windows ARM64
+    name: Windows ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+          - arch: arm64
     runs-on: windows-2022
     timeout-minutes: 240
     env:
@@ -68,26 +73,27 @@ jobs:
           done
           exit 1
 
-      - name: Build Windows ARM64 installer
+      - name: Build Windows ${{ matrix.arch }} installer
         shell: bash
         env:
           RASPBERRYCODE_ENV: production
           REMOTE_ASSET_RELEASE_ROOT_URL: https://github.com/ShiZiMiao/RaspberryCode/releases/download/${{ inputs.tag }}
-        run: pnpm bundle:desktop -- --os win --arch arm64
+        run: pnpm bundle:desktop -- --os win --arch ${{ matrix.arch }}
 
       - name: Verify installer
         shell: bash
         run: |
           set -euo pipefail
-          ls -lh packages/desktop/dist/*-win-arm64.exe packages/desktop/dist/*-win-arm64.exe.blockmap
+          ls -lh packages/desktop/dist/*-win-${{ matrix.arch }}.exe packages/desktop/dist/*-win-${{ matrix.arch }}.exe.blockmap
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: windows-arm64
+          name: windows-${{ matrix.arch }}
           path: |
-            packages/desktop/dist/*-win-arm64.exe
-            packages/desktop/dist/*-win-arm64.exe.blockmap
+            packages/desktop/dist/*-win-${{ matrix.arch }}.exe
+            packages/desktop/dist/*-win-${{ matrix.arch }}.exe.blockmap
+            packages/desktop/dist/latest.yml
           if-no-files-found: error
           retention-days: 7
 
@@ -97,16 +103,35 @@ jobs:
     if: ${{ inputs.upload }}
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout default branch (merge script)
+        uses: actions/checkout@v4
+
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
+
+      - name: Merge latest.yml
+        run: |
+          set -euo pipefail
+          # x64 放前面：x64 的 findFile 按文件名里的 x64 命中；arm64 按 arm64 命中。
+          mkdir -p /tmp/merge
+          cp packages/desktop/scripts/macos-update-manifest.mjs /tmp/merge/
+          cd /tmp/merge
+          npm init -y >/dev/null
+          npm install --no-save --ignore-scripts yaml@2.9.0 semver@7
+          node macos-update-manifest.mjs --merge \
+            "$GITHUB_WORKSPACE/artifacts/windows-x64/latest.yml" \
+            "$GITHUB_WORKSPACE/artifacts/windows-arm64/latest.yml" \
+            "$GITHUB_WORKSPACE/artifacts/latest.yml"
 
       - name: Upload to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          mapfile -t files < <(find artifacts -type f \( -name '*-win-arm64.exe' -o -name '*-win-arm64.exe.blockmap' \) | sort)
+          # 只上传合并后的 latest.yml；两个架构目录里的同名清单不能一起上传。
+          mapfile -t files < <(find artifacts -type f \( -name '*-win-x64.exe' -o -name '*-win-x64.exe.blockmap' -o -name '*-win-arm64.exe' -o -name '*-win-arm64.exe.blockmap' \) | sort)
+          files+=("$GITHUB_WORKSPACE/artifacts/latest.yml")
           printf 'uploading:\n%s\n' "${files[*]}"
           gh release upload "${{ inputs.tag }}" "${files[@]}" --repo ShiZiMiao/RaspberryCode --clobber

@@ -5,6 +5,8 @@ export const SOURCE_SERVER_RELEASE_TARGETS = [
   "linux-arm64",
   "darwin-x64",
   "darwin-arm64",
+  "win32-x64",
+  "win32-arm64",
 ] as const;
 export const SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME = "source-server-release.json";
 
