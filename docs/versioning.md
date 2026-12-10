@@ -230,6 +230,7 @@ macOS DMG 只能在 macOS 上构建，Windows 发版机无法产出。仓库提�
 [`.github/workflows/build-macos.yml`](../.github/workflows/build-macos.yml)：
 
 1. 在 GitHub Actions 手动触发 `Build macOS DMG`，填入要发布的 tag（如 `v0.3.1`）。
+   如果该 tag 之后有必须随包发布的构建修复，可把 `ref` 填成 `main`（默认与 tag 相同）。
 2. workflow 在 `macos-15-intel`（x64）与 `macos-15`（arm64）上分别执行
    `pnpm bundle:desktop -- --os mac --arch <arch>`，构建时注入
    `RASPBERRYCODE_ENV=production` 与 `REMOTE_ASSET_RELEASE_ROOT_URL`。
