@@ -1,0 +1,124 @@
+name: Build macOS DMG
+
+# macOS DMG 只能在 macOS 上构建（electron-builder 在 Windows/Linux 会直接拒绝）。
+# 本 workflow 在 GitHub 托管的 macOS runner 上分别构建 Intel(x64) 与 Apple Silicon(arm64)，
+# 合并两份 latest-mac.yml 后上传到指定 Release。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要构建并上传的 Release tag（例如 v0.3.1）"
+        required: true
+        default: "v0.3.1"
+      upload:
+        description: "构建完成后上传到该 Release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-macos-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # node-pty 的 postinstall 会按 runner 宿主架构执行 electron-rebuild，
+          # 因此 x64/arm64 必须使用对应架构的 runner，不能交叉构建。
+          - arch: x64
+            runner: macos-15-intel
+          - arch: arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    env:
+      # GitHub runner 直连官方 Electron 发布源；仓库默认的 npmmirror 在海外 runner 上可能超时。
+      ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
+    steps:
+      - name: Checkout ${{ inputs.tag }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build macOS ${{ matrix.arch }} DMG
+        env:
+          # 正式身份（RaspberryCode，无 _TEST 后缀）；远程连接发布根与 Windows 包保持一致。
+          RASPBERRYCODE_ENV: production
+          REMOTE_ASSET_RELEASE_ROOT_URL: https://github.com/ShiZiMiao/RaspberryCode/releases/download/${{ inputs.tag }}
+        run: pnpm bundle:desktop -- --os mac --arch ${{ matrix.arch }}
+
+      - name: Verify DMG
+        run: |
+          set -euo pipefail
+          dmg="$(ls packages/desktop/dist/*-mac-${{ matrix.arch }}.dmg)"
+          hdiutil verify "$dmg"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: |
+            packages/desktop/dist/*-mac-${{ matrix.arch }}.dmg
+            packages/desktop/dist/*-mac-${{ matrix.arch }}.zip
+            packages/desktop/dist/*-mac-${{ matrix.arch }}.zip.blockmap
+            packages/desktop/dist/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish to ${{ inputs.tag }}
+    needs: build
+    if: ${{ inputs.upload }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout default branch (merge script)
+        uses: actions/checkout@v4
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Merge latest-mac.yml
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/merge
+          cp packages/desktop/scripts/macos-update-manifest.mjs /tmp/merge/
+          cd /tmp/merge
+          npm init -y >/dev/null
+          npm install --no-save --ignore-scripts yaml@2.9.0 semver@7
+          node macos-update-manifest.mjs --merge \
+            "$GITHUB_WORKSPACE/artifacts/macos-x64/latest-mac.yml" \
+            "$GITHUB_WORKSPACE/artifacts/macos-arm64/latest-mac.yml" \
+            "$GITHUB_WORKSPACE/artifacts/latest-mac.yml"
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # 只上传合并后的 latest-mac.yml；两个架构目录里的同名清单不能一起上传，否则会互相覆盖。
+          mapfile -t files < <(find artifacts -type f \( -name '*.dmg' -o -name '*.zip' -o -name '*.blockmap' \) | sort)
+          files+=("$GITHUB_WORKSPACE/artifacts/latest-mac.yml")
+          printf 'uploading:\n%s\n' "${files[*]}"
+          gh release upload "${{ inputs.tag }}" "${files[@]}" --clobber

@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { parse } from "yaml";
-import { stampMacosUpdateManifests } from "../scripts/macos-update-manifest.mjs";
+import {
+  stampMacosUpdateManifests,
+  mergeMacosUpdateManifests,
+} from "../scripts/macos-update-manifest.mjs";
 
 const roots: string[] = [];
 const macosManifestNames = ["latest", "preview"].flatMap((channel) =>
@@ -59,4 +62,35 @@ it("macOS 构建不修改同一输出目录里的 Windows/Linux 清单，并覆�
   expect(await readFile(windows, "utf8")).toBe(manifest);
   expect(await readFile(linux, "utf8")).toBe(manifest);
   expect(parse(await readFile(preview, "utf8")).minimumSystemVersion).toBe("22.0.0");
+});
+
+it("合并 x64 与 arm64 的 latest-mac.yml，保留两个 zip 供 electron-updater 按架构筛选", () => {
+  const merged = mergeMacosUpdateManifests([
+    {
+      version: "0.3.1",
+      files: [{ url: "RaspberryCode-0.3.1-mac-x64.zip", sha512: "x64", size: 1 }],
+      path: "RaspberryCode-0.3.1-mac-x64.zip",
+      sha512: "x64",
+    },
+    {
+      version: "0.3.1",
+      files: [{ url: "RaspberryCode-0.3.1-mac-arm64.zip", sha512: "arm64", size: 2 }],
+      path: "RaspberryCode-0.3.1-mac-arm64.zip",
+      sha512: "arm64",
+    },
+  ]);
+  expect(merged.version).toBe("0.3.1");
+  expect(merged.files.map((file) => file.url)).toEqual([
+    "RaspberryCode-0.3.1-mac-x64.zip",
+    "RaspberryCode-0.3.1-mac-arm64.zip",
+  ]);
+});
+
+it("合并时拒绝版本不一致的清单", () => {
+  expect(() =>
+    mergeMacosUpdateManifests([
+      { version: "0.3.1", files: [{ url: "a.zip" }] },
+      { version: "0.3.2", files: [{ url: "b.zip" }] },
+    ]),
+  ).toThrow(/版本不一致/);
 });

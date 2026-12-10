@@ -214,15 +214,36 @@ R2 作为后续备选：`scripts/publish-r2.mjs` 已预留（生成 `releases.at
    - 旧版 → 检查更新 → 下载 → 安装 → 重启 → 版本号变新
 8. **主要功能以用户视角逐项点过**：新建对话收发消息、文件编辑、终端、
    设置页、MCP/技能/插件、自动化。UI 改动必须看真实截图。
-9. 打 tag `v<version>` 并推送；创建 GitHub Release，**必须上传三个资产**：
-   - `RaspberryCode-<version>-win-x64.exe`
-   - `RaspberryCode-<version>-win-x64.exe.blockmap`（差量更新用）
-   - `latest.yml`（自更新清单）
+9. 打 tag `v<version>` 并推送；创建 GitHub Release，**必须上传以下资产**：
+   - Windows：`RaspberryCode-<version>-win-x64.exe`、`RaspberryCode-<version>-win-x64.exe.blockmap`（差量更新用）、`latest.yml`（自更新清单）
+   - macOS：`RaspberryCode-<version>-mac-x64.dmg`、`RaspberryCode-<version>-mac-arm64.dmg`，以及自动更新所需的 `RaspberryCode-<version>-mac-<arch>.zip`、`.zip.blockmap` 和合并后的 `latest-mac.yml`
+   - Source Server：`source-server-release.json` 与四个平台 `raspberrycode-server-*.tar.gz`
 10. 发布后自查：`latest.yml` 里的 `version` 与 tag 一致、`sha512` 与实际文件匹配；
     镜像上 `releases.atom` 的 tag 与 `releases/latest` 的 `tag_name` 一致。
 
-> 自更新链路依赖以上三个资产齐全。缺 `.blockmap` 会退化为整包下载（功能不受影响）；
+> 自更新链路依赖以上三个 Windows 资产齐全。缺 `.blockmap` 会退化为整包下载（功能不受影响）；
 > 缺 `latest.yml` 则**完全无法检查更新**。R2 同步为后续备选，当前不需要执行。
+
+### macOS DMG 构建（GitHub Actions）
+
+macOS DMG 只能在 macOS 上构建，Windows 发版机无法产出。仓库提供
+[`.github/workflows/build-macos.yml`](../.github/workflows/build-macos.yml)：
+
+1. 在 GitHub Actions 手动触发 `Build macOS DMG`，填入要发布的 tag（如 `v0.3.1`）。
+2. workflow 在 `macos-15-intel`（x64）与 `macos-15`（arm64）上分别执行
+   `pnpm bundle:desktop -- --os mac --arch <arch>`，构建时注入
+   `RASPBERRYCODE_ENV=production` 与 `REMOTE_ASSET_RELEASE_ROOT_URL`。
+3. 两个架构各自产出的 `latest-mac.yml` 会合并成一份（electron-updater 按文件名中的
+   `arm64` 过滤 files），随后连同 DMG、zip、blockmap 一起上传到该 Release。
+
+当前 workflow 产出**未签名 DMG**。用户首次打开需右键「打开」，或执行：
+
+```bash
+sudo xattr -rd com.apple.quarantine /Applications/RaspberryCode.app
+```
+
+需要签名与公证时，按 [macOS DMG 签名与公证](desktop/macos-dmg-signing-notarization.md)
+配置 Apple 凭据后再启用 `RASPBERRYCODE_ENABLE_MAC_SIGN=1`。
 
 ## 变更记录
 
