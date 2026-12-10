@@ -115,16 +115,37 @@ jobs:
     if: ${{ inputs.upload }}
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout default branch (merge script)
+        uses: actions/checkout@v4
+
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
+
+      - name: Merge latest-linux.yml
+        run: |
+          set -euo pipefail
+          # 客户端 updater 已把 Linux channel 前缀固定为 -linux，两个架构都读 latest-linux.yml；
+          # 这里复用 macOS 的清单合并脚本，把 x64 放在前面（x64 的 findFile 按 x86_64 匹配不到 x64，
+          # 会取第一个 AppImage；arm64 会按文件名中的 arm64 命中自己的包）。
+          mkdir -p /tmp/merge
+          cp packages/desktop/scripts/macos-update-manifest.mjs /tmp/merge/
+          cd /tmp/merge
+          npm init -y >/dev/null
+          npm install --no-save --ignore-scripts yaml@2.9.0 semver@7
+          node macos-update-manifest.mjs --merge \
+            "$GITHUB_WORKSPACE/artifacts/linux-x64/latest-linux.yml" \
+            "$GITHUB_WORKSPACE/artifacts/linux-arm64/latest-linux-arm64.yml" \
+            "$GITHUB_WORKSPACE/artifacts/latest-linux.yml"
 
       - name: Upload to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          mapfile -t files < <(find artifacts -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pkg.tar.zst' -o -name '*.blockmap' -o -name 'latest-linux*.yml' \) | sort)
+          # 只上传合并后的 latest-linux.yml；两个架构目录里的同名清单不能一起上传。
+          mapfile -t files < <(find artifacts -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pkg.tar.zst' -o -name '*.blockmap' \) | sort)
+          files+=("$GITHUB_WORKSPACE/artifacts/latest-linux.yml")
           printf 'uploading:\n%s\n' "${files[*]}"
           gh release upload "${{ inputs.tag }}" "${files[@]}" --repo ShiZiMiao/RaspberryCode --clobber

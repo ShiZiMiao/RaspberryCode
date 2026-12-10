@@ -60,7 +60,24 @@ export function __setBundledAutoUpdaterResolverForTest(
 }
 
 function resolveBundledAutoUpdater(): AutoUpdaterLike {
-  return bundledAutoUpdaterResolver();
+  const instance = bundledAutoUpdaterResolver();
+  applyLinuxSingleChannelPatch(instance);
+  return instance;
+}
+
+/**
+ * Linux 的 electron-updater 默认按架构选择 channel 文件：
+ * x64 → latest-linux.yml，arm64 → latest-linux-arm64.yml。
+ * Release 只维护一份合并清单，因此把 Linux 的 channel 前缀固定为 "-linux"，
+ * 让两个架构都读 latest-linux.yml；文件内按文件名中的 arm64 选择对应 AppImage。
+ */
+export function applyLinuxSingleChannelPatch(
+  updater: AutoUpdaterLike,
+  platform: NodeJS.Platform = process.platform,
+): void {
+  if (platform !== "linux") return;
+  (updater as AutoUpdaterLike & { getChannelFilePrefix?: () => string }).getChannelFilePrefix =
+    () => "-linux";
 }
 import type {
   AppSettings,
