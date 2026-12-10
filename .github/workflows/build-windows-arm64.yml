@@ -1,0 +1,110 @@
+name: Build Windows ARM64
+
+# Windows ARM64 安装包在原生 arm64 Windows runner 上构建，避免 x64 交叉编译时
+# node-pty / runtime-host 等原生依赖按宿主架构落盘。
+# 注意：当前只上传安装包与 blockmap，不上传 latest.yml——Windows 更新清单不分架构，
+# 覆盖 latest.yml 会让 x64 客户端收到 arm64 安装包。ARM64 自动更新需要单独设计。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要构建并上传的 Release tag（例如 v0.3.1）"
+        required: true
+        default: "v0.3.1"
+      ref:
+        description: "构建源码 ref（默认与 tag 相同；需要包含 tag 之后的构建修复时可填 main）"
+        required: false
+        default: ""
+      upload:
+        description: "构建完成后上传到该 Release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-arm64-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Windows ARM64
+    runs-on: windows-11-arm
+    timeout-minutes: 240
+    env:
+      ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
+      # GitHub runner 没有交互式桌面会话，启动冒烟无法创建窗口；静态校验与产物审计仍会执行。
+      RASPBERRYCODE_SKIP_PACKAGED_SMOKE: "1"
+    steps:
+      - name: Checkout ${{ inputs.ref || inputs.tag }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || inputs.tag }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.0
+          cache: pnpm
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if pnpm install --frozen-lockfile --child-concurrency=1; then
+              exit 0
+            fi
+            echo "pnpm install failed (attempt ${attempt}/3), retrying..."
+            sleep 10
+          done
+          exit 1
+
+      - name: Build Windows ARM64 installer
+        shell: bash
+        env:
+          RASPBERRYCODE_ENV: production
+          REMOTE_ASSET_RELEASE_ROOT_URL: https://github.com/ShiZiMiao/RaspberryCode/releases/download/${{ inputs.tag }}
+        run: pnpm bundle:desktop -- --os win --arch arm64
+
+      - name: Verify installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -lh packages/desktop/dist/*-win-arm64.exe packages/desktop/dist/*-win-arm64.exe.blockmap
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64
+          path: |
+            packages/desktop/dist/*-win-arm64.exe
+            packages/desktop/dist/*-win-arm64.exe.blockmap
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish to ${{ inputs.tag }}
+    needs: build
+    if: ${{ inputs.upload }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find artifacts -type f \( -name '*-win-arm64.exe' -o -name '*-win-arm64.exe.blockmap' \) | sort)
+          printf 'uploading:\n%s\n' "${files[*]}"
+          gh release upload "${{ inputs.tag }}" "${files[@]}" --clobber

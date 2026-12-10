@@ -809,11 +809,13 @@ async function main() {
   // （观察进程树/异常弹窗/stderr），把"安装后无法使用"挡在发版前。
   // RASPBERRYCODE_SKIP_PACKAGED_SMOKE=1 可显式跳过（仅限无桌面会话的特殊构建机）。
   if (os === "win") {
+    // arm64 产物的 unpacked 目录是 win-arm64-unpacked；沿用 win-unpacked 会让冒烟直接找不到目录。
+    const unpackedDir = arch === "arm64" ? "win-arm64-unpacked" : "win-unpacked";
     runTimedSync("bundle:smoke-packaged-app", () =>
       run(process.execPath, [
         resolve(desktopRoot, "scripts", "smoke-packaged-app.mjs"),
         "--app-dir",
-        resolve(desktopDistRoot, "win-unpacked"),
+        resolve(desktopDistRoot, unpackedDir),
       ]),
     );
   }
