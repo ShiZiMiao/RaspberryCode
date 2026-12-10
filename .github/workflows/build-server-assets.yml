@@ -70,6 +70,10 @@ jobs:
           # 把六个平台的 Node 运行时放进它检查的缓存目录，构建阶段直接复用。
           node_version="v22.16.0"
           cache_root="node_modules/.cache/raspberrycode-server-cli"
+          tmp_dir=".tmp-node-prefetch"
+          mkdir -p "$tmp_dir"
+          # Git Bash 的 GNU tar 不支持 xz/zip；显式使用 Windows 自带 bsdtar。
+          tar_exe="/c/Windows/System32/tar.exe"
           for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64 win32-arm64; do
             if [[ "$target" == win32-* ]]; then
               node_target="${target/win32-/win-}"
@@ -82,8 +86,8 @@ jobs:
             dir="${cache_root}/node-${node_version}-${target}"
             mkdir -p "$dir"
             curl -fL --retry 5 --retry-delay 5 --max-time 600 \
-              -o "/tmp/${archive}" "https://nodejs.org/dist/${node_version}/${archive}"
-            tar -xf "/tmp/${archive}" -C "$dir" --strip-components=1
+              -o "${tmp_dir}/${archive}" "https://nodejs.org/dist/${node_version}/${archive}"
+            "$tar_exe" -xf "${tmp_dir}/${archive}" -C "$dir" --strip-components=1
             test -f "${dir}/${binary}"
             echo "prefetched ${target}"
           done
