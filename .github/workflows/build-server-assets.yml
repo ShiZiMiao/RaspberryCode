@@ -63,62 +63,68 @@ jobs:
           exit 1
 
       - name: Prefetch Node runtimes
-        shell: bash
+        shell: pwsh
         run: |
-          set -euo pipefail
+          $ErrorActionPreference = "Stop"
           # stageCli 的 fetch 下载在 GitHub runner 上会长时间无响应：nodejs.org 直连超时
           # （见 nodeDistMirror.ts 的说明）。先用 curl 把六个平台的 Node 运行时放进它检查的
           # 缓存目录，构建阶段直接复用。
           # 下载源优先 actions/node-versions 的 GitHub Release 资产（runner 访问 GitHub 最快），
           # 失败再回退 npmmirror（仓库默认镜像）。
-          node_version="v22.16.0"
-          node_versions_tag="22.16.0-15177438473"
-          cache_root="node_modules/.cache/raspberrycode-server-cli"
-          tmp_dir=".tmp-node-prefetch"
-          mkdir -p "$tmp_dir"
-          # Git Bash 的 GNU tar 不支持 xz/zip/7z；显式使用 Windows 自带 bsdtar。
-          tar_exe="/c/Windows/System32/tar.exe"
-          download() {
-            curl -4 -fL --connect-timeout 30 --max-time 900 \
-              --retry 3 --retry-delay 5 --retry-all-errors --no-progress-meter \
-              -o "$2" "$1"
+          $nodeVersion = "v22.16.0"
+          $nodeVersionsTag = "22.16.0-15177438473"
+          $cacheRoot = "node_modules/.cache/raspberrycode-server-cli"
+          $tmpDir = ".tmp-node-prefetch"
+          New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+          # Windows 自带 bsdtar（System32\tar.exe）支持 xz/zip/7z。
+          $tarExe = Join-Path $env:SystemRoot "System32\tar.exe"
+          function Invoke-Download([string]$Url, [string]$OutFile) {
+            $stdout = & curl.exe -4 -fL --connect-timeout 30 --max-time 900 `
+              --retry 3 --retry-delay 5 --retry-all-errors --no-progress-meter `
+              -o $OutFile $Url
+            return $LASTEXITCODE -eq 0
           }
-          for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64 win32-arm64; do
-            if [[ "$target" == win32-* ]]; then
-              gh_asset="node-22.16.0-${target}.7z"
-              gh_member="node.exe"
-              gh_strip=1
-              mirror_archive="node-${node_version}-${target/win32-/win-}.zip"
-              mirror_member="node-${node_version}-${target/win32-/win-}/node.exe"
-              mirror_strip=1
-              binary="node.exe"
-            else
-              gh_asset="node-22.16.0-${target}.tar.gz"
-              gh_member="bin/node"
-              gh_strip=1
-              mirror_archive="node-${node_version}-${target}.tar.xz"
-              mirror_member="node-${node_version}-${target}/bin/node"
-              mirror_strip=2
-              binary="node"
-            fi
-            dir="${cache_root}/node-${node_version}-${target}"
-            mkdir -p "$dir"
+          foreach ($target in @("linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "win32-x64", "win32-arm64")) {
+            if ($target -like "win32-*") {
+              $ghAsset = "node-22.16.0-$target.7z"
+              $ghMember = "node.exe"
+              $ghStrip = 1
+              $mirrorArchive = "node-$nodeVersion-$($target -replace '^win32-', 'win-').zip"
+              $mirrorMember = "node-$nodeVersion-$($target -replace '^win32-', 'win-')/node.exe"
+              $mirrorStrip = 1
+              $binary = "node.exe"
+            } else {
+              $ghAsset = "node-22.16.0-$target.tar.gz"
+              $ghMember = "bin/node"
+              $ghStrip = 1
+              $mirrorArchive = "node-$nodeVersion-$target.tar.xz"
+              $mirrorMember = "node-$nodeVersion-$target/bin/node"
+              $mirrorStrip = 2
+              $binary = "node"
+            }
+            $dir = Join-Path $cacheRoot "node-$nodeVersion-$target"
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
             # 只解出 node 二进制：官方归档里的 npm/npx/corepack 是符号链接，Windows 上
             # bsdtar 无权限创建会以非零码退出。actions/node-versions 的归档是根级
             # bin/node、node.exe；官方 dist 归档多一层 node-v<version>-<target>/。
-            archive="${tmp_dir}/${gh_asset}"
-            if download "https://github.com/actions/node-versions/releases/download/${node_versions_tag}/${gh_asset}" "$archive" \
-              && "$tar_exe" -xf "$archive" -C "$dir" --strip-components="$gh_strip" "$gh_member"; then
-              :
-            else
-              echo "GitHub-hosted asset unusable for ${target}; falling back to npmmirror"
-              archive="${tmp_dir}/${mirror_archive}"
-              download "https://cdn.npmmirror.com/binaries/node/${node_version}/${mirror_archive}" "$archive"
-              "$tar_exe" -xf "$archive" -C "$dir" --strip-components="$mirror_strip" "$mirror_member"
-            fi
-            test -f "${dir}/${binary}"
-            echo "prefetched ${target}"
-          done
+            $archive = Join-Path $tmpDir $ghAsset
+            $ok = $false
+            if (Invoke-Download "https://github.com/actions/node-versions/releases/download/$nodeVersionsTag/$ghAsset" $archive) {
+              & $tarExe -xf $archive -C $dir --strip-components=$ghStrip $ghMember
+              $ok = $LASTEXITCODE -eq 0
+            }
+            if (-not $ok) {
+              Write-Host "GitHub-hosted asset unusable for $target; falling back to npmmirror"
+              $archive = Join-Path $tmpDir $mirrorArchive
+              if (-not (Invoke-Download "https://cdn.npmmirror.com/binaries/node/$nodeVersion/$mirrorArchive" $archive)) {
+                throw "download failed: $mirrorArchive"
+              }
+              & $tarExe -xf $archive -C $dir --strip-components=$mirrorStrip $mirrorMember
+              if ($LASTEXITCODE -ne 0) { throw "extract failed: $mirrorArchive" }
+            }
+            if (-not (Test-Path (Join-Path $dir $binary))) { throw "missing $binary for $target" }
+            Write-Host "prefetched $target"
+          }
 
       - name: Build six-platform Source Server archives
         shell: bash
