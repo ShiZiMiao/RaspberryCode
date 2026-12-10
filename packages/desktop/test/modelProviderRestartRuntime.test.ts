@@ -20,6 +20,10 @@ describe("model provider restart runtime", () => {
     vi.stubGlobal("browser", {
       execute: async (script: (...args: unknown[]) => unknown, ...args: unknown[]) =>
         Reflect.apply(script, undefined, args),
+      // helper 会先等待工作区草稿状态就绪；单测里的 window 状态是同步可用的，直接求值一次即可。
+      waitUntil: async (condition: () => Promise<boolean> | boolean) => {
+        if (!(await condition())) throw new Error("waitUntil timeout");
+      },
     });
     return import("./e2e/helpers/desktop-app.js").then(({ getE2EAppDataPaths }) => {
       const mappingKey = `raspberrycode-composer-workspace-scope:v1:${JSON.stringify(["desktop", getE2EAppDataPaths().workspace])}`;

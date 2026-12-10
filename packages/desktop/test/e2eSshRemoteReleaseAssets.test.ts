@@ -10,13 +10,15 @@ import {
 const RELEASE_DIR = "/repo/packages/desktop/mock-cdn/releases/3.12.0";
 const DESCRIPTOR_PATH = `${RELEASE_DIR}/source-server-release.json`;
 // 与 stage:remote-assets（remoteAssetRelease.ts collectSourceServerRemoteReleaseArchives）
-// 的实际产物一致：descriptor 最后原子写入，四个 archive 按 target 命名。
+// 的实际产物一致：descriptor 最后原子写入，六个 archive 按 target 命名。
 const RELEASE_FILES = [
   "source-server-release.json",
   "raspberrycode-server-linux-x64.tar.gz",
   "raspberrycode-server-linux-arm64.tar.gz",
   "raspberrycode-server-darwin-x64.tar.gz",
   "raspberrycode-server-darwin-arm64.tar.gz",
+  "raspberrycode-server-win32-x64.tar.gz",
+  "raspberrycode-server-win32-arm64.tar.gz",
 ];
 
 function normalize(path: string) {
@@ -58,9 +60,16 @@ function createFakeRelease(files: Record<string, string>) {
   };
 }
 
-const ALL_TARGETS = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"];
+const ALL_TARGETS = [
+  "linux-x64",
+  "linux-arm64",
+  "darwin-x64",
+  "darwin-arm64",
+  "win32-x64",
+  "win32-arm64",
+];
 
-/** 全平台完整发布：descriptor 登记四个 target，四个 archive 都在。 */
+/** 全平台完整发布：descriptor 登记六个 target，六个 archive 都在。 */
 function completeAllRelease(): Record<string, string> {
   return {
     ...Object.fromEntries(RELEASE_FILES.map((name) => [name, "archive"])),
@@ -109,7 +118,7 @@ describe("ensureSshRemoteReleaseAssets（默认全平台判断）", () => {
     expect(fixture.table.get(`${RELEASE_DIR}/.e2e-build-revision`)).toBe("current-commit");
   });
 
-  it("skips prepare when the descriptor lists all four targets and their archives exist", async () => {
+  it("skips prepare when the descriptor lists all six targets and their archives exist", async () => {
     const prepareReleaseAssets = vi.fn();
 
     const prepared = await ensureSshRemoteReleaseAssets({
@@ -206,7 +215,7 @@ describe("ensureSshRemoteReleaseAssets（默认全平台判断）", () => {
         releaseDir: RELEASE_DIR,
       }),
     ).rejects.toThrow(
-      /prepare:remote-assets.*\/releases\/3\.12\.0.*raspberrycode-server-linux-arm64\.tar\.gz, raspberrycode-server-darwin-x64\.tar\.gz, raspberrycode-server-darwin-arm64\.tar\.gz/u,
+      /prepare:remote-assets.*\/releases\/3\.12\.0.*raspberrycode-server-linux-arm64\.tar\.gz, raspberrycode-server-darwin-x64\.tar\.gz, raspberrycode-server-darwin-arm64\.tar\.gz, raspberrycode-server-win32-x64\.tar\.gz, raspberrycode-server-win32-arm64\.tar\.gz/u,
     );
     expect(prepareReleaseAssets).toHaveBeenCalledOnce();
   });
