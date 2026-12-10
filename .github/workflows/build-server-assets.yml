@@ -84,34 +84,36 @@ jobs:
               -o $OutFile $Url
             return $LASTEXITCODE -eq 0
           }
+          function Expand-NodeBinary([string]$Archive, [string]$DestinationDir, [string]$BinaryName) {
+            $members = & $tarExe -tf $Archive 2>$null
+            if ($LASTEXITCODE -ne 0) { return $false }
+            $pattern = if ($BinaryName -eq "node.exe") { '(^|/)node\.exe$' } else { '(^|/)bin/node$' }
+            $member = $members | Where-Object { $_ -match $pattern } | Select-Object -First 1
+            if (-not $member) { return $false }
+            # 归档成员可能带 ./ 前缀（actions/node-versions 的 tar.gz）或位于根级（7z）；
+            # 按成员层级计算 strip，保证解出的文件就叫 node / node.exe。
+            $strip = ($member -split '/').Count - 1
+            & $tarExe -xf $Archive -C $DestinationDir --strip-components=$strip $member
+            return $LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $DestinationDir $BinaryName))
+          }
           foreach ($target in @("linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "win32-x64", "win32-arm64")) {
             if ($target -like "win32-*") {
               $ghAsset = "node-22.16.0-$target.7z"
-              $ghMember = "node.exe"
-              $ghStrip = 1
               $mirrorArchive = "node-$nodeVersion-$($target -replace '^win32-', 'win-').zip"
-              $mirrorMember = "node-$nodeVersion-$($target -replace '^win32-', 'win-')/node.exe"
-              $mirrorStrip = 1
               $binary = "node.exe"
             } else {
               $ghAsset = "node-22.16.0-$target.tar.gz"
-              $ghMember = "bin/node"
-              $ghStrip = 1
               $mirrorArchive = "node-$nodeVersion-$target.tar.xz"
-              $mirrorMember = "node-$nodeVersion-$target/bin/node"
-              $mirrorStrip = 2
               $binary = "node"
             }
             $dir = Join-Path $cacheRoot "node-$nodeVersion-$target"
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
             # 只解出 node 二进制：官方归档里的 npm/npx/corepack 是符号链接，Windows 上
-            # bsdtar 无权限创建会以非零码退出。actions/node-versions 的归档是根级
-            # bin/node、node.exe；官方 dist 归档多一层 node-v<version>-<target>/。
+            # bsdtar 无权限创建会以非零码退出。
             $archive = Join-Path $tmpDir $ghAsset
             $ok = $false
             if (Invoke-Download "https://github.com/actions/node-versions/releases/download/$nodeVersionsTag/$ghAsset" $archive) {
-              & $tarExe -xf $archive -C $dir --strip-components=$ghStrip $ghMember
-              $ok = $LASTEXITCODE -eq 0
+              $ok = Expand-NodeBinary $archive $dir $binary
             }
             if (-not $ok) {
               Write-Host "GitHub-hosted asset unusable for $target; falling back to npmmirror"
@@ -119,8 +121,7 @@ jobs:
               if (-not (Invoke-Download "https://cdn.npmmirror.com/binaries/node/$nodeVersion/$mirrorArchive" $archive)) {
                 throw "download failed: $mirrorArchive"
               }
-              & $tarExe -xf $archive -C $dir --strip-components=$mirrorStrip $mirrorMember
-              if ($LASTEXITCODE -ne 0) { throw "extract failed: $mirrorArchive" }
+              if (-not (Expand-NodeBinary $archive $dir $binary)) { throw "extract failed: $mirrorArchive" }
             }
             if (-not (Test-Path (Join-Path $dir $binary))) { throw "missing $binary for $target" }
             Write-Host "prefetched $target"
