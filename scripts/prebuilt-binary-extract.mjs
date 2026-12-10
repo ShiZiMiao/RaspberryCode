@@ -39,14 +39,16 @@ export function extractPrebuiltArchive({ archivePath, archiveExt, extractDir, cw
   mkdirSync(extractDir, { recursive: true });
   if (archiveExt === "zip") {
     if (process.platform === "win32") {
-      runCommand("powershell.exe", [
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-Command",
-        `Expand-Archive -LiteralPath '${archivePath.replaceAll("'", "''")}' -DestinationPath '${extractDir.replaceAll("'", "''")}' -Force`,
-      ]);
+      // Bugfix: PowerShell 7.7.1 的 Expand-Archive 在解压 zip 时会报
+      // "Cannot find an overload for ExtractToDirectory and the argument count: 3"，
+      // 导致 win32 native-search 归档无法解出 ugrep.exe。Windows 10+ 自带 bsdtar
+      // 支持 zip，统一走 System32 的 tar.exe，和 tar.gz 路径保持同一套解压实现。
+      const tarCwd = cwd ?? process.cwd();
+      runCommand(
+        "tar",
+        ["-xf", resolveTarArchiveArg(archivePath, tarCwd), "-C", toTarPosixPath(extractDir)],
+        { cwd: tarCwd, env: system32FirstEnv() },
+      );
       return;
     }
 
