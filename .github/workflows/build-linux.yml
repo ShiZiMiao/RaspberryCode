@@ -87,18 +87,24 @@ jobs:
       - name: Verify artifacts
         run: |
           set -euo pipefail
-          ls -lh packages/desktop/dist/*-linux-${{ matrix.arch }}.* packages/desktop/dist/latest-linux*.yml
+          # electron-builder 对 AppImage/deb/rpm 使用包管理器架构名（x86_64/amd64/aarch64），
+          # 只有 pacman 使用 x64/arm64；这里按 -linux-* 统一匹配，避免漏收产物。
+          ls -lh packages/desktop/dist/*-linux-*.AppImage \
+            packages/desktop/dist/*-linux-*.deb \
+            packages/desktop/dist/*-linux-*.rpm \
+            packages/desktop/dist/*-linux-*.pkg.tar.zst \
+            packages/desktop/dist/latest-linux*.yml
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}
           path: |
-            packages/desktop/dist/*-linux-${{ matrix.arch }}.AppImage
-            packages/desktop/dist/*-linux-${{ matrix.arch }}.deb
-            packages/desktop/dist/*-linux-${{ matrix.arch }}.rpm
-            packages/desktop/dist/*-linux-${{ matrix.arch }}.pkg.tar.zst
-            packages/desktop/dist/*-linux-${{ matrix.arch }}.*.blockmap
+            packages/desktop/dist/*-linux-*.AppImage
+            packages/desktop/dist/*-linux-*.deb
+            packages/desktop/dist/*-linux-*.rpm
+            packages/desktop/dist/*-linux-*.pkg.tar.zst
+            packages/desktop/dist/*-linux-*.blockmap
             packages/desktop/dist/latest-linux*.yml
           if-no-files-found: error
           retention-days: 7
@@ -121,4 +127,4 @@ jobs:
           set -euo pipefail
           mapfile -t files < <(find artifacts -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pkg.tar.zst' -o -name '*.blockmap' -o -name 'latest-linux*.yml' \) | sort)
           printf 'uploading:\n%s\n' "${files[*]}"
-          gh release upload "${{ inputs.tag }}" "${files[@]}" --clobber
+          gh release upload "${{ inputs.tag }}" "${files[@]}" --repo ShiZiMiao/RaspberryCode --clobber
