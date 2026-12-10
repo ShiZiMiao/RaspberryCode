@@ -62,7 +62,18 @@ jobs:
           cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: |
+          set -euo pipefail
+          # hoisted 布局下 esbuild 等 postinstall 与 pnpm 链接并发时偶发 rename ENOENT；
+          # 串行化子进程并有限重试，避免把安装抖动误判成构建失败。
+          for attempt in 1 2 3; do
+            if pnpm install --frozen-lockfile --child-concurrency=1; then
+              exit 0
+            fi
+            echo "pnpm install failed (attempt ${attempt}/3), retrying..."
+            sleep 10
+          done
+          exit 1
 
       - name: Build macOS ${{ matrix.arch }} DMG
         env:
