@@ -56,7 +56,9 @@ Status: done
 - 版本门禁常量：`SOURCE_SERVER_LIFECYCLE_CONTROL_MIN_VERSION = "3.16.2"`（`packages/shared/src/source-server/compatibility.ts`），
   取根 `package.json` 当前版本作占位；已发布的 3.16.2 远端不支持 `stop --wait`，**发版时必须改为真正首发本功能的版本**。
   2026-10-21 已改为 `3.16.3`，见 [01 完成记录](01-stop-restart-remote-service.md#2026-10-21-完成记录)；
-  2026-10-27 改为 `3.17.0`，见 [01 版本门禁改为 3.17.0](01-stop-restart-remote-service.md#2026-10-27-版本门禁改为-3170)。
+  2026-10-27 改为 `3.17.0`，见 [01 版本门禁改为 3.17.0](01-stop-restart-remote-service.md#2026-10-27-版本门禁改为-3170)；
+  2026-12-09 改为 `0.2.0`（本仓库 `0.x` 版本方案的首个包含本合同的正式版），见
+  [01 版本门禁改为 0.2.0](01-stop-restart-remote-service.md#2026-12-09-版本门禁改为-020本仓库版本方案)。
 - 验证：`pnpm typecheck`、`pnpm --filter @zcode/desktop typecheck:e2e` 通过；`pnpm lint` 0 error；`pnpm architecture:check --changed` 0 violation；
   `pnpm test:unit:affected --base 272d9f8f87` 通过（1487 文件 / 16731 例，6 例跳过）；server-cli、Host、UI 定向测试通过；
   `e2e:fixture:check`、`pnpm audit:conversation-session-coverage` 通过；改动文件 `oxfmt --check` 通过；`check-competitor-terms` 0 处。

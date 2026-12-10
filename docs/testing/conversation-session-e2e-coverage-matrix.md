@@ -6130,7 +6130,7 @@ v3.16.2 回合（2026-10-19）：上表证据早于 hotfix 合入。`plugin-conc
 当前状态：`conversation-session-r3-stop-remote-service.test.ts` 已转正；复核证据见[转正记录](#2026-11-10-候选转正验收)。以下旧日期的运行记录保留当时状态，不作为当前准入结论。
 
 - Spec：`conversation-session/remote/installation/conversation-session-r3-stop-remote-service.test.ts`，已转正；服务器队列 `r3-server-qa-stopservice`。
-- Setup：Linux SSH 目标 detached 首连并打开项目，设备卡在线；不需要模型请求（`providerRequestPolicy: none`）；前置：根版本不低于 3.17.0（版本门禁 `SOURCE_SERVER_LIFECYCLE_CONTROL_MIN_VERSION`，R3 §8.4.5），根版本仍为 3.16.3 时菜单禁用，用例不能运行。
+- Setup：Linux SSH 目标 detached 首连并打开项目，设备卡在线；不需要模型请求（`providerRequestPolicy: none`）；前置：根版本不低于 0.2.0（版本门禁 `SOURCE_SERVER_LIFECYCLE_CONTROL_MIN_VERSION`，R3 §8.4.5），低于 0.2.0 时菜单禁用，用例不能运行。
 - Action：设备卡「更多 → 停止远端服务」，先回车验证危险确认不执行，再确认停止；等待一个自动重试周期；返回后从设置页点“连接”。
 - Assertions：菜单项位置与 destructive 样式；确认说明含中断说明、任务清单段（无任务或设备未提供）、其他电脑的影响与停止专有的下次启动提示（RDLC #05）；远端 `running-tasks --json` 输出 `[]` 后再次打开，任务清单段必须为“此设备当前没有运行中的任务”；深浅主题 × 宽 / 480×640 窄窗口截图，窄窗口合成长清单下说明区纵向滚动、长路径不横向溢出、确认按钮在视口内；回车后远端 Supervisor 不变；停止后设备卡未连接、远端 Supervisor/Core 进程为 0、锁释放且 status 为 `stopped`，远端当前用户的 SSH 会话数（不含探测自身）回到首连前基线（在线时须高于基线）；重试周期后仍未被拉起；再连接后设备在线，Supervisor/Core pid 均更换，Window Host 数不变。
 - 单测切面：CLI `stop --wait`（`retired:packages/raspberrycode-server-cli/test/cliStopWait.test.ts`）、连接管理器与管理服务（`retired:packages/desktop/test/sourceServerStopSource.test.ts`；transport 会话释放 `retired:packages/desktop/test/sourceServerTransportRelease.test.ts`；运行中任务读取 `retired:packages/desktop/test/sourceServerGetRunningTasks.test.ts`）、设备卡（`retired:packages/ui/test/sourceServerRemoteServiceLifecycle.test.ts`，与重启共用，含确认说明的有任务 / 无任务 / 不可用、启动自动重连提示、读取凭据失败与读取期间互斥）。（retired: 为退役历史证据，不计现行覆盖。）
@@ -6143,7 +6143,7 @@ v3.16.2 回合（2026-10-19）：上表证据早于 hotfix 合入。`plugin-conc
 当前状态：`conversation-session-r3-mobile.test.ts`、`conversation-session-r3-restart-remote-service.test.ts` 已转正；复核证据见[转正记录](#2026-11-10-候选转正验收)。以下旧日期的运行记录保留当时状态，不作为当前准入结论。
 
 - Spec：`conversation-session/remote/installation/conversation-session-r3-restart-remote-service.test.ts`，已转正；服务器队列 `r3-server-qa-restartservice`。
-- Setup：Linux SSH 目标 detached 首连、打开项目并完成首轮对话（case-local synthetic 回放），设备卡在线；前置：根版本不低于 3.17.0（版本门禁 `SOURCE_SERVER_LIFECYCLE_CONTROL_MIN_VERSION`，R3 §8.4.5），根版本仍为 3.16.3 时菜单禁用，用例不能运行。
+- Setup：Linux SSH 目标 detached 首连、打开项目并完成首轮对话（case-local synthetic 回放），设备卡在线；前置：根版本不低于 0.2.0（版本门禁 `SOURCE_SERVER_LIFECYCLE_CONTROL_MIN_VERSION`，R3 §8.4.5），低于 0.2.0 时菜单禁用，用例不能运行。
 - Action：设备卡「更多 → 重启远端服务」并确认；回到会话后续发一轮。
 - Assertions：菜单顺序为重启、停止，重启不是 destructive；渲染进程记录的设备卡状态只出现“连接中”，没有未连接、连接失败、“更新中”或重试计数；成功提示后设备回到已连接；远端 Supervisor/Core pid 均更换、status ready、`serviceRegistered=false`、崩溃计数 0；Window Host 数不变；原 workspace 的 `remoteSessionId` 换代，原任务在原项目下续发成功。
 - 手机端：只被动显示断线与恢复，复用 RDUX-08（`conversation-session-r3-mobile.test.ts`），不新增用例。

@@ -1640,6 +1640,44 @@ describe("SourceServerManagementPanel", () => {
     fireEvent.click(screen.getByText("settings.source.removeSourceServer"));
     await waitFor(() => expect(removeSourceServer).toHaveBeenCalledWith("source-a"));
   });
+
+  // Bug 回归：门禁曾沿用上游 3.17.0，本仓库 0.x 远端（如 0.3.1）的停止/重启始终禁用。
+  it("远端版本达到首个支持版本时停止/重启可用，低于门禁时禁用并提示更新", async () => {
+    const snapshot = identityPendingSnapshot("installed", "preferred");
+    snapshot.states[0]!.state = "online";
+    snapshot.servers[0]!.lastSeenVersion = "0.3.1";
+    const management = {
+      getSnapshot: vi.fn(async () => snapshot),
+      onDidChangeState: new Emitter().event,
+    } as never;
+    const openStopItem = async () => {
+      fireEvent.pointerDown(screen.getByRole("button", { name: "common.more" }));
+      return await waitFor(() => {
+        const item = document.querySelector<HTMLElement>(
+          '[role="menu"] [data-source-server-lifecycle-action="stop"]',
+        );
+        expect(item).toBeTruthy();
+        return item!;
+      });
+    };
+    const isDisabled = (item: HTMLElement) =>
+      item.getAttribute("data-disabled") !== null ||
+      item.getAttribute("aria-disabled") === "true";
+
+    const first = render(createElement(SourceServerManagementPanel, { management }));
+    expect(await screen.findByText("Reinstalled server")).toBeTruthy();
+    expect(isDisabled(await openStopItem())).toBe(false);
+    expect(screen.queryByText("settings.source.remoteServiceUpdateRequired")).toBeNull();
+    first.unmount();
+
+    snapshot.servers[0]!.lastSeenVersion = "0.1.0";
+    render(createElement(SourceServerManagementPanel, { management }));
+    expect(await screen.findByText("Reinstalled server")).toBeTruthy();
+    expect(isDisabled(await openStopItem())).toBe(true);
+    expect(
+      screen.getAllByText("settings.source.remoteServiceUpdateRequired").length,
+    ).toBeGreaterThan(0);
+  });
 });
 
 it("管理入口在快照到达后定位设备卡并消费一次意图，普通重挂不抢焦点", async () => {

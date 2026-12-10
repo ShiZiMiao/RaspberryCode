@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ISourceServerManagementService } from "@raspberrycode/services";
-import { runSourceServerUpdate } from "@/lib/sourceServerUpdateAction.js";
+import {
+  resolveSourceServerLifecycleActionAvailability,
+  runSourceServerUpdate,
+} from "@/lib/sourceServerUpdateAction.js";
 
 const profileId = "17ef20b3-622d-4a53-98c1-0cdff29f3e6d";
 const snapshot = { generation: 1 } as never;
@@ -77,4 +80,64 @@ it("force 确认后继续携带原 expectedTarget", async () => {
     [{ profileId, expectedTarget, force: false }],
     [{ profileId, expectedTarget, force: true }],
   ]);
+});
+
+describe("resolveSourceServerLifecycleActionAvailability", () => {
+  // Bug 回归：门禁曾沿用上游 3.17.0，本仓库 0.x 远端（如 0.3.1）全部被禁用。
+  it("本仓库 0.x 远端版本达到首个支持版本时可用", () => {
+    expect(
+      resolveSourceServerLifecycleActionAvailability({
+        status: "online",
+        deviceBusy: false,
+        lastSeenVersion: "0.3.1",
+      }),
+    ).toEqual({ visible: true, enabled: true, requiresRemoteUpdate: false });
+    expect(
+      resolveSourceServerLifecycleActionAvailability({
+        status: "offline",
+        deviceBusy: false,
+        lastSeenVersion: "0.2.0",
+      }),
+    ).toEqual({ visible: true, enabled: true, requiresRemoteUpdate: false });
+  });
+
+  it("低于首个支持版本或版本未知时禁用并提示更新", () => {
+    expect(
+      resolveSourceServerLifecycleActionAvailability({
+        status: "online",
+        deviceBusy: false,
+        lastSeenVersion: "0.1.0",
+      }),
+    ).toEqual({ visible: true, enabled: false, requiresRemoteUpdate: true });
+    expect(
+      resolveSourceServerLifecycleActionAvailability({
+        status: "offline",
+        deviceBusy: false,
+      }),
+    ).toEqual({ visible: true, enabled: false, requiresRemoteUpdate: true });
+  });
+
+  it("需要处理时隐藏，连接中或本设备有其他操作时禁用", () => {
+    expect(
+      resolveSourceServerLifecycleActionAvailability({
+        status: "pending",
+        deviceBusy: false,
+        lastSeenVersion: "0.3.1",
+      }),
+    ).toEqual({ visible: false });
+    expect(
+      resolveSourceServerLifecycleActionAvailability({
+        status: "connecting",
+        deviceBusy: false,
+        lastSeenVersion: "0.3.1",
+      }),
+    ).toEqual({ visible: true, enabled: false, requiresRemoteUpdate: false });
+    expect(
+      resolveSourceServerLifecycleActionAvailability({
+        status: "online",
+        deviceBusy: true,
+        lastSeenVersion: "0.3.1",
+      }),
+    ).toEqual({ visible: true, enabled: false, requiresRemoteUpdate: false });
+  });
 });
