@@ -100,13 +100,24 @@ pnpm --filter @raspberrycode/desktop exec wdio run wdio.conf.ts \
 | 拖拽移动/复制/批量操作      | pruned   | 本期范围外                                               |
 | 独立文件浏览器窗口          | pruned   | 右栏已覆盖                                               |
 
+## 人工复核记录
+
+2026-12-12 在 Windows 11 上用 `pnpm dev:desktop` 启动真实 Desktop，对临时 workspace 逐项操作，结果如下：
+
+| 项 | 操作 | 结果 |
+| --- | --- | --- |
+| 冲突「另存为」真实系统文件框 | 脏 tab + 外部改写 → 保存 → 冲突弹窗 → 另存为 | 弹出 Windows「另存为」对话框，文件名预填 `conflict.txt`；另存为 `conflict-copy.txt` 后磁盘内容为草稿 `original content draft`，原文件仍是外部内容 `external change`，未覆盖 |
+| Markdown 代码块保真 | 可视化模式改段落 → 保存 | 磁盘保留 ` ```ts ` 围栏与语言标识、代码内容不变；表格分隔行被规范化为 `\| --- \| --- \|`，内容未丢 |
+| Markdown 中文输入法 | 可视化模式用微软拼音输入 `nihao` → 空格上屏 → 再输入 `shijie` → Enter | 组合串 `ni'hao` 正常显示，上屏为「你好」；第一次 Enter 只确认候选词，不插入换行；保存后磁盘为 UTF-8 中文 |
+| AI 双写选区边界 | 选中第 2–3 行 → AI 编辑 → Ctrl+Enter；再选中第 1 行重复 | 对话输入区附件分别显示 `note.txt L2-L3` 与 `note.txt L1`，路径与指令正确；两个不同选区各自成条，未合并 |
+
 ## 未覆盖与风险
 
-- Markdown WYSIWYG 的 IME、代码块保真需要人工复核；表格往返和工具栏加粗已由 E2E 覆盖。
-- AI 双写的选区边界需要人工复核；未修改时的外部写回自动刷新已由 E2E 覆盖，脏状态写回走 WFE-05 横幅。
-- 冲突弹窗的「另存为」由浏览器验收 mock 平台 `saveFile` 覆盖草稿传递；真实系统文件框仍需人工点一次。
+- Markdown WYSIWYG 的 IME 与代码块保真已按上表人工复核；表格往返和工具栏加粗由 E2E 覆盖。
+- AI 双写的选区边界已按上表人工复核；未修改时的外部写回自动刷新由 E2E 覆盖，脏状态写回走 WFE-05 横幅。
+- 冲突弹窗的「另存为」已人工点过真实系统文件框；浏览器验收仍保留 mock 平台 `saveFile` 的草稿传递断言。
 - 占用只读态（WFE-06）依赖 Windows 只读属性模拟，POSIX 下 rename 由目录权限决定，用例自动 skip。
-- 远程 E2E（WFE-14/15）依赖私有 `harness/remote` 队列、SSH 凭据和 staged remote release；当前检出缺失，按 blocked 记录，不写成通过。
+- 远程 E2E（WFE-14/15）依赖私有 `harness/remote` 队列、SSH 凭据和 staged remote release；当前检出缺失，按 blocked 记录，不写成通过。本机 Docker 29.9.1 与 WSL Ubuntu 已运行，但 `harness/remote/run-local-docker.mjs` 同样不在开源树内，无法用本机 Docker runner 替代。
 - 手机真机 harness 仍缺；WFE-16 的 UI 只读由 Chromium 触屏 viewport 浏览器验收覆盖，真机触控/输入法仍需人工复核。
 - 浏览器验收使用内存文件端口，不覆盖真实 Host 写盘；真实写盘由 WFE-01..13 的桌面 E2E 覆盖。
 - 大文件/编码/CRLF 的边界需要真实文件 fixture；不在本轮用 mock 代替。
