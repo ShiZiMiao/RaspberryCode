@@ -69,7 +69,20 @@ node --test packages/ui/test/browser/manual-review/pending/workspace-file-editor
 - `RASPBERRYCODE_E2E_SSH_HOST` / `RASPBERRYCODE_E2E_SSH_USERNAME` / `RASPBERRYCODE_E2E_SSH_PASSWORD`（可选 `RASPBERRYCODE_E2E_SSH_PORT`）；
 - `RASPBERRYCODE_E2E_REMOTE_RELEASE_DIR` 指向已 stage 的 remote release（wdio `onPrepare` 会在调度到 SSH spec 时自动准备）。
 
-手机真机 harness 仍缺；WFE-16 当前由 Chromium 触屏 viewport 的浏览器验收覆盖 UI 只读，写 RPC 拒绝由 WFE-S3 的退役历史证据记录。
+环境就绪后的执行顺序：
+
+1. 在私有队列新增 `packages/desktop/test/e2e/workspace/files/workspace-file-editor-remote.test.ts`，覆盖 WFE-14（远程编辑保存、本地不写）和 WFE-15（旧 Host 只读提示）。
+2. 运行 `node harness/remote/sync-target-specs.mjs` 同步 `packages/desktop/scripts/e2e-remote-target-specs.json`。
+3. 按队列执行该 spec，例如：
+
+```bash
+pnpm --filter @raspberrycode/desktop exec wdio run wdio.conf.ts \
+  --spec './test/e2e/workspace/files/workspace-file-editor-remote.test.ts'
+```
+
+4. 把结果回填到本矩阵；未执行前保持 `blocked`，不写成通过。
+
+手机真机 harness 仍缺；WFE-16 的 UI 只读由 Chromium 触屏 viewport 浏览器验收覆盖，写 RPC 拒绝由 `pnpm test:mobile-file-write-rpc-policy` 覆盖，真机触控/输入法按[人工验收清单](workspace-file-editor-mobile-manual-acceptance.md)执行。
 
 ## 覆盖决策
 
