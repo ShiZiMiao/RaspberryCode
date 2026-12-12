@@ -249,7 +249,7 @@ describe("autoUpdateService 状态机", () => {
     expect(fakeUpdater.downloadUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it("下载进度/完成驱动状态广播；取消下载回到 update-available", async () => {
+  it("下载进度/完成驱动状态广播；取消下载同步回到 update-available，迟到进度被忽略", async () => {
     fakeUpdater.emit("update-available", fakeInfo);
     downloadAvailableUpdate("test");
     expect(fakeUpdater.downloadUpdate).toHaveBeenCalledTimes(1);
@@ -267,9 +267,191 @@ describe("autoUpdateService 状态机", () => {
       transferredBytes: 420,
     });
 
+    // 真实 electron-updater 对取消不发 error 事件（只发 update-cancelled），
+    // 取消必须在命令内同步收口，不能等事件。
     cancelUpdateDownload();
+    expect(getUpdateState()).toMatchObject({ kind: "update-available", version: "2.0.0" });
+
+    // 旧下载流迟到的 progress 不得把 UI 推回下载态。
+    fakeUpdater.emit("download-progress", {
+      total: 1000,
+      transferred: 600,
+      percent: 60,
+      bytesPerSecond: 1,
+    });
+    expect(getUpdateState()).toMatchObject({ kind: "update-available", version: "2.0.0" });
+
+    // 迟到的取消 error（防御路径）同样幂等，不得把状态推回下载态。
     fakeUpdater.emit("error", Object.assign(new Error("cancelled"), { name: "CancellationError" }));
     expect(getUpdateState()).toMatchObject({ kind: "update-available", version: "2.0.0" });
+  });
+
+  it("downloadUpdate 以 CancellationError 收口时回到 update-available", async () => {
+    fakeUpdater.emit("update-available", fakeInfo);
+    let rejectDownload: (error: unknown) => void = () => {};
+    fakeUpdater.downloadUpdate.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectDownload = reject;
+        }),
+    );
+    downloadAvailableUpdate("test");
+    fakeUpdater.emit("download-progress", {
+      total: 1000,
+      transferred: 100,
+      percent: 10,
+      bytesPerSecond: 1,
+    });
+    expect(getUpdateState()).toMatchObject({ kind: "download-progress" });
+
+    rejectDownload(Object.assign(new Error("cancelled"), { name: "CancellationError" }));
+    await flushAsync();
+    expect(getUpdateState()).toMatchObject({ kind: "update-available", version: "2.0.0" });
+  });
+
+  it("取消后可以重新下载并再次进入下载态", async () => {
+    fakeUpdater.emit("update-available", fakeInfo);
+    downloadAvailableUpdate("test");
+    fakeUpdater.emit("download-progress", {
+      total: 1000,
+      transferred: 100,
+      percent: 10,
+      bytesPerSecond: 1,
+    });
+    cancelUpdateDownload();
+    expect(getUpdateState()).toMatchObject({ kind: "update-available", version: "2.0.0" });
+
+    downloadAvailableUpdate("retry");
+    expect(fakeUpdater.downloadUpdate).toHaveBeenCalledTimes(2);
+    fakeUpdater.emit("download-progress", {
+      total: 1000,
+      transferred: 200,
+      percent: 20,
+      bytesPerSecond: 1,
+    });
+    expect(getUpdateState()).toMatchObject({ kind: "download-progress", progress: 20 });
+  });
+
+  it("取消 error 在下载态到达时回到 update-available", async () => {
+    fakeUpdater.emit("update-available", fakeInfo);
+    downloadAvailableUpdate("test");
+    fakeUpdater.emit("download-progress", {
+      total: 1000,
+      transferred: 100,
+      percent: 10,
+      bytesPerSecond: 1,
+    });
+    expect(getUpdateState()).toMatchObject({ kind: "download-progress" });
+
+    fakeUpdater.emit("error", Object.assign(new Error("cancelled"), { name: "CancellationError" }));
+    expect(getUpdateState()).toMatchObject({ kind: "update-available", version: "2.0.0" });
+  });
+
+  it("降级重试下载被取消时回到 update-available", async () => {
+    fakeUpdater.emit("update-available", fakeInfo);
+    downloadAvailableUpdate("test");
+    // transferred=0 不触发 markSucceeded，保留 mirror → direct 降级重试路径。
+    fakeUpdater.emit("download-progress", {
+      total: 1000,
+      transferred: 0,
+      percent: 0,
+      bytesPerSecond: 1,
+    });
+    expect(getUpdateState()).toMatchObject({ kind: "download-progress" });
+
+    fakeUpdater.downloadUpdate.mockImplementationOnce(async () => {
+      throw Object.assign(new Error("cancelled"), { name: "CancellationError" });
+    });
+    fakeUpdater.emit("error", new Error("network down"));
+    await flushAsync();
+    expect(fakeUpdater.downloadUpdate).toHaveBeenCalledTimes(2);
+    expect(getUpdateState()).toMatchObject({ kind: "update-available", version: "2.0.0" });
+  });
+
+  it("下载完成后迟到的 progress 不把状态推回下载态", async () => {
+    fakeUpdater.emit("update-available", fakeInfo);
+    downloadAvailableUpdate("test");
+    fakeUpdater.emit("download-progress", {
+      total: 1000,
+      transferred: 100,
+      percent: 10,
+      bytesPerSecond: 1,
+    });
+    fakeUpdater.emit("update-downloaded", { ...fakeInfo, path: "C:/tmp/update.exe" });
+    expect(getUpdateState()).toMatchObject({ kind: "update-downloaded" });
+
+    fakeUpdater.emit("download-progress", {
+      total: 1000,
+      transferred: 200,
+      percent: 20,
+      bytesPerSecond: 1,
+    });
+    expect(getUpdateState()).toMatchObject({ kind: "update-downloaded" });
+  });
+
+  it("下载中跳过版本：取消当前下载并落到 idle", async () => {
+    fakeUpdater.emit("update-available", fakeInfo);
+    downloadAvailableUpdate("test");
+    fakeUpdater.emit("download-progress", {
+      total: 1000,
+      transferred: 100,
+      percent: 10,
+      bytesPerSecond: 1,
+    });
+    expect(getUpdateState()).toMatchObject({ kind: "download-progress" });
+
+    await skipAvailableUpdateVersion("2.0.0");
+    expect(getUpdateState()).toEqual({ kind: "idle", enabled: true });
+    expect(fakeSettings.settings.skippedElectronUpdateVersions?.stable).toBe("2.0.0");
+  });
+
+  it("非下载态调用取消下载是 no-op", () => {
+    cancelUpdateDownload();
+    expect(getUpdateState()).toEqual({ kind: "idle", enabled: true });
+
+    fakeUpdater.emit("update-available", fakeInfo);
+    cancelUpdateDownload();
+    expect(getUpdateState()).toMatchObject({ kind: "update-available", version: "2.0.0" });
+  });
+
+  it("downloadUpdate 非取消 rejection 不误走取消收口", async () => {
+    fakeUpdater.emit("update-available", fakeInfo);
+    let rejectDownload: (error: unknown) => void = () => {};
+    fakeUpdater.downloadUpdate.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectDownload = reject;
+        }),
+    );
+    downloadAvailableUpdate("test");
+    fakeUpdater.emit("download-progress", {
+      total: 1000,
+      transferred: 100,
+      percent: 10,
+      bytesPerSecond: 1,
+    });
+    rejectDownload(new Error("network down"));
+    await flushAsync();
+    // 非取消失败由 error 事件统一收口；rejection 本身不得把状态误判成取消。
+    expect(getUpdateState()).toMatchObject({ kind: "download-progress" });
+  });
+
+  it("降级重试下载非取消 rejection 不误走取消收口", async () => {
+    fakeUpdater.emit("update-available", fakeInfo);
+    downloadAvailableUpdate("test");
+    fakeUpdater.emit("download-progress", {
+      total: 1000,
+      transferred: 0,
+      percent: 0,
+      bytesPerSecond: 1,
+    });
+    fakeUpdater.downloadUpdate.mockImplementationOnce(async () => {
+      throw new Error("network down");
+    });
+    fakeUpdater.emit("error", new Error("network down"));
+    await flushAsync();
+    expect(fakeUpdater.downloadUpdate).toHaveBeenCalledTimes(2);
+    expect(getUpdateState()).toMatchObject({ kind: "download-progress" });
   });
 
   it("update-downloaded 后短路手动检查为 ready；未就绪时退出安装抛错", async () => {

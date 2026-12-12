@@ -186,3 +186,7 @@
     下载阶段同样降级；两级都失败才进入 manual。
 13. **镜像缓存**：`releases.atom` 第二次请求命中边缘缓存；release 资产 Range 请求返回 206
     且第二次命中缓存；`releases/latest` 带 `Accept: application/json` 返回含 `tag_name` 的 JSON。
+14. **取消下载**：下载中点击「取消下载」→ 状态立即回到 `update-available`（保留同一版本与
+    release notes），入口/弹窗恢复「下载更新」可重试；取消后迟到的 `download-progress`
+    不得把状态推回下载态；取消不等同于跳过版本。electron-updater 对取消只发
+    `update-cancelled`、不发 `error`，收口不得依赖 `error` 事件。

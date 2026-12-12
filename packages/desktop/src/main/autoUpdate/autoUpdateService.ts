@@ -316,6 +316,9 @@ function handleUpdateAvailable(info: UpdateInfo): void {
 
 function handleDownloadProgress(progress: ProgressInfo): void {
   if (quitAndInstallState !== "idle") return;
+  // 修复：取消后 electron-updater 可能补发旧下载流的 progress。
+  // 若继续接收，UI 会从 update-available 被重新推回 download-progress，看起来像取消没生效。
+  if (!downloadCancellationToken || downloadCancellationToken.cancelled) return;
   downloadingVersion = progress.total > 0 ? downloadingVersion : downloadingVersion;
   // 收到有效字节即视为当前路线可用，锁定不再降级（避免中途换源导致文件拼接损坏）。
   if (progress.transferred > 0) downloadFallback.markSucceeded();
@@ -345,6 +348,30 @@ function handleUpdateDownloaded(event: UpdateDownloadedEvent): void {
 }
 
 /**
+ * 取消下载的统一收口：清空下载态并回到 update-available。
+ *
+ * 为什么不能只依赖 electron-updater 的 error 事件：它对 CancellationError
+ * 明确不发 error（只发 update-cancelled），旧实现因此把状态永久留在
+ * download-progress，取消按钮第二次点击变成对已取消 token 的 no-op。
+ * 同步取消、downloadUpdate 的取消 rejection、迟到的取消 error 都走这里，
+ * 用 state.kind 守卫保证幂等。
+ */
+function settleCancelledDownload(): void {
+  if (state.kind !== "download-progress") return;
+  downloadingVersion = null;
+  downloadCancellationToken = null;
+  downloadFallback.reset();
+  if (availableUpdate && quitAndInstallState === "idle") {
+    nextState({
+      kind: "update-available",
+      enabled,
+      version: availableUpdate.version,
+      releaseNotes: availableUpdate.releaseNotes,
+    });
+  }
+}
+
+/**
  * 统一处理更新器错误。
  * @returns true 表示已安排降级重试（调用方不得把本次失败当作最终结果）；
  *          false 表示本次失败已终局，调用方应记录失败原因。
@@ -352,17 +379,7 @@ function handleUpdateDownloaded(event: UpdateDownloadedEvent): void {
 function handleUpdaterError(error: Error): boolean {
   if (isCancellationError(error)) {
     logger.info("[auto-update] download cancelled by user");
-    downloadingVersion = null;
-    downloadCancellationToken = null;
-    downloadFallback.reset();
-    if (availableUpdate && quitAndInstallState === "idle") {
-      nextState({
-        kind: "update-available",
-        enabled,
-        version: availableUpdate.version,
-        releaseNotes: availableUpdate.releaseNotes,
-      });
-    }
+    settleCancelledDownload();
     // 用户主动取消不算失败，但也不是「降级重试」，交回调用方按终局处理。
     return false;
   }
@@ -415,7 +432,10 @@ function handleUpdaterError(error: Error): boolean {
           try {
             await updater?.downloadUpdate(downloadCancellationToken);
           } catch (retryError) {
-            if (!isCancellationError(retryError)) {
+            if (isCancellationError(retryError)) {
+              // 取消同样不发 error 事件，重试下载的取消 rejection 也要走统一收口。
+              settleCancelledDownload();
+            } else {
               logger.warn(`[auto-update] retry downloadUpdate rejected: ${String(retryError)}`);
             }
           }
@@ -721,9 +741,13 @@ export function downloadAvailableUpdate(reason = "renderer"): void {
   logger.info(`[auto-update] download started (${reason}) version=${state.version} route=${downloadFallback.currentRoute}`);
   void updater.downloadUpdate(downloadCancellationToken).catch((error: unknown) => {
     // 真实失败由 error 事件统一收口；这里只防空拒绝未处理。
-    if (!isCancellationError(error)) {
-      logger.warn(`[auto-update] downloadUpdate rejected: ${String(error)}`);
+    if (isCancellationError(error)) {
+      // 修复：electron-updater 对取消不发 error 事件，取消收口不能只依赖事件。
+      // 同步取消已回退状态；这里兜底「取消来自 updater 内部」的 rejection。
+      settleCancelledDownload();
+      return;
     }
+    logger.warn(`[auto-update] downloadUpdate rejected: ${String(error)}`);
   });
 }
 
@@ -732,6 +756,10 @@ export function cancelUpdateDownload(): void {
   if (!downloadCancellationToken || state.kind !== "download-progress") return;
   logger.info("[auto-update] cancel download requested");
   downloadCancellationToken.cancel();
+  // 修复：electron-updater 对 CancellationError 不发 error 事件（只发 update-cancelled），
+  // 若等事件收口，state 会永久停在 download-progress，取消按钮第二次点击变成 no-op。
+  // 这里在取消命令内同步回退到 update-available，保留同一份版本与 release notes 供重试。
+  settleCancelledDownload();
 }
 
 /** 跳过版本：落盘 stable 通道记录，撤下入口与进行中的下载。 */

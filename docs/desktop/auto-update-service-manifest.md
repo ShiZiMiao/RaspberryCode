@@ -251,3 +251,10 @@ pnpm dev:desktop:prod
 候选 E2E：packages/desktop/test/e2e/ui-shell/updates/manual-review/pending/update-window-background-download.test.mjs，直接用 node --test 运行。采用真实 Electron 窗口、生产更新窗口函数、生产 updater owner 和生产 UI；仅替换宿主启动、网络下载源和原生安装动作，不连接用户账号或更新服务。
 
 验收包含：下载中系统关闭与“后台下载”、关闭后传输继续、现有入口重开同一进度、隐藏时完成/失败后重开、连续关闭重开、关闭后迟到的加载结果、监听回收、关闭不触发取消/安装、真正 app.quit 沿用退出准备，以及 Zai Light/Dark × 中/英界面。未在原生 Windows/Linux 跑过不得将其列为通过。候选测试不自动转正或加入正式套件。
+
+## 取消下载回归
+
+浏览器验收入口：`node --test packages/ui/test/browser/manual-review/pending/update-cancel-download.test.mjs`。
+挂载真实 `UpdateStatusDialogController`，用受控 platform 模拟 main 取消后的 `update-available` 广播；
+覆盖中/英 × 深浅主题：点击「取消下载」后弹窗回到「下载更新」，取消命令只下发一次。
+不覆盖真实 electron-updater 传输中断或原生窗口；主进程状态机（同步回退、迟到进度丢弃、取消 rejection 收口）由 `packages/desktop/test/autoUpdateService.test.ts` 覆盖。
