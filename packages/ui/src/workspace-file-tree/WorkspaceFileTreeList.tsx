@@ -12,11 +12,13 @@ import {
 } from "@/workspace-file-tree/model.js";
 import { WorkspaceFileTreeNotice } from "@/workspace-file-tree/WorkspaceFileTreeNotice.js";
 import { WorkspaceFileTreeRowView } from "@/workspace-file-tree/WorkspaceFileTreeRowView.js";
+import { WorkspaceFileTreeInlineInputRow } from "@/workspace-file-tree/WorkspaceFileTreeInlineInputRow.js";
 import { WORKSPACE_FILE_TREE_VIRTUAL_ROW_HEIGHT_PX } from "@/workspace-file-tree/constants.js";
 import type {
   WorkspaceFileGitStatusLabels,
   WorkspaceFileTreeContextMenuLabels,
   WorkspaceFileTreeEditorState,
+  WorkspaceFileTreeOperations,
 } from "@/workspace-file-tree/types.js";
 
 export const WORKSPACE_FILE_TREE_MASK_OFFSET_PROPERTY = "--workspace-file-tree-mask-offset";
@@ -64,6 +66,11 @@ export function WorkspaceFileTreeList({
   ignoredPathSet,
   gitStatusLabelByStatus,
   contextMenuLabels,
+  operations,
+  inlineEditError,
+  inlineEditPending,
+  onSubmitInlineEdit,
+  onCancelInlineEdit,
   editorState,
   onSelect,
   onToggleDirectory,
@@ -87,6 +94,11 @@ export function WorkspaceFileTreeList({
   ignoredPathSet: Set<string>;
   gitStatusLabelByStatus: WorkspaceFileGitStatusLabels;
   contextMenuLabels: WorkspaceFileTreeContextMenuLabels;
+  operations?: WorkspaceFileTreeOperations;
+  inlineEditError: string | null;
+  inlineEditPending: boolean;
+  onSubmitInlineEdit: (name: string) => void;
+  onCancelInlineEdit: () => void;
   editorState: WorkspaceFileTreeEditorState;
   onSelect: (path: string) => void;
   onToggleDirectory: (row: WorkspaceFileTreeRow) => void;
@@ -115,36 +127,54 @@ export function WorkspaceFileTreeList({
   if (rows.length === 0) {
     return <WorkspaceFileTreeNotice icon={<Files className="size-4" />} title={emptyTitle} />;
   }
-  const renderRow = (row: WorkspaceFileTreeRow, style: CSSProperties) => (
-    <WorkspaceFileTreeRowView
-      key={row.path}
-      row={row}
-      selected={selectedPath !== null && areWorkspaceFilePathsEqual(selectedPath, row.path)}
-      gitStatus={
-        getWorkspaceFileGitStatus(gitStatusByPath, row.path) ??
-        (isWorkspaceFileGitIgnored(ignoredPathSet, row.path) ? "ignored" : null)
-      }
-      directoryGitStatuses={
-        row.type === "directory" ? getWorkspaceDirectoryGitStatuses(gitStatusByPath, row.path) : []
-      }
-      gitStatusLabelByStatus={gitStatusLabelByStatus}
-      contextMenuLabels={contextMenuLabels}
-      canOpenLocalFileManager={editorState.canOpenLocalFileManager}
-      installedEditors={editorState.installedEditors}
-      isRemoteWorkspaceFileTree={editorState.isRemoteWorkspaceFileTree}
-      remoteTarget={editorState.remoteTarget}
-      htmlClickOpensBrowser={editorState.htmlClickOpensBrowser === true}
-      workspaceRemoteSessionId={editorState.workspaceRemoteSessionId}
-      workspacePath={workspacePath}
-      workspaceIdentity={workspaceIdentity}
-      style={style}
-      onSelect={onSelect}
-      onToggleDirectory={onToggleDirectory}
-      onOpenPreview={onOpenPreview}
-      onOpenBrowserUrl={onOpenBrowserUrl}
-      onKeyDown={onKeyDown}
-    />
-  );
+  const renderRow = (row: WorkspaceFileTreeRow, style: CSSProperties) => {
+    if (row.inlineInput) {
+      return (
+        <WorkspaceFileTreeInlineInputRow
+          key="workspace-file-tree-inline-input"
+          row={row}
+          style={style}
+          error={inlineEditError}
+          pending={inlineEditPending}
+          onSubmit={onSubmitInlineEdit}
+          onCancel={onCancelInlineEdit}
+        />
+      );
+    }
+    return (
+      <WorkspaceFileTreeRowView
+        key={row.path}
+        row={row}
+        selected={selectedPath !== null && areWorkspaceFilePathsEqual(selectedPath, row.path)}
+        gitStatus={
+          getWorkspaceFileGitStatus(gitStatusByPath, row.path) ??
+          (isWorkspaceFileGitIgnored(ignoredPathSet, row.path) ? "ignored" : null)
+        }
+        directoryGitStatuses={
+          row.type === "directory"
+            ? getWorkspaceDirectoryGitStatuses(gitStatusByPath, row.path)
+            : []
+        }
+        gitStatusLabelByStatus={gitStatusLabelByStatus}
+        contextMenuLabels={contextMenuLabels}
+        operations={operations}
+        canOpenLocalFileManager={editorState.canOpenLocalFileManager}
+        installedEditors={editorState.installedEditors}
+        isRemoteWorkspaceFileTree={editorState.isRemoteWorkspaceFileTree}
+        remoteTarget={editorState.remoteTarget}
+        htmlClickOpensBrowser={editorState.htmlClickOpensBrowser === true}
+        workspaceRemoteSessionId={editorState.workspaceRemoteSessionId}
+        workspacePath={workspacePath}
+        workspaceIdentity={workspaceIdentity}
+        style={style}
+        onSelect={onSelect}
+        onToggleDirectory={onToggleDirectory}
+        onOpenPreview={onOpenPreview}
+        onOpenBrowserUrl={onOpenBrowserUrl}
+        onKeyDown={onKeyDown}
+      />
+    );
+  };
   const listStyle: CSSProperties & Record<typeof WORKSPACE_FILE_TREE_MASK_OFFSET_PROPERTY, string> =
     {
       [WORKSPACE_FILE_TREE_MASK_OFFSET_PROPERTY]: "0px",

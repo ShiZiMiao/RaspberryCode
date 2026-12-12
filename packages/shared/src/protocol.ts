@@ -47,6 +47,31 @@ export interface FileTextSlice {
   isBinary: boolean;
 }
 
+/** 文件 revision：保存冲突检测的唯一依据。 */
+export interface FileRevision {
+  sizeBytes: number;
+  /** 旧远端服务端可能不返回；调用方按 undefined 处理。 */
+  mtimeMs?: number;
+  /** 可选内容哈希；小文件冲突检测使用。 */
+  contentHash?: string;
+}
+
+export interface FileWriteResult {
+  path: string;
+  revision: FileRevision;
+  written: boolean;
+  conflict?: boolean;
+}
+
+export interface FileWriteCapabilities {
+  writeTextFile: boolean;
+  createFile: boolean;
+  createDirectory: boolean;
+  renamePath: boolean;
+  deletePath: boolean;
+  writeFileBytes: boolean;
+}
+
 export interface FileMediaPreview {
   path: string;
   mediaType: string;

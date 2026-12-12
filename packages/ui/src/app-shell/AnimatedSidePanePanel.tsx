@@ -347,6 +347,9 @@ export function AnimatedSidePanePanel({
   onOpenDeveloperTools,
   onOpenFileManager,
   onNavigateFileManager,
+  onRenameWorkspacePath,
+  onDeleteWorkspacePath,
+  onTabDirtyChange,
   onOpenPluginMarket,
   onCreateTask,
   onOpenTerminalTab,
@@ -437,6 +440,9 @@ export function AnimatedSidePanePanel({
   onOpenDeveloperTools: () => void;
   onOpenFileManager: (target?: FileManagerTarget) => void;
   onNavigateFileManager: (tabId: string, source: CodeViewerSource) => void;
+  onRenameWorkspacePath?: (params: { from: string; to: string; isDirectory: boolean }) => void;
+  onDeleteWorkspacePath?: (params: { path: string; isDirectory: boolean }) => void;
+  onTabDirtyChange: (tabId: string, dirty: boolean) => void;
   onOpenPluginMarket?: () => void;
   onCreateTask?: (request?: CreateTaskRequest) => void;
   onOpenTerminalTab: () => void;
@@ -1340,6 +1346,8 @@ export function AnimatedSidePanePanel({
                               draftScopeKey,
                             }}
                             source={tab.source}
+                            tabId={tab.id}
+                            onDirtyChange={(dirty) => onTabDirtyChange(tab.id, dirty)}
                             target={
                               tab.type === "file-manager"
                                 ? tab.target
@@ -1356,6 +1364,8 @@ export function AnimatedSidePanePanel({
                             mobileOverlay={mobileOverlay}
                             canOpenLocalFileManager={Boolean(isDesktop)}
                             onNavigate={(source) => onNavigateFileManager(tab.id, source)}
+                            onRenameWorkspacePath={onRenameWorkspacePath}
+                            onDeleteWorkspacePath={onDeleteWorkspacePath}
                             onClose={() => onCloseTab(tab.id)}
                             workspacePath={workspaceAbsPath}
                             onOpenBrowserUrl={onOpenBrowserUrl}

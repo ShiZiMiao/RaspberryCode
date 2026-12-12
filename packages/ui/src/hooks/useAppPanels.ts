@@ -1,7 +1,13 @@
 import { useOptionalTabStore } from "@/store/TabStoreProvider.js";
+import { useRaspberryCodeIntl } from "@/i18n/IntlProvider.js";
+import { useConfirmDialogStore } from "@/store/confirmDialogStore.js";
+import { useWorkspaceFileEditorStore } from "@/workspace-file-editor/editorStore.js";
 import {
   openFileManagerSidePane,
   navigateFileManagerSidePane,
+  removeWorkspacePathFromSidePaneTabs,
+  renameWorkspacePathInSidePaneTabs,
+  setSidePaneTabDirty,
   type FileManagerTarget,
 } from "@/lib/workspaceSidePane.js";
 /* eslint-disable max-lines */
@@ -188,6 +194,7 @@ export function useAppPanels(options: {
     defaultWhiteboardNamePrefix,
     platform,
   } = options;
+  const { intl } = useRaspberryCodeIntl();
   const supportsEmbeddedBrowser = explicitSupportsEmbeddedBrowser ?? Boolean(isDesktop);
   const activeWorkspaceKey = workspaceIdentity?.trim() || workspaceAbsPath;
   const pluginUiTarget = usePluginUiPaneTarget({
@@ -406,7 +413,9 @@ export function useAppPanels(options: {
       );
       const workspaceKey = activeWorkspaceKeyRef.current;
       if (draftBrowserTabs.length > 0 && workspaceKey && platform?.browserViewPromoteDraftTabs) {
-        const remoteSessionId = draftBrowserTabs.find((tab) => tab.remoteSessionId)?.remoteSessionId;
+        const remoteSessionId = draftBrowserTabs.find(
+          (tab) => tab.remoteSessionId,
+        )?.remoteSessionId;
         void platform
           .browserViewPromoteDraftTabs({
             tabIds: draftBrowserTabs.map((tab) => tab.id),
@@ -514,6 +523,27 @@ export function useAppPanels(options: {
   const handleNavigateFileManager = useCallback(
     (tabId: string, source: CodeViewerSource) => {
       commitSidePaneState((current) => navigateFileManagerSidePane(current, tabId, source));
+    },
+    [commitSidePaneState],
+  );
+
+  const handleSidePaneTabDirtyChange = useCallback(
+    (tabId: string, dirty: boolean) => {
+      commitSidePaneState((current) => setSidePaneTabDirty(current, tabId, dirty));
+    },
+    [commitSidePaneState],
+  );
+
+  const handleRenameWorkspacePath = useCallback(
+    (params: { from: string; to: string; isDirectory: boolean }) => {
+      commitSidePaneState((current) => renameWorkspacePathInSidePaneTabs(current, params));
+    },
+    [commitSidePaneState],
+  );
+
+  const handleDeleteWorkspacePath = useCallback(
+    (params: { path: string; isDirectory: boolean }) => {
+      commitSidePaneState((current) => removeWorkspacePathFromSidePaneTabs(current, params));
     },
     [commitSidePaneState],
   );
@@ -1005,12 +1035,7 @@ export function useAppPanels(options: {
       revealSidePaneForCurrentOwner();
       commitOpenedSidePaneState((current) => openCuaPreviewSidePane(current));
     });
-  }, [
-    platform,
-    activeWorkspaceKey,
-    revealSidePaneForCurrentOwner,
-    commitOpenedSidePaneState,
-  ]);
+  }, [platform, activeWorkspaceKey, revealSidePaneForCurrentOwner, commitOpenedSidePaneState]);
 
   const handleOpenModelTrajectory = useCallback(
     (params: { taskId: string; title?: string | null }) => {
@@ -1607,6 +1632,32 @@ export function useAppPanels(options: {
   const closeSelectedSidePaneTabs = useCallback(
     async (closingTabs: WorkspaceSidePaneTab[], preferredTabId?: string) => {
       if (closingTabs.length === 0) return;
+      const dirtyTabs = closingTabs.filter(
+        (tab) => (tab.type === "file-manager" || tab.type === "code-viewer") && tab.dirty,
+      );
+      if (dirtyTabs.length > 0) {
+        const choice = await useConfirmDialogStore.getState().requestChoice({
+          title: intl.formatMessage({ id: "workspaceFileEditor.close.title" }),
+          description: intl.formatMessage(
+            { id: "workspaceFileEditor.close.description" },
+            { count: dirtyTabs.length },
+          ),
+          confirmLabel: intl.formatMessage({ id: "workspaceFileEditor.close.save" }),
+          cancelLabel: intl.formatMessage({ id: "workspaceFileEditor.close.discard" }),
+        });
+        if (choice === "dismiss") return;
+        if (choice === "confirm") {
+          for (const tab of dirtyTabs) {
+            const controller = useWorkspaceFileEditorStore.getState().controllers[tab.id];
+            const result = await controller?.save();
+            if (!result?.written) return;
+          }
+        } else {
+          for (const tab of dirtyTabs) {
+            useWorkspaceFileEditorStore.getState().controllers[tab.id]?.discard();
+          }
+        }
+      }
       const scope = currentSidePaneScope();
       if (!(await closeBrowserTabsWithAuthority(closingTabs))) return;
       for (const tab of closingTabs) {
@@ -1648,6 +1699,7 @@ export function useAppPanels(options: {
       closeSelectionSideChatRuntime,
       commitSidePaneState,
       currentSidePaneScope,
+      intl,
       rememberClosedSidePaneTabs,
     ],
   );
@@ -1767,6 +1819,9 @@ export function useAppPanels(options: {
     setBrowserNavigationRequest,
     handleOpenFileManager,
     handleNavigateFileManager,
+    handleSidePaneTabDirtyChange,
+    handleRenameWorkspacePath,
+    handleDeleteWorkspacePath,
     // 回调
     handleOpenCodeViewer,
     handleOpenCodeViewers,

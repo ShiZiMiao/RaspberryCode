@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppPanels } from "@/hooks/useAppPanels.js";
+import { RaspberryCodeIntlProvider } from "@/i18n/IntlProvider.js";
 import { clearTaskSidePaneMemoryStateForTest } from "@/lib/taskSidePaneMemory.js";
 import { getVisibleSidePaneTabs } from "@/lib/workspaceSidePane.js";
+
+// useAppPanels 关闭脏 tab 时读取本地化文案，测试需要提供 Intl 上下文。
+const intlWrapper = ({ children }: { children: ReactNode }) =>
+  createElement(RaspberryCodeIntlProvider, { initialLocale: "zh-CN" }, children);
 
 vi.mock("@/hooks/useInterfaceMode.js", () => ({ useIsOfficeMode: () => false }));
 vi.mock("@/hooks/useServices.js", () => ({
@@ -27,7 +33,7 @@ function setup() {
         defaultWhiteboardNamePrefix: "Whiteboard",
         platform,
       }),
-    { initialProps: a },
+    { initialProps: a, wrapper: intlWrapper },
   );
   const open = (origin: string) => {
     act(() => rendered.result.current.handleOpenBrowserPermissionSettings(origin));

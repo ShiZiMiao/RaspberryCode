@@ -12,13 +12,25 @@ import {
   useRef,
   useState,
 } from "react";
-import { ChevronRightIcon, Ellipsis, EyeIcon, FileCode2Icon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  Ellipsis,
+  EyeIcon,
+  FileCode2Icon,
+  PencilIcon,
+  SaveIcon,
+} from "lucide-react";
 import { nanoid } from "nanoid";
 import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
 import { cn } from "@/components/lib/utils.js";
 import type { FileBinaryPreview, FileMediaPreview, FileTextSlice } from "@raspberrycode/shared";
-import { TID_PREVIEW_PANE } from "@raspberrycode/shared/test-ids";
+import {
+  TID_PREVIEW_PANE,
+  TID_WORKSPACE_FILE_EDIT_TRIGGER,
+  TID_WORKSPACE_FILE_PREVIEW_TRIGGER,
+  TID_WORKSPACE_FILE_SAVE_TRIGGER,
+} from "@raspberrycode/shared/test-ids";
 import { useWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { usePptxFileWatch } from "@/hooks/usePptxFileWatch.js";
 import { useRaspberryCodeIntl } from "@/i18n/IntlProvider.js";
@@ -54,6 +66,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.js";
 import { PreviewPaneContent } from "@/previewPaneContent.js";
+import {
+  isEditableFileSource,
+  PreviewPaneEditorContent,
+  useWorkspaceFileEditorStore,
+} from "@/workspace-file-editor/index.js";
 import {
   dispatchCodeCommentAddToChat,
   dispatchCodeCommentRemoveFromChat,
@@ -508,6 +525,8 @@ export function PreviewPane({
   markdownSelectionTarget,
   appliedFocusRequestId,
   onFocusRequestApplied,
+  tabId,
+  onDirtyChange,
 }: {
   source: CodeViewerSource | null;
   onClose: () => void;
@@ -522,6 +541,10 @@ export function PreviewPane({
   appliedFocusRequestId?: string;
   /** 文件链接定位成功后回报请求 id，由侧边面板状态记到 tab 上。 */
   onFocusRequestApplied?: (requestId: string) => void;
+  /** 编辑态草稿按 tab 隔离；缺省时编辑入口不可用。 */
+  tabId?: string;
+  /** 编辑态脏状态变化时回报给侧边面板，用于 tab 未保存点和关闭确认。 */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { intl } = useRaspberryCodeIntl();
   const theme = useRaspberryCodeStore((state) => state.theme);
@@ -531,6 +554,28 @@ export function PreviewPane({
     [rawSource],
   );
   const sourceWorkspacePath = source?.workspacePath ?? workspacePath;
+  const [editorMode, setEditorMode] = useState<"preview" | "edit">("preview");
+  const [fileReloadGeneration, setFileReloadGeneration] = useState(0);
+  const editorState = useWorkspaceFileEditorStore((state) =>
+    tabId ? state.byTabId[tabId] : undefined,
+  );
+  const editorController = useWorkspaceFileEditorStore((state) =>
+    tabId ? state.controllers[tabId] : undefined,
+  );
+  const editable = isEditableFileSource(source);
+  const editorDirty = editorState?.dirty ?? false;
+  const editorSource = useMemo(() => {
+    if (!source || source.type !== "file" || !source.path || !sourceWorkspacePath) {
+      return null;
+    }
+    return {
+      path: source.path,
+      title: source.title,
+      workspacePath: sourceWorkspacePath,
+      workspaceIdentity: source.workspaceIdentity,
+      workspaceRemoteSessionId: source.workspaceRemoteSessionId,
+    };
+  }, [source, sourceWorkspacePath]);
   const imageFileReference = useMemo(
     () =>
       resolvePreviewPaneImageFileReference(
@@ -700,6 +745,8 @@ export function PreviewPane({
         : "code",
     );
     setWrapLongLinesOverride(null);
+    // 新建文件入口要求直接进入编辑态；普通打开仍默认预览，避免误触修改。
+    setEditorMode(source.type === "file" && source.openInEditor === true ? "edit" : "preview");
   }, [source]);
 
   const handleSubmitCodeComment = useCallback(
@@ -869,6 +916,8 @@ export function PreviewPane({
 
   useEffect(() => {
     let disposed = false;
+    // fileReloadGeneration 只作为保存后的重新读取信号；值本身不参与读取参数。
+    void fileReloadGeneration;
 
     preservedScrollMetricsRef.current = {
       scrollHeight: 0,
@@ -929,7 +978,7 @@ export function PreviewPane({
     return () => {
       disposed = true;
     };
-  }, [fileService, fileSource, intl]);
+  }, [fileReloadGeneration, fileService, fileSource, intl]);
 
   useEffect(() => {
     let disposed = false;
@@ -1596,6 +1645,57 @@ export function PreviewPane({
       </div>
 
       <div className="flex shrink-0 pr-1.5 items-center gap-2">
+        {editable && editorMode === "preview" ? (
+          <Button
+            type="button"
+            size="default"
+            variant="ghost"
+            className="shrink-0 rounded-lg text-foreground-subtle hover:text-foreground"
+            data-testid={TID_WORKSPACE_FILE_EDIT_TRIGGER}
+            onClick={() => setEditorMode("edit")}
+            title={intl.formatMessage({ id: "workspaceFileEditor.edit" })}
+            aria-label={intl.formatMessage({ id: "workspaceFileEditor.edit" })}
+          >
+            <PencilIcon className="size-3.5" data-icon="inline-start" />
+            <span>{intl.formatMessage({ id: "workspaceFileEditor.edit" })}</span>
+          </Button>
+        ) : null}
+        {editorMode === "edit" ? (
+          <>
+            {editorDirty ? (
+              <span className="shrink-0 text-ui-sm text-foreground-subtle">
+                {intl.formatMessage({ id: "workspaceFileEditor.unsaved" })}
+              </span>
+            ) : null}
+            <Button
+              type="button"
+              size="default"
+              variant="ghost"
+              className="shrink-0 rounded-lg text-foreground-subtle hover:text-foreground"
+              data-testid={TID_WORKSPACE_FILE_PREVIEW_TRIGGER}
+              onClick={() => setEditorMode("preview")}
+              title={intl.formatMessage({ id: "workspaceFileEditor.preview" })}
+              aria-label={intl.formatMessage({ id: "workspaceFileEditor.preview" })}
+            >
+              <EyeIcon className="size-3.5" data-icon="inline-start" />
+              <span>{intl.formatMessage({ id: "workspaceFileEditor.preview" })}</span>
+            </Button>
+            <Button
+              type="button"
+              size="default"
+              variant="ghost"
+              className="shrink-0 rounded-lg text-foreground-subtle hover:text-foreground"
+              data-testid={TID_WORKSPACE_FILE_SAVE_TRIGGER}
+              disabled={!editorDirty || editorState?.readOnly}
+              onClick={() => void editorController?.save()}
+              title={intl.formatMessage({ id: "workspaceFileEditor.save" })}
+              aria-label={intl.formatMessage({ id: "workspaceFileEditor.save" })}
+            >
+              <SaveIcon className="size-3.5" data-icon="inline-start" />
+              <span>{intl.formatMessage({ id: "workspaceFileEditor.save" })}</span>
+            </Button>
+          </>
+        ) : null}
         {canOpenDiffFilePreview ? (
           <Button
             type="button"
@@ -1665,7 +1765,16 @@ export function PreviewPane({
     >
       {headerContainer ? createPortal(header, headerContainer) : header}
       <div className="min-h-0 flex-1">
-        {renderHeavyContent ? (
+        {renderHeavyContent && editorMode === "edit" && editable && tabId && editorSource ? (
+          <PreviewPaneEditorContent
+            tabId={tabId}
+            source={editorSource}
+            fileService={fileService}
+            fileWatcherService={fileWatcherService}
+            onDirtyChange={onDirtyChange}
+            onSaved={() => setFileReloadGeneration((generation) => generation + 1)}
+          />
+        ) : renderHeavyContent ? (
           <PreviewPaneContent
             source={pptxSource ?? imageSource ?? pdfSource ?? mediaSource ?? source}
             filePreview={filePreview}

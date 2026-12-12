@@ -334,6 +334,9 @@ export interface WorkspaceShellLayoutProps extends AppProps {
   handleOpenDeveloperTools: () => void;
   handleOpenFileManager: (target?: FileManagerTarget) => void;
   handleNavigateFileManager: (tabId: string, source: CodeViewerSource) => void;
+  handleSidePaneTabDirtyChange: (tabId: string, dirty: boolean) => void;
+  handleRenameWorkspacePath: (params: { from: string; to: string; isDirectory: boolean }) => void;
+  handleDeleteWorkspacePath: (params: { path: string; isDirectory: boolean }) => void;
   handleOpenPluginMarket: () => void;
   handleOpenTerminalTab: () => void;
   handleToggleGit: () => void;

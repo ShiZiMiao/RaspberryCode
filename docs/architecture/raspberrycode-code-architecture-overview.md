@@ -61,17 +61,26 @@ workspaceKey = workspaceIdentity?.trim() || workspacePath
 
 不得用相同远端路径推导相同 workspace 身份，也不得在业务代码手写 remote identity 格式。
 
+## 文件读写边界
+
+- 工作区文件读写统一走 workspace-scoped `IFileService`；UI 不直接调用 `fs`，也不维护第二份文件内容权威。
+- 编辑器草稿和脏状态属于 UI tab；文件内容、revision 和写盘结果属于 Host `IFileService`。
+- 写接口必须校验目标路径在工作区内，使用原子写并保留执行位/换行符；保存前用 revision 检测外部修改，不静默覆盖。
+- 远程 workspace 的写操作路由到远程 Host；旧 Host 通过 `getWriteCapabilities()` 缺失降级为只读，不回退本地文件服务。
+- 手机 `web-remote-replayable` 本期拒绝文件写方法；后续开放时另立 spec。
+- Agent 的 Write/Edit 是独立 CLI 进程，不共享 Host 写锁；并发修改由 revision 校验和 `IFileWatcherService` 事件兜底。
+
 ## Monorepo 分层
 
-| 模块                | 职责                                                     |
-| ------------------- | -------------------------------------------------------- |
-| `packages/shared`   | 跨进程类型、V4 schema、workspace identity 与平台契约     |
-| `packages/rpc`      | Channel RPC、MessagePort/WebSocket transport、日志中间件 |
-| `packages/services` | Host 业务服务接口和 Node 实现                            |
-| `packages/client`   | service proxy 与客户端 transport 装配                    |
-| `packages/ui`       | 平台无关 React UI、hooks、V4 projection store            |
-| `packages/desktop`  | Electron main/preload/renderer/host 壳                   |
-| `apps/raspberrycode-cli`    | Agent core、command、projection 与 app-server            |
+| 模块                     | 职责                                                     |
+| ------------------------ | -------------------------------------------------------- |
+| `packages/shared`        | 跨进程类型、V4 schema、workspace identity 与平台契约     |
+| `packages/rpc`           | Channel RPC、MessagePort/WebSocket transport、日志中间件 |
+| `packages/services`      | Host 业务服务接口和 Node 实现                            |
+| `packages/client`        | service proxy 与客户端 transport 装配                    |
+| `packages/ui`            | 平台无关 React UI、hooks、V4 projection store            |
+| `packages/desktop`       | Electron main/preload/renderer/host 壳                   |
+| `apps/raspberrycode-cli` | Agent core、command、projection 与 app-server            |
 
 ```text
 UI -> hooks/types -> service/protocol contracts

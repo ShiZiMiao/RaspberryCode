@@ -1,18 +1,31 @@
 import { SidebarNativeTooltip, ControlHintTooltip } from "@/ControlHintTooltip.js";
 /* eslint-disable max-lines -- 文件树行集中维护拖拽、打开方式、Git 状态与上下文菜单交互。 */
 import type { EditorInfo, OpenInEditorRemoteTarget } from "@raspberrycode/shared";
-import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
+import type { CSSProperties, DragEvent, KeyboardEvent, MouseEvent } from "react";
 import {
   AlertCircle,
   ChevronRight,
   CopyIcon,
+  FilePlus2,
   FolderOpenIcon,
+  FolderPlus,
   GlobeIcon,
   LoaderCircle,
   MessageSquarePlusIcon,
   PanelRightIcon,
+  Pencil,
+  Trash2,
+  Upload,
 } from "lucide-react";
-import { TID_WORKSPACE_FILE_TREE_ROW, testId } from "@raspberrycode/shared/test-ids";
+import {
+  TID_WORKSPACE_FILE_TREE_DELETE_ITEM,
+  TID_WORKSPACE_FILE_TREE_NEW_FILE_ITEM,
+  TID_WORKSPACE_FILE_TREE_NEW_FOLDER_ITEM,
+  TID_WORKSPACE_FILE_TREE_RENAME_ITEM,
+  TID_WORKSPACE_FILE_TREE_ROW,
+  TID_WORKSPACE_FILE_TREE_UPLOAD_ITEM,
+  testId,
+} from "@raspberrycode/shared/test-ids";
 import { cn } from "@/components/lib/utils.js";
 import {
   ContextMenu,
@@ -40,6 +53,7 @@ import {
   WORKSPACE_FILE_DRAG_MIME,
 } from "@/lib/workspaceFileDrag.js";
 import {
+  getWorkspaceFileParentDirectory,
   getWorkspaceFileRelativePath,
   isWorkspaceFileTreeDeletedFile,
   type WorkspaceFileGitStatus,
@@ -55,6 +69,7 @@ import {
 import type {
   WorkspaceFileGitStatusLabels,
   WorkspaceFileTreeContextMenuLabels,
+  WorkspaceFileTreeOperations,
 } from "@/workspace-file-tree/types.js";
 import {
   createWorkspaceFileTreeHtmlBrowserUrl,
@@ -72,6 +87,7 @@ export function WorkspaceFileTreeRowView({
   directoryGitStatuses,
   gitStatusLabelByStatus,
   contextMenuLabels,
+  operations,
   canOpenLocalFileManager,
   installedEditors,
   isRemoteWorkspaceFileTree,
@@ -94,6 +110,7 @@ export function WorkspaceFileTreeRowView({
   directoryGitStatuses: WorkspaceFileGitStatus[];
   gitStatusLabelByStatus: WorkspaceFileGitStatusLabels;
   contextMenuLabels: WorkspaceFileTreeContextMenuLabels;
+  operations?: WorkspaceFileTreeOperations;
   canOpenLocalFileManager: boolean;
   installedEditors: EditorInfo[];
   isRemoteWorkspaceFileTree: boolean;
@@ -239,6 +256,30 @@ export function WorkspaceFileTreeRowView({
       kind: isDirectory ? "directory" : "file",
     });
   };
+  const operationLabels = contextMenuLabels.operations;
+  const canOperate = !isDeletedFile && Boolean(operations);
+  const dropTargetDirectory = isDirectory
+    ? row.path
+    : (getWorkspaceFileParentDirectory(workspacePath, row.path) ?? workspacePath);
+  const handleRowDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!operations?.canUpload || !event.dataTransfer.types.includes("Files")) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  };
+  const handleRowDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (!operations?.canUpload) {
+      return;
+    }
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    operations.onDropFiles(dropTargetDirectory, files);
+  };
   const rowElement = (
     <SidebarNativeTooltip>
       <div
@@ -259,6 +300,8 @@ export function WorkspaceFileTreeRowView({
         title={relativePath}
         onClick={handleRowClick}
         onContextMenu={() => onSelect(row.path)}
+        onDragOver={handleRowDragOver}
+        onDrop={handleRowDrop}
         onKeyDown={(event) => {
           if (isDeletedFile && event.key === "Enter") {
             // 修复：键盘 Enter 和鼠标点击走的是两条路径；deleted 虚拟文件同样不能打开预览。
@@ -435,6 +478,58 @@ export function WorkspaceFileTreeRowView({
             />
           )}
           <ContextMenuSeparator />
+          {isDirectory && operations?.canCreateFile ? (
+            <ContextMenuItem
+              disabled={!canOperate}
+              data-testid={TID_WORKSPACE_FILE_TREE_NEW_FILE_ITEM}
+              onSelect={() => operations.onStartCreateFile(row.path, row.depth + 1)}
+            >
+              <FilePlus2 aria-hidden="true" className="size-4" />
+              {operationLabels.newFile}
+            </ContextMenuItem>
+          ) : null}
+          {isDirectory && operations?.canCreateDirectory ? (
+            <ContextMenuItem
+              disabled={!canOperate}
+              data-testid={TID_WORKSPACE_FILE_TREE_NEW_FOLDER_ITEM}
+              onSelect={() => operations.onStartCreateDirectory(row.path, row.depth + 1)}
+            >
+              <FolderPlus aria-hidden="true" className="size-4" />
+              {operationLabels.newFolder}
+            </ContextMenuItem>
+          ) : null}
+          {isDirectory && operations?.canUpload ? (
+            <ContextMenuItem
+              disabled={!canOperate}
+              data-testid={TID_WORKSPACE_FILE_TREE_UPLOAD_ITEM}
+              onSelect={() => operations.onUpload(row.path)}
+            >
+              <Upload aria-hidden="true" className="size-4" />
+              {operationLabels.upload}
+            </ContextMenuItem>
+          ) : null}
+          {operations?.canRename ? (
+            <ContextMenuItem
+              disabled={!canOperate}
+              data-testid={TID_WORKSPACE_FILE_TREE_RENAME_ITEM}
+              onSelect={() => operations.onStartRename(row)}
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+              {operationLabels.rename}
+            </ContextMenuItem>
+          ) : null}
+          {operations?.canDelete ? (
+            <ContextMenuItem
+              disabled={!canOperate}
+              variant="destructive"
+              data-testid={TID_WORKSPACE_FILE_TREE_DELETE_ITEM}
+              onSelect={() => operations.onRequestDelete(row)}
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+              {operationLabels.delete}
+            </ContextMenuItem>
+          ) : null}
+          {operations ? <ContextMenuSeparator /> : null}
           <ContextMenuItem
             disabled={!canRevealInFileManager}
             onSelect={() => void handleRevealInFileManager()}

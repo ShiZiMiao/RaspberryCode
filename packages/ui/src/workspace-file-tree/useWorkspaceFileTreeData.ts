@@ -646,6 +646,8 @@ export function useWorkspaceFileTreeData({
 
   return {
     rows,
+    childrenByDirectory,
+    expandedPaths,
     setExpandedPaths,
     loadedDirectoryPaths,
     loadingDirectoryPaths,
@@ -657,6 +659,7 @@ export function useWorkspaceFileTreeData({
     loadDirectory,
     loadGitStatus,
     refreshLoadedDirectories,
+    pruneDirectorySubtree,
     setLoadedDirectoryPaths,
     loadedDirectoryPathsRef,
   };

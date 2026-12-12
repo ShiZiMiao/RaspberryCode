@@ -7,6 +7,12 @@ import {
 import type { PluginUiSidePaneTab } from "@/plugin-ui/contract.js";
 import { inferMediaPreview, isPptxPreviewPath, type CodeViewerSource } from "@/lib/codeViewer.js";
 import { normalizeCodeViewerSource } from "@/lib/codeViewerSource.js";
+import { getPathLeaf, joinFilePath } from "@/lib/path.js";
+import {
+  areWorkspaceFilePathsEqual,
+  getWorkspaceFileRelativePath,
+  isWorkspaceFilePathInside,
+} from "@/workspace-file-tree/model.js";
 
 export interface BrowserSidePaneTab {
   id: string;
@@ -64,6 +70,8 @@ export interface FileManagerSidePaneTab {
   openedAt?: number;
   target: FileManagerTarget;
   source: CodeViewerSource | null;
+  /** 编辑态未保存标记；只用于 tab 标题和关闭确认，不持久化。 */
+  dirty?: boolean;
 }
 
 export interface CodeViewerSidePaneTab {
@@ -74,6 +82,8 @@ export interface CodeViewerSidePaneTab {
   openedAt?: number;
   source: CodeViewerSource;
   sourceKey: string | null;
+  /** 编辑态未保存标记；只用于 tab 标题和关闭确认，不持久化。 */
+  dirty?: boolean;
 }
 
 export type TreemappingSidePaneSource =
@@ -1770,6 +1780,86 @@ export function navigateFileManagerSidePane(
       return tab;
     }),
   };
+}
+
+/** 编辑态脏标记只属于文件管理器和 Code Viewer tab；其他 tab 忽略。 */
+export function setSidePaneTabDirty(
+  current: WorkspaceSidePaneState | null,
+  tabId: string,
+  dirty: boolean,
+): WorkspaceSidePaneState | null {
+  if (!current) return current;
+  const tab = current.tabs.find((item) => item.id === tabId);
+  if (!tab || (tab.type !== "file-manager" && tab.type !== "code-viewer")) return current;
+  if ((tab.dirty ?? false) === dirty) return current;
+  return {
+    ...current,
+    tabs: current.tabs.map((item) => (item.id === tabId ? { ...item, dirty } : item)),
+  };
+}
+
+function remapSidePaneSourcePath(
+  path: string,
+  params: { from: string; to: string; isDirectory: boolean },
+): string | null {
+  if (areWorkspaceFilePathsEqual(path, params.from)) {
+    return params.to;
+  }
+  if (!params.isDirectory || !isWorkspaceFilePathInside(params.from, path)) {
+    return null;
+  }
+  return joinFilePath(params.to, getWorkspaceFileRelativePath(params.from, path));
+}
+
+/**
+ * 文件树重命名后同步已打开 tab 的路径与标题。
+ * 目录按子树前缀映射，避免重命名目录后子文件 tab 仍指向旧路径。
+ */
+export function renameWorkspacePathInSidePaneTabs(
+  current: WorkspaceSidePaneState | null,
+  params: { from: string; to: string; isDirectory: boolean },
+): WorkspaceSidePaneState | null {
+  if (!current) return current;
+  let changed = false;
+  const tabs = current.tabs.map((tab) => {
+    if (tab.type !== "code-viewer" && tab.type !== "file-manager") return tab;
+    const sourcePath = tab.source?.path;
+    if (!sourcePath) return tab;
+    const nextPath = remapSidePaneSourcePath(sourcePath, params);
+    if (!nextPath) return tab;
+    changed = true;
+    const nextSource = { ...tab.source!, path: nextPath, title: getPathLeaf(nextPath) };
+    if (tab.type === "file-manager") {
+      return { ...tab, source: nextSource };
+    }
+    return { ...tab, source: nextSource, sourceKey: getCodeViewerTabSourceKey(nextSource) };
+  });
+  return changed ? { ...current, tabs } : current;
+}
+
+/** 文件树删除后关闭对应 tab；目录按子树匹配。 */
+export function removeWorkspacePathFromSidePaneTabs(
+  current: WorkspaceSidePaneState | null,
+  params: { path: string; isDirectory: boolean },
+): WorkspaceSidePaneState | null {
+  if (!current) return current;
+  const removedTabIds = new Set<string>();
+  const tabs = current.tabs.filter((tab) => {
+    if (tab.type !== "code-viewer" && tab.type !== "file-manager") return true;
+    const sourcePath = tab.source?.path;
+    if (!sourcePath) return true;
+    const matches =
+      areWorkspaceFilePathsEqual(sourcePath, params.path) ||
+      (params.isDirectory && isWorkspaceFilePathInside(params.path, sourcePath));
+    if (matches) removedTabIds.add(tab.id);
+    return !matches;
+  });
+  if (removedTabIds.size === 0) return current;
+  if (tabs.length === 0) return null;
+  const activeTabId = removedTabIds.has(current.activeTabId)
+    ? tabs[tabs.length - 1]!.id
+    : current.activeTabId;
+  return { tabs, activeTabId };
 }
 
 export function openCodeViewerSidePane(

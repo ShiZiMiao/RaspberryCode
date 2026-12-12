@@ -204,6 +204,55 @@ nodes:
       - "Display, close selection, recent-closed and reopen share one workspace/owner predicate."
       - "Browser close keeps main authority; async completion only removes selected IDs in the originating workspace."
       - "Workspace-global tools remain global inside their workspace; intrinsic session owners and draft owners remain distinct."
+  - id: "capability.workspace-file-editing"
+    kind: "capability"
+    label: "Right-pane workspace file editing, save and conflict handling"
+    aliases: ["文件编辑", "右栏编辑", "原地保存", "未保存提示", "文件冲突"]
+    docs:
+      [
+        "docs/ui/workspace-file-editor.md",
+        "docs/ui/preview-pane.md",
+        "docs/ui/markdown-wysiwyg-editor.md",
+        "docs/ui/file-ai-cowriting.md",
+      ]
+    codeSeeds:
+      - { file: "packages/ui/src/PreviewPane.tsx", symbol: "PreviewPane" }
+      - { file: "packages/ui/src/workspace-file-editor/WorkspaceFileEditor.tsx", symbol: "WorkspaceFileEditor" }
+      - { file: "packages/services/src/file/fileService.ts", symbol: "createFileService" }
+    invariants:
+      - "Editor draft and dirty state belong to the UI tab; file content and revision belong to the workspace-scoped IFileService."
+      - "Saving must compare expectedRevision and must not silently overwrite external changes."
+      - "Office/PDF/PPTX, binary, oversized and mobile files remain read-only."
+      - "Remote writes route to the remote Host; old Hosts degrade to read-only and never fall back to local file services."
+  - id: "capability.workspace-file-tree-operations"
+    kind: "capability"
+    label: "Workspace file tree create, rename, delete and upload"
+    aliases: ["新建文件", "新建文件夹", "重命名文件", "删除文件", "上传文件"]
+    docs: ["docs/ui/workspace-file-tree.md"]
+    codeSeeds:
+      - { file: "packages/ui/src/workspace-file-tree/WorkspaceFileTreeRowView.tsx", symbol: "WorkspaceFileTreeRowView" }
+      - { file: "packages/ui/src/workspace-file-tree/useWorkspaceFileTreeData.ts", symbol: "useWorkspaceFileTreeData" }
+    invariants:
+      - "All mutations validate the target path inside the workspace and refresh the affected directory."
+      - "Rename keeps the extension fixed; deleting a directory requires explicit recursive confirmation."
+      - "Remote mutations use the remote fileService; mobile remains read-only."
+  - id: "state.workspace-file-editor-draft"
+    kind: "state-owner"
+    label: "Per-tab editor draft, dirty flag and expected revision"
+    codeSeeds:
+      - { file: "packages/ui/src/workspace-file-editor/editorStore.ts", symbol: "workspaceFileEditorStore" }
+      - { file: "packages/ui/src/lib/workspaceSidePane.ts", symbol: "FileManagerSidePaneTab" }
+    invariants:
+      - "Drafts are UI-local and not persisted; closing a dirty tab requires save/discard/cancel."
+  - id: "service.workspace-file-write"
+    kind: "service"
+    label: "Workspace-scoped file write, revision and capability contract"
+    codeSeeds:
+      - { file: "packages/services/src/file/file.ts", symbol: "IFileService" }
+      - { file: "packages/services/src/file/fileService.ts", symbol: "createFileService" }
+    invariants:
+      - "Writes are path-validated, atomic, revision-checked and preserve executable bits and line endings."
+      - "getWriteCapabilities gates remote editing; mobile write methods are rejected."
   - id: "surface.archive-management"
     kind: "ui-surface"
     label: "Archived chats in Data and statistics settings"

@@ -3,9 +3,12 @@ export type {
   FileBinaryPreview,
   FileEntry,
   FileMediaPreview,
+  FileRevision,
   FileStat,
   FileTextSlice,
   FileWatchEvent,
+  FileWriteCapabilities,
+  FileWriteResult,
   WorkspaceFileEntry,
   SystemInfo,
   AppSettings,
@@ -46,7 +49,11 @@ export type {
   LegacyPersistedLocalePreference,
   PersistedSettingsLocaleFields,
 } from "./locale.js";
-export { RASPBERRYCODE_VERSION, RASPBERRYCODE_COMMIT, RASPBERRYCODE_BUILD_TIME } from "./version.js";
+export {
+  RASPBERRYCODE_VERSION,
+  RASPBERRYCODE_COMMIT,
+  RASPBERRYCODE_BUILD_TIME,
+} from "./version.js";
 export type { HelloMessage, HelloAckMessage } from "./handshake.js";
 export type { ArmsRumEnv, RaspberryCodeEnv, RaspberryCodeProductFlavor } from "./env.js";
 export type { RemoteAssetInstallMode } from "./remoteAssetInstallMode.js";
@@ -398,4 +405,3 @@ export {
   isRequestSecurityFailure,
 } from "./request-security-edition/policy.js";
 export * from "./request-security-edition/verification-policy.js";
-

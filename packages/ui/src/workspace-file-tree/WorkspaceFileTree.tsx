@@ -13,10 +13,14 @@ import {
   ArrowLeft,
   Copy,
   Ellipsis,
+  FilePlus2,
   FolderOpen,
+  FolderPlus,
   GitCommitVertical,
+  Plus,
   RefreshCw,
   Search,
+  Upload,
   X,
 } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -33,8 +37,12 @@ import { toast } from "@/components/ui/toast.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useRaspberryCodeIntl } from "@/i18n/IntlProvider.js";
 import {
+  TID_WORKSPACE_FILE_TREE_NEW_BUTTON,
+  TID_WORKSPACE_FILE_TREE_NEW_FILE_ITEM,
+  TID_WORKSPACE_FILE_TREE_NEW_FOLDER_ITEM,
   TID_WORKSPACE_FILE_TREE_PANEL,
   TID_WORKSPACE_FILE_TREE_REFRESH_BUTTON,
+  TID_WORKSPACE_FILE_TREE_UPLOAD_ITEM,
 } from "@raspberrycode/shared/test-ids";
 import {
   areWorkspaceFilePathsEqual,
@@ -59,6 +67,7 @@ import {
   resolveWorkspaceFileManagerEditor,
 } from "@/lib/workspaceEditorSelection.js";
 import { useWorkspaceFileTreeData } from "@/workspace-file-tree/useWorkspaceFileTreeData.js";
+import { useWorkspaceFileTreeOperations } from "@/workspace-file-tree/useWorkspaceFileTreeOperations.js";
 import { useWorkspaceFileTreeStickyFolders } from "@/workspace-file-tree/useWorkspaceFileTreeStickyFolders.js";
 import {
   useWorkspaceFileSearchIndex,
@@ -74,6 +83,7 @@ import {
   getWorkspaceFileSearchDirectoryRevealPaths,
 } from "@/workspace-file-tree/searchRows.js";
 import type {
+  WorkspaceFileTreeOperations,
   WorkspaceFileTreeProps,
   WorkspaceFileTreeStickyFolderItem,
 } from "@/workspace-file-tree/types.js";
@@ -97,6 +107,8 @@ export function WorkspaceFileTree({
   onClose,
   onOpenBrowserUrl,
   onOpenPreview,
+  onRenameWorkspacePath,
+  onDeleteWorkspacePath,
 }: WorkspaceFileTreeProps) {
   const { intl } = useRaspberryCodeIntl();
   const platform = usePlatform();
@@ -124,6 +136,55 @@ export function WorkspaceFileTree({
     workspaceRemoteSessionId,
     enableWorkspaceFeatures: !temporaryExternalDirectory,
   });
+  const fileTreeOperations = useWorkspaceFileTreeOperations({
+    workspacePath,
+    workspaceIdentity,
+    workspaceRemoteSessionId,
+    childrenByDirectory: treeData.childrenByDirectory,
+    expandedPaths: treeData.expandedPaths,
+    setExpandedPaths: treeData.setExpandedPaths,
+    loadDirectory: treeData.loadDirectory,
+    pruneDirectorySubtree: treeData.pruneDirectorySubtree,
+    onOpenPreview,
+    onRenameWorkspacePath,
+    onDeleteWorkspacePath,
+  });
+  const operations = useMemo<WorkspaceFileTreeOperations | undefined>(() => {
+    const canWrite =
+      fileTreeOperations.canCreateFile ||
+      fileTreeOperations.canCreateDirectory ||
+      fileTreeOperations.canRename ||
+      fileTreeOperations.canDelete ||
+      fileTreeOperations.canUpload;
+    if (!canWrite) {
+      return undefined;
+    }
+    return {
+      canCreateFile: fileTreeOperations.canCreateFile,
+      canCreateDirectory: fileTreeOperations.canCreateDirectory,
+      canRename: fileTreeOperations.canRename,
+      canDelete: fileTreeOperations.canDelete,
+      canUpload: fileTreeOperations.canUpload,
+      onStartCreateFile: fileTreeOperations.startCreateFile,
+      onStartCreateDirectory: fileTreeOperations.startCreateDirectory,
+      onStartRename: fileTreeOperations.startRename,
+      onRequestDelete: fileTreeOperations.requestDelete,
+      onUpload: fileTreeOperations.uploadFiles,
+      onDropFiles: fileTreeOperations.uploadDroppedFiles,
+    };
+  }, [
+    fileTreeOperations.canCreateDirectory,
+    fileTreeOperations.canCreateFile,
+    fileTreeOperations.canDelete,
+    fileTreeOperations.canRename,
+    fileTreeOperations.canUpload,
+    fileTreeOperations.requestDelete,
+    fileTreeOperations.startCreateDirectory,
+    fileTreeOperations.startCreateFile,
+    fileTreeOperations.startRename,
+    fileTreeOperations.uploadDroppedFiles,
+    fileTreeOperations.uploadFiles,
+  ]);
   const { installedEditors } = useInstalledFileTreeEditors();
   const isRemoteWorkspaceFileTree = Boolean(workspaceRemoteSessionId || workspaceIdentity);
   const { remoteTarget } = useWorkspaceOpenInEditorTarget({
@@ -188,8 +249,46 @@ export function WorkspaceFileTree({
     treeData.gitStatusByPath,
     treeData.rows,
   ]);
+  const rowsWithInlineInput = useMemo(() => {
+    const inlineEdit = fileTreeOperations.inlineEdit;
+    if (!inlineEdit) {
+      return visibleRows;
+    }
+    const inputRow: WorkspaceFileTreeRow = {
+      path: inlineEdit.targetPath ?? `${inlineEdit.parentPath}\u0000inline-input`,
+      name: "",
+      type:
+        inlineEdit.kind === "create-directory" || inlineEdit.isDirectory === true
+          ? "directory"
+          : "file",
+      depth: inlineEdit.depth,
+      expanded: false,
+      loaded: false,
+      loading: false,
+      error: null,
+      inlineInput: inlineEdit,
+    };
+    if (inlineEdit.kind === "rename" && inlineEdit.targetPath) {
+      const targetPath = inlineEdit.targetPath;
+      const index = visibleRows.findIndex((row) =>
+        areWorkspaceFilePathsEqual(row.path, targetPath),
+      );
+      if (index < 0) {
+        return visibleRows;
+      }
+      const next = [...visibleRows];
+      next[index] = inputRow;
+      return next;
+    }
+    const parentIndex = visibleRows.findIndex((row) =>
+      areWorkspaceFilePathsEqual(row.path, inlineEdit.parentPath),
+    );
+    const next = [...visibleRows];
+    next.splice(parentIndex >= 0 ? parentIndex + 1 : 0, 0, inputRow);
+    return next;
+  }, [fileTreeOperations.inlineEdit, visibleRows]);
   const rowVirtualizer = useVirtualizer({
-    count: visibleRows.length,
+    count: rowsWithInlineInput.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => WORKSPACE_FILE_TREE_VIRTUAL_ROW_HEIGHT_PX,
     overscan: 12,
@@ -259,6 +358,32 @@ export function WorkspaceFileTree({
       openFailed: intl.formatMessage({ id: "workspaceFileTree.openFailed" }),
       openWith: intl.formatMessage({ id: "workspaceFileTree.openWith" }),
       reveal: fileManagerLabel,
+      operations: {
+        newFile: intl.formatMessage({ id: "workspaceFileTree.newFile" }),
+        newFolder: intl.formatMessage({ id: "workspaceFileTree.newFolder" }),
+        rename: intl.formatMessage({ id: "workspaceFileTree.rename" }),
+        delete: intl.formatMessage({ id: "workspaceFileTree.delete" }),
+        upload: intl.formatMessage({ id: "workspaceFileTree.upload" }),
+        createFailed: intl.formatMessage({ id: "workspaceFileTree.createFailed" }),
+        renameFailed: intl.formatMessage({ id: "workspaceFileTree.renameFailed" }),
+        deleteFailed: intl.formatMessage({ id: "workspaceFileTree.deleteFailed" }),
+        uploadFailed: intl.formatMessage({ id: "workspaceFileTree.upload.failed" }),
+        uploadTooLarge: intl.formatMessage({ id: "workspaceFileTree.upload.tooLarge" }),
+        uploadUnsupported: intl.formatMessage({ id: "workspaceFileTree.upload.unsupported" }),
+        uploadRemoteUnsupported: intl.formatMessage({
+          id: "workspaceFileTree.upload.remoteUnsupported",
+        }),
+        deleteFileTitle: intl.formatMessage({ id: "workspaceFileTree.delete.fileTitle" }),
+        deleteFileDescription: intl.formatMessage({
+          id: "workspaceFileTree.delete.fileDescription",
+        }),
+        deleteDirectoryTitle: intl.formatMessage({
+          id: "workspaceFileTree.delete.directoryTitle",
+        }),
+        deleteDirectoryDescription: intl.formatMessage({
+          id: "workspaceFileTree.delete.directoryDescription",
+        }),
+      },
     }),
     [fileManagerLabel, intl],
   );
@@ -322,7 +447,7 @@ export function WorkspaceFileTree({
 
   useEffect(() => {
     const previewPath = revealPath?.trim() || activePreviewPath?.trim();
-    if (!previewPath || visibleRows.length === 0) {
+    if (!previewPath || rowsWithInlineInput.length === 0) {
       return;
     }
     if (
@@ -332,28 +457,28 @@ export function WorkspaceFileTree({
     ) {
       return;
     }
-    const activeRowIndex = visibleRows.findIndex((row) =>
+    const activeRowIndex = rowsWithInlineInput.findIndex((row) =>
       areWorkspaceFilePathsEqual(row.path, previewPath),
     );
     if (activeRowIndex >= 0) {
       rowVirtualizer.scrollToIndex(activeRowIndex, { align: "auto" });
       pendingActivePreviewRevealPathRef.current = null;
     }
-  }, [activePreviewPath, revealPath, rowVirtualizer, visibleRows, workspacePath]);
+  }, [activePreviewPath, revealPath, rowVirtualizer, rowsWithInlineInput, workspacePath]);
 
   useEffect(() => {
     const revealDirectoryPath = pendingSearchDirectoryRevealPathRef.current;
-    if (!revealDirectoryPath || visibleRows.length === 0 || hasFileSearchQuery) {
+    if (!revealDirectoryPath || rowsWithInlineInput.length === 0 || hasFileSearchQuery) {
       return;
     }
-    const revealRowIndex = visibleRows.findIndex((row) =>
+    const revealRowIndex = rowsWithInlineInput.findIndex((row) =>
       areWorkspaceFilePathsEqual(row.path, revealDirectoryPath),
     );
     if (revealRowIndex >= 0) {
       rowVirtualizer.scrollToIndex(revealRowIndex, { align: "center" });
       pendingSearchDirectoryRevealPathRef.current = null;
     }
-  }, [hasFileSearchQuery, rowVirtualizer, visibleRows]);
+  }, [hasFileSearchQuery, rowVirtualizer, rowsWithInlineInput]);
 
   useEffect(() => {
     const scrollNode = scrollRef.current;
@@ -581,7 +706,7 @@ export function WorkspaceFileTree({
   const virtualItems = rowVirtualizer.getVirtualItems();
   const scrollOffset = rowVirtualizer.scrollOffset ?? 0;
   const stickyFolderItems = useWorkspaceFileTreeStickyFolders({
-    rows: visibleRows,
+    rows: rowsWithInlineInput,
     virtualItems,
     scrollDirection: rowVirtualizer.scrollDirection,
     scrollOffset,
@@ -670,6 +795,54 @@ export function WorkspaceFileTree({
             {workspaceTitle}
           </h3>
         </div>
+        {operations ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <SidebarNativeTooltip>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  data-testid={TID_WORKSPACE_FILE_TREE_NEW_BUTTON}
+                  className="text-foreground-subtle hover:bg-surface-hover hover:text-foreground"
+                  aria-label={intl.formatMessage({ id: "workspaceFileTree.newFile" })}
+                  title={intl.formatMessage({ id: "workspaceFileTree.newFile" })}
+                >
+                  <Plus className="size-3.5" />
+                </Button>
+              </SidebarNativeTooltip>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              {operations.canCreateFile ? (
+                <DropdownMenuItem
+                  data-testid={TID_WORKSPACE_FILE_TREE_NEW_FILE_ITEM}
+                  onSelect={() => operations.onStartCreateFile(workspacePath, 0)}
+                >
+                  <FilePlus2 className="size-4" />
+                  {fileContextMenuLabels.operations.newFile}
+                </DropdownMenuItem>
+              ) : null}
+              {operations.canCreateDirectory ? (
+                <DropdownMenuItem
+                  data-testid={TID_WORKSPACE_FILE_TREE_NEW_FOLDER_ITEM}
+                  onSelect={() => operations.onStartCreateDirectory(workspacePath, 0)}
+                >
+                  <FolderPlus className="size-4" />
+                  {fileContextMenuLabels.operations.newFolder}
+                </DropdownMenuItem>
+              ) : null}
+              {operations.canUpload ? (
+                <DropdownMenuItem
+                  data-testid={TID_WORKSPACE_FILE_TREE_UPLOAD_ITEM}
+                  onSelect={() => operations.onUpload(workspacePath)}
+                >
+                  <Upload className="size-4" />
+                  {fileContextMenuLabels.operations.upload}
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <SidebarNativeTooltip>
@@ -747,6 +920,24 @@ export function WorkspaceFileTree({
           ref={scrollRef}
           className="h-full min-h-0 overflow-auto px-1 px-2"
           style={scrollContainerStyle}
+          onDragOver={(event) => {
+            if (!operations?.canUpload || !event.dataTransfer.types.includes("Files")) {
+              return;
+            }
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "copy";
+          }}
+          onDrop={(event) => {
+            if (!operations?.canUpload) {
+              return;
+            }
+            const files = Array.from(event.dataTransfer.files);
+            if (files.length === 0) {
+              return;
+            }
+            event.preventDefault();
+            operations.onDropFiles(workspacePath, files);
+          }}
         >
           <WorkspaceFileTreeStickyFolders
             items={stickyFolderItems}
@@ -755,6 +946,7 @@ export function WorkspaceFileTree({
             ignoredPathSet={treeData.ignoredPathSet}
             gitStatusLabelByStatus={gitStatusLabelByStatus}
             contextMenuLabels={fileContextMenuLabels}
+            operations={operations}
             editorState={editorState}
             workspacePath={workspacePath}
             workspaceIdentity={workspaceIdentity}
@@ -770,7 +962,7 @@ export function WorkspaceFileTree({
             showInitialLoading={
               showInitialLoading || (hasFileSearchQuery && searchIndexLoading && !searchIndexLoaded)
             }
-            rows={visibleRows}
+            rows={rowsWithInlineInput}
             virtualItems={virtualItems}
             listRef={handleListRef}
             stickyFolderCount={stickyFolderItems.length}
@@ -788,6 +980,11 @@ export function WorkspaceFileTree({
             ignoredPathSet={treeData.ignoredPathSet}
             gitStatusLabelByStatus={gitStatusLabelByStatus}
             contextMenuLabels={fileContextMenuLabels}
+            operations={operations}
+            inlineEditError={fileTreeOperations.inlineError}
+            inlineEditPending={fileTreeOperations.pending}
+            onSubmitInlineEdit={(name) => void fileTreeOperations.submitInlineEdit(name)}
+            onCancelInlineEdit={fileTreeOperations.cancelInlineEdit}
             editorState={editorState}
             onSelect={setSelectedPath}
             onToggleDirectory={handleDirectoryAction}

@@ -44,6 +44,15 @@ warmup / createSession / sendText → workspace startup Promise → ready → �
 - 本地继续允许不传 identity，走 path fallback，不新增本地 identity 格式。工作区隔离接口支持可选 identity，保持旧调用兼容。
 - 远控链路贯穿 `workspaceIdentity` 和 `remoteSessionId`；bridge、snapshot、queue、owner command、缓存/去重 key 不能只按 path 匹配。
 
+## 文件写入
+
+- 工作区文件写入统一由 workspace-scoped `IFileService` 承担；UI 只持有编辑器草稿和脏状态，不直接写盘。
+- 写接口必须校验路径在工作区内，使用原子写并保留执行位/换行符；保存前用 revision 检测外部修改，不静默覆盖。
+- 远程 workspace 的写操作路由到远程 Host；旧 Host 通过 `getWriteCapabilities()` 缺失降级为只读，不回退本地文件服务。
+- 手机 `web-remote-replayable` 本期拒绝文件写方法；后续开放时另立 spec。
+- Agent 的 Write/Edit 是独立 CLI 进程，不共享 Host 写锁；并发修改由 revision 校验和 `IFileWatcherService` 事件兜底。
+- 文件写入不新增 accepted queue、session/task 状态或 runtime snapshot 字段。
+
 ## 输入与实时消息
 
 ```text

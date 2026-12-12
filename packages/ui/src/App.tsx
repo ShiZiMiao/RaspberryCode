@@ -2,9 +2,16 @@ import { PluginUiWorkspaceProvider } from "@/plugin-ui/index.js";
 /* eslint-disable max-lines -- App 当前集中编排 workspace 级状态、导航、Git 派生数据和 shell wiring；已将新增 side pane memory 桥接抽出，剩余拆分需要按 shell 边界单独重构。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { resolveWorkspaceKey, type GitChangeSourceId, type WorkspacePurpose } from "@raspberrycode/shared";
+import {
+  resolveWorkspaceKey,
+  type GitChangeSourceId,
+  type WorkspacePurpose,
+} from "@raspberrycode/shared";
 import { useRaspberryCodeStore } from "@/store/StoreProvider.js";
-import { getVisibleTaskMetas, useRaspberryCodeSessionStore } from "@/store/raspberrycodeSessionStore.js";
+import {
+  getVisibleTaskMetas,
+  useRaspberryCodeSessionStore,
+} from "@/store/raspberrycodeSessionStore.js";
 import { useTaskQueryCacheStore } from "@/store/taskQueryCacheStore.js";
 import { useAppPanels } from "@/hooks/useAppPanels.js";
 import { useGitAutoRefresh } from "@/hooks/useGitAutoRefresh.js";
@@ -193,10 +200,8 @@ export function App({
   const workspaceReadOnlyReason = workspaceReadOnly
     ? intl.formatMessage({ id: "workspaceSidebar.unavailableLocalDirectory" })
     : undefined;
-  const { workspaceShellRaspberryCodeState, reloadSessionDisabled } = useWorkspaceShellRaspberryCodeState(
-    workspaceAbsPath,
-    workspaceIdentity,
-  );
+  const { workspaceShellRaspberryCodeState, reloadSessionDisabled } =
+    useWorkspaceShellRaspberryCodeState(workspaceAbsPath, workspaceIdentity);
   const activeTaskId = workspaceShellRaspberryCodeState.activeTaskId;
   const sidePaneOwnerId = activeTaskId;
   const [summaryPanelVariantOverride, setSummaryPanelVariantOverride] =
@@ -224,6 +229,9 @@ export function App({
     handleOpenDeveloperTools,
     handleOpenFileManager,
     handleNavigateFileManager,
+    handleSidePaneTabDirtyChange,
+    handleRenameWorkspacePath,
+    handleDeleteWorkspacePath,
     handleOpenPluginMarket,
     handleOpenTerminalTab,
     handleOpenSubagentSession,
@@ -786,7 +794,8 @@ export function App({
       },
       getChatMessageCount: () => testMessages?.length ?? 0,
       getPluginsOverview: (params) => services.raspberrycodeAgentService.getPluginsOverview(params),
-      addPluginMarketplace: (params) => services.raspberrycodeAgentService.addPluginMarketplace(params),
+      addPluginMarketplace: (params) =>
+        services.raspberrycodeAgentService.addPluginMarketplace(params),
       updatePluginMarketplace: (params) =>
         services.raspberrycodeAgentService.updatePluginMarketplace(params),
       installPlugin: (params) => services.raspberrycodeAgentService.installPlugin(params),
@@ -1202,6 +1211,9 @@ export function App({
           handleOpenDeveloperTools={handleOpenDeveloperTools}
           handleOpenFileManager={handleOpenFileManager}
           handleNavigateFileManager={handleNavigateFileManager}
+          handleSidePaneTabDirtyChange={handleSidePaneTabDirtyChange}
+          handleRenameWorkspacePath={handleRenameWorkspacePath}
+          handleDeleteWorkspacePath={handleDeleteWorkspacePath}
           handleOpenPluginMarket={handleOpenPluginMarket}
           handleOpenTerminalTab={handleOpenTerminalTabIfWritable}
           handleToggleGit={handleToggleGitIfWritable}

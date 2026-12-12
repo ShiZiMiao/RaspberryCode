@@ -1,16 +1,34 @@
 /* eslint-disable max-lines */
+import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { mkdir, open, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  open,
+  readFile,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
-import { extname, join, relative, sep } from "node:path";
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type {
   FileBinaryPreview,
   FileEntry,
   FileMediaPreview,
+  FileRevision,
   FileTextSlice,
+  FileWriteCapabilities,
+  FileWriteResult,
   WorkspaceFileEntry,
 } from "@raspberrycode/shared";
-import { getMediaPreviewFormat, REMOTE_WORKSPACE_PREPARATION_TIMEOUT_MS } from "@raspberrycode/shared";
+import {
+  getMediaPreviewFormat,
+  REMOTE_WORKSPACE_PREPARATION_TIMEOUT_MS,
+} from "@raspberrycode/shared";
 import { packWorkspaceFileEntries } from "@raspberrycode/shared/workspaceFileEntriesCodec";
 import type { IFileService, WorkspaceFileSearchParams } from "./file.js";
 import { WORKSPACE_FILE_SEARCH_DISPLAY_CAP } from "@raspberrycode/shared/workspaceFileSearch";
@@ -28,6 +46,7 @@ import {
   writeWorkspaceFileSearchIgnore,
 } from "./workspaceFileIgnore.js";
 import { createServiceLogger } from "../logger/serviceLogger.js";
+import { atomicWriteText, withAtomicFileLock } from "../fs/atomicFileUtils.js";
 import { getConversationWorkspaceDir } from "../paths.js";
 const DEFAULT_TEXT_READ_BYTES = 128 * 1024;
 const MAX_TEXT_READ_BYTES = 256 * 1024;
@@ -100,6 +119,101 @@ function isProbablyBinary(buffer: Buffer): boolean {
     }
   }
   return suspiciousBytes / buffer.length > 0.3;
+}
+const DEFAULT_EDIT_READ_BYTES = 2 * 1024 * 1024;
+const MAX_EDIT_READ_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+const CONTENT_HASH_MAX_BYTES = 1024 * 1024;
+
+function clampEditReadBytes(length?: number) {
+  const safeLength = Number.isFinite(length)
+    ? Math.trunc(length ?? DEFAULT_EDIT_READ_BYTES)
+    : DEFAULT_EDIT_READ_BYTES;
+  return Math.min(Math.max(safeLength, 1), MAX_EDIT_READ_BYTES);
+}
+
+function detectLineEndings(content: string): "lf" | "crlf" {
+  return content.includes("\r\n") ? "crlf" : "lf";
+}
+
+function applyLineEndings(content: string, lineEndings: "lf" | "crlf"): string {
+  const normalized = content.replace(/\r\n/g, "\n");
+  return lineEndings === "crlf" ? normalized.replace(/\n/g, "\r\n") : normalized;
+}
+
+function hashContent(content: string | Uint8Array): string {
+  return createHash("sha256").update(content).digest("hex");
+}
+
+async function readFileRevision(path: string): Promise<FileRevision> {
+  const fileStat = await stat(path);
+  return { sizeBytes: fileStat.size, mtimeMs: fileStat.mtimeMs };
+}
+
+function revisionMatches(expected: FileRevision, current: FileRevision): boolean {
+  if (expected.sizeBytes !== current.sizeBytes) {
+    return false;
+  }
+  if (
+    expected.mtimeMs !== undefined &&
+    current.mtimeMs !== undefined &&
+    expected.mtimeMs !== current.mtimeMs
+  ) {
+    return false;
+  }
+  return true;
+}
+
+async function resolveNearestExistingAncestor(path: string): Promise<string> {
+  let current = path;
+  for (;;) {
+    try {
+      await lstat(current);
+      return current;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
+      }
+      const parent = dirname(current);
+      if (parent === current) {
+        throw new Error("No existing ancestor for path");
+      }
+      current = parent;
+    }
+  }
+}
+
+/**
+ * 写操作的工作区边界：目标必须位于 workspacePath 内，且不能通过符号链接逃逸。
+ * 新建路径按最近的已存在祖先校验；已存在目标额外校验 realpath 并拒绝符号链接。
+ */
+async function assertPathInsideWorkspace(workspacePath: string, targetPath: string): Promise<void> {
+  const rootAbsolute = resolve(workspacePath);
+  const targetAbsolute = resolve(targetPath);
+  const relativeToRoot = relative(rootAbsolute, targetAbsolute);
+  if (relativeToRoot === "" || relativeToRoot.startsWith("..") || isAbsolute(relativeToRoot)) {
+    throw new Error("Path is outside the workspace");
+  }
+
+  const rootReal = await realpath(rootAbsolute);
+  const nearestExisting = await resolveNearestExistingAncestor(targetAbsolute);
+  const nearestReal = await realpath(nearestExisting);
+  const relativeReal = relative(rootReal, nearestReal);
+  if (relativeReal.startsWith("..") || isAbsolute(relativeReal)) {
+    throw new Error("Path is outside the workspace");
+  }
+
+  const targetStat = await lstat(targetAbsolute).catch(() => null);
+  if (targetStat?.isSymbolicLink()) {
+    throw new Error("Refusing to write through symlink");
+  }
+  if (targetStat) {
+    const targetReal = await realpath(targetAbsolute);
+    const relativeTargetReal = relative(rootReal, targetReal);
+    if (relativeTargetReal.startsWith("..") || isAbsolute(relativeTargetReal)) {
+      throw new Error("Path is outside the workspace");
+    }
+  }
 }
 const SCRATCH_WORKSPACE_ROOT_NAME = "RaspberryCodeProject";
 function validateScratchWorkspaceName(name: string): string {
@@ -591,6 +705,164 @@ export function createFileService(options: CreateFileServiceOptions = {}): IFile
       } finally {
         await handle.close();
       }
+    },
+    async readTextFileFull(params: {
+      path: string;
+      maxBytes?: number;
+    }): Promise<FileTextSlice & { revision: FileRevision }> {
+      const fileStat = await stat(params.path);
+      if (!fileStat.isFile()) {
+        throw new Error(`Path is not a file: ${params.path}`);
+      }
+      const maxBytes = clampEditReadBytes(params.maxBytes);
+      if (fileStat.size > maxBytes) {
+        throw new Error(`File is too large to edit: ${params.path}`);
+      }
+      const content = await readFile(params.path);
+      const isBinary = isProbablyBinary(content);
+      return {
+        path: params.path,
+        content: isBinary ? "" : content.toString("utf-8"),
+        offset: 0,
+        bytesRead: content.length,
+        totalBytes: fileStat.size,
+        truncated: false,
+        isBinary,
+        revision: { sizeBytes: fileStat.size, mtimeMs: fileStat.mtimeMs },
+      };
+    },
+    async writeTextFile(params: {
+      workspacePath: string;
+      path: string;
+      content: string;
+      expectedRevision?: FileRevision;
+      createParents?: boolean;
+      lineEndings?: "auto" | "lf" | "crlf";
+    }): Promise<FileWriteResult> {
+      await assertPathInsideWorkspace(params.workspacePath, params.path);
+      if (params.createParents === false) {
+        const parentStat = await lstat(dirname(params.path)).catch(() => null);
+        if (!parentStat?.isDirectory()) {
+          throw new Error("Parent directory does not exist");
+        }
+      }
+      return withAtomicFileLock(params.path, async () => {
+        const currentRevision = await readFileRevision(params.path).catch(() => null);
+        if (params.expectedRevision) {
+          if (!currentRevision || !revisionMatches(params.expectedRevision, currentRevision)) {
+            return {
+              path: params.path,
+              revision: currentRevision ?? { sizeBytes: 0 },
+              written: false,
+              conflict: true,
+            };
+          }
+          if (
+            params.expectedRevision.contentHash &&
+            currentRevision.sizeBytes <= CONTENT_HASH_MAX_BYTES
+          ) {
+            const currentContent = await readFile(params.path);
+            if (hashContent(currentContent) !== params.expectedRevision.contentHash) {
+              return {
+                path: params.path,
+                revision: currentRevision,
+                written: false,
+                conflict: true,
+              };
+            }
+          }
+        }
+
+        const originalContent = currentRevision ? await readFile(params.path, "utf-8") : null;
+        const lineEndings =
+          params.lineEndings === "auto" || params.lineEndings === undefined
+            ? originalContent
+              ? detectLineEndings(originalContent)
+              : "lf"
+            : params.lineEndings;
+        const contentToWrite = applyLineEndings(params.content, lineEndings);
+        const mode = currentRevision ? (await stat(params.path)).mode : undefined;
+        await atomicWriteText(params.path, contentToWrite, {
+          mode,
+          useFileLock: false,
+        });
+        return {
+          path: params.path,
+          revision: await readFileRevision(params.path),
+          written: true,
+        };
+      });
+    },
+    async createFile(params: {
+      workspacePath: string;
+      path: string;
+      content?: string;
+    }): Promise<{ path: string; revision: FileRevision }> {
+      await assertPathInsideWorkspace(params.workspacePath, params.path);
+      const existing = await lstat(params.path).catch(() => null);
+      if (existing) {
+        throw new Error("File already exists");
+      }
+      await mkdir(dirname(params.path), { recursive: true });
+      await writeFile(params.path, params.content ?? "", { flag: "wx" });
+      return { path: params.path, revision: await readFileRevision(params.path) };
+    },
+    async createDirectory(params: {
+      workspacePath: string;
+      path: string;
+    }): Promise<{ path: string }> {
+      await assertPathInsideWorkspace(params.workspacePath, params.path);
+      await mkdir(params.path);
+      return { path: params.path };
+    },
+    async renamePath(params: {
+      workspacePath: string;
+      from: string;
+      to: string;
+    }): Promise<{ path: string }> {
+      await assertPathInsideWorkspace(params.workspacePath, params.from);
+      await assertPathInsideWorkspace(params.workspacePath, params.to);
+      const targetExists = await lstat(params.to).catch(() => null);
+      if (targetExists) {
+        throw new Error("Target already exists");
+      }
+      await rename(params.from, params.to);
+      return { path: params.to };
+    },
+    async deletePath(params: {
+      workspacePath: string;
+      path: string;
+      recursive?: boolean;
+    }): Promise<void> {
+      await assertPathInsideWorkspace(params.workspacePath, params.path);
+      await rm(params.path, { recursive: params.recursive ?? false, force: false });
+    },
+    async writeFileBytes(params: {
+      workspacePath: string;
+      path: string;
+      data: Uint8Array;
+    }): Promise<{ path: string; sizeBytes: number }> {
+      await assertPathInsideWorkspace(params.workspacePath, params.path);
+      if (params.data.byteLength > MAX_UPLOAD_BYTES) {
+        throw new Error("File is too large to upload");
+      }
+      await withAtomicFileLock(params.path, async () => {
+        const mode = await stat(params.path)
+          .then((fileStat) => fileStat.mode)
+          .catch(() => undefined);
+        await atomicWriteText(params.path, params.data, { mode, useFileLock: false });
+      });
+      return { path: params.path, sizeBytes: params.data.byteLength };
+    },
+    async getWriteCapabilities(): Promise<FileWriteCapabilities> {
+      return {
+        writeTextFile: true,
+        createFile: true,
+        createDirectory: true,
+        renamePath: true,
+        deletePath: true,
+        writeFileBytes: true,
+      };
     },
     async readFileRange(params: {
       path: string;

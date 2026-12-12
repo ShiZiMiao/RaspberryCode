@@ -10,6 +10,7 @@ import {
   IWindowProjectChangesService,
   IMcpSyncService,
   IGenUiService,
+  IFileService,
   createWindowProjectChangesService,
   type ServiceExposurePolicy,
   type RaspberryCodeAgentV4ClientMode,
@@ -104,17 +105,62 @@ function scopeMcpSyncServiceForMobile(service: IMcpSyncService): IMcpSyncService
   });
 }
 
+// 手机本期只读：文件写方法在 RPC 层拒绝，UI 隐藏编辑入口。新增写方法必须同步加入此集合。
+const MOBILE_FILE_WRITE_METHODS = new Set<string>([
+  "writeTextFile",
+  "createFile",
+  "createDirectory",
+  "renamePath",
+  "deletePath",
+  "writeFileBytes",
+]);
+
+function scopeFileServiceForMobile(service: IFileService): IFileService {
+  const rejectMobileWrite = async (): Promise<never> => {
+    throw Object.assign(new Error("File editing is only available from Desktop"), {
+      kind: "feature_disabled" as const,
+    });
+  };
+  return new Proxy({} as IFileService, {
+    get: (_target, key) => {
+      if (typeof key !== "string" || key === "then" || /^on[A-Z]/.test(key)) return undefined;
+      if (MOBILE_FILE_WRITE_METHODS.has(key)) return rejectMobileWrite;
+      if (key === "getWriteCapabilities") {
+        return async () => ({
+          writeTextFile: false,
+          createFile: false,
+          createDirectory: false,
+          renamePath: false,
+          deletePath: false,
+          writeFileBytes: false,
+        });
+      }
+      const method = service[key as keyof IFileService] as (...args: unknown[]) => unknown;
+      return (...args: unknown[]) => method.apply(service, args);
+    },
+  });
+}
+
 function resolveAttachmentOverrides(
   services: ServiceCollection,
   clientMode: RaspberryCodeAgentV4ClientMode,
   overrides: ReadonlyMap<string, unknown> | undefined,
 ): ReadonlyMap<string, unknown> | undefined {
   if (clientMode !== "web-remote-replayable") return overrides;
+  const next = new Map(overrides);
   const mcpSync =
     (overrides?.get(IMcpSyncService.channelName) as IMcpSyncService | undefined) ??
     services.getOptional(IMcpSyncService);
-  if (!mcpSync) return overrides;
-  return new Map(overrides).set(IMcpSyncService.channelName, scopeMcpSyncServiceForMobile(mcpSync));
+  if (mcpSync) {
+    next.set(IMcpSyncService.channelName, scopeMcpSyncServiceForMobile(mcpSync));
+  }
+  const fileService =
+    (overrides?.get(IFileService.channelName) as IFileService | undefined) ??
+    services.getOptional(IFileService);
+  if (fileService) {
+    next.set(IFileService.channelName, scopeFileServiceForMobile(fileService));
+  }
+  return next;
 }
 
 export function exposeWindowHostAttachmentServices(params: {

@@ -2,7 +2,7 @@
 
 ## 目标
 
-右侧 Preview Pane 用于在 side pane tab 中预览工具调用、文件链接和工作区文件。它只负责展示，不直接解析业务语义；预览数据由 `packages/ui/src/lib/codeViewer.ts` 和调用方构造成 `CodeViewerSource` 后传入。
+右侧 Preview Pane 用于在 side pane tab 中预览工具调用、文件链接和工作区文件。它只负责展示，不直接解析业务语义；预览数据由 `packages/ui/src/lib/codeViewer.ts` 和调用方构造成 `CodeViewerSource` 后传入。文本、代码、Markdown、HTML、SVG 和 CSV 文件在预览基础上提供编辑态，编辑、保存、脏状态和冲突规则见 [Workspace File Editor](workspace-file-editor.md)。
 
 ## 支持的预览类型
 
@@ -14,6 +14,19 @@
 - `pdf`：渲染 PDF 只读预览；当前识别 `pdf`，只提供预览能力，不提供编辑能力。所有入口统一创建 `file` source，由 PreviewPane 的 `resolvePreviewPanePdfSource` 惰性升级为 `pdf`（与 image 的升级模式一致），保证 tab key 全部走 `file:{path}` 去重。数据加载走 `fileService` 的分段读取（`stat` 拿 size；小于 `2MB` 循环 `readFileRange` 拉全量，超过则交给 pdf.js range 按需分段加载），无整档大小上限；旧远端（`stat` 不返回 `size`）回退整档 base64 的 `readMediaPreview` 旧通道，保留其 8MB 上限
 - `office`：以只读模式预览 `.xlsx`、`.xlsm`、`.xls`、`.docx` 和 `.doc`；Excel 以 `.xlsx` 为完整支持路径，`.xlsm` / `.xls` 仅展示渲染库能够解析的数据，`.docx` / `.doc` 统一交给 Word 渲染器。`.xlsx` 在插件面板可用时优先分流到内置 `spreadsheets` 查看面板，Preview Pane 只承接 `.xlsm` / `.xls` 与回退路径，分流规则见 [office-file-preview](office-file-preview.md) 的入口路由章节
 - `pptx`：渲染 PPTX 只读预览；当前识别 `.pptx`，以左侧垂直缩略图列表和右侧单页预览展示，底部工具栏提供翻页、页码跳转和缩放。所有入口仍创建 `file` source，由 PreviewPane 惰性升级为 `pptx`，保证 tab key 继续走 `file:{path}` 去重。第一期只实现 `PresentationPreviewEngine`，编辑、导出、写回仅保留分层接口。新 Host 使用 `64MB` 上限；旧远端缺少 `stat.size/readFileRange` 时保留 `8MB` base64 兼容上限，并显示独立的本地化提示而不是误报 `64MB` 或透出远端路径。详见 `docs/ui/pptx-preview.md`
+
+## 编辑态
+
+Preview Pane 对文本类 source 提供编辑态；Office、PDF、PPTX、图片、音视频和二进制文件保持只读。
+
+- 可编辑 source：`file` 和 `text` 中的文本/代码/Markdown/HTML/SVG/CSV；`patch`、`multi-file-diff`、`code-review` 保持只读。
+- 标题栏在预览态显示「编辑」；编辑态显示「预览」「保存」和未保存标记。Markdown 额外提供「可视化/源码」切换。
+- 编辑态正文使用 CodeMirror 6；Markdown 可视化模式使用独立编辑器，源码模式切回 CodeMirror。
+- 保存统一走 `IFileService.writeTextFile`，手动保存（Ctrl/Cmd+S），不采用自动保存。
+- 脏状态、关闭/切换确认、保存冲突、外部修改提示、文件占用和大小上限见 [Workspace File Editor](workspace-file-editor.md)。
+- 编辑态草稿按 tab 保存在 UI editor store；切换 tab 不销毁草稿，关闭 tab 前必须完成保存/丢弃/取消。
+- 远程 workspace 在 `getWriteCapabilities()` 不支持时隐藏编辑入口并提示更新远端服务；手机远控本期只读。
+- 编辑态不改变现有预览类型分派、面包屑、文件链接定位、代码评论和只读预览行为。
 
 ## 文件与文本渲染规则
 

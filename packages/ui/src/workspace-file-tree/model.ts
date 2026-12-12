@@ -3,6 +3,24 @@ import type { FileEntry, GitFileChange, GitRepositorySummary } from "@raspberryc
 import { getPathLeaf } from "@/lib/path.js";
 import { inferImageMediaType, inferMediaPreview, type CodeViewerSource } from "@/lib/codeViewer.js";
 
+export type WorkspaceFileTreeInlineEditKind = "create-file" | "create-directory" | "rename";
+
+export interface WorkspaceFileTreeInlineEdit {
+  kind: WorkspaceFileTreeInlineEditKind;
+  /** 新建时的父目录；重命名时为目标所在目录。 */
+  parentPath: string;
+  /** 输入行在树中的缩进层级。 */
+  depth: number;
+  /** 重命名目标路径。 */
+  targetPath?: string;
+  /** 重命名目标是否为目录。 */
+  isDirectory?: boolean;
+  /** 重命名时输入框的初始基础名（不含扩展名）。 */
+  initialName?: string;
+  /** 重命名时固定展示、不可编辑的扩展名（含点）。 */
+  extension?: string;
+}
+
 export interface WorkspaceFileTreeNode {
   path: string;
   name: string;
@@ -17,6 +35,8 @@ export interface WorkspaceFileTreeRow extends WorkspaceFileTreeNode {
   loading: boolean;
   error: Error | null;
   compactedPaths?: string[];
+  /** 行内新建/重命名输入占位行；不来自 readdir，只由文件树写操作注入。 */
+  inlineInput?: WorkspaceFileTreeInlineEdit;
 }
 
 export type WorkspaceFileGitStatus =

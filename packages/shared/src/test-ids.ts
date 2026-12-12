@@ -618,6 +618,52 @@ export const TID_WORKSPACE_FILE_TREE_PANEL = "workspace-file-tree-panel";
 export const TID_WORKSPACE_FILE_TREE_REFRESH_BUTTON = "workspace-file-tree-refresh-button";
 /** 工作区文件树条目（动态后缀为文件绝对路径） */
 export const TID_WORKSPACE_FILE_TREE_ROW = "workspace-file-tree-row";
+/** 文件树标题栏「+」新建菜单按钮 */
+export const TID_WORKSPACE_FILE_TREE_NEW_BUTTON = "workspace-file-tree-new-button";
+/** 「+」菜单里的新建文件项 */
+export const TID_WORKSPACE_FILE_TREE_NEW_FILE_ITEM = "workspace-file-tree-new-file-item";
+/** 「+」菜单里的新建文件夹项 */
+export const TID_WORKSPACE_FILE_TREE_NEW_FOLDER_ITEM = "workspace-file-tree-new-folder-item";
+/** 「+」菜单里的上传文件项 */
+export const TID_WORKSPACE_FILE_TREE_UPLOAD_ITEM = "workspace-file-tree-upload-item";
+/** 文件树右键菜单里的重命名项 */
+export const TID_WORKSPACE_FILE_TREE_RENAME_ITEM = "workspace-file-tree-rename-item";
+/** 文件树右键菜单里的删除项 */
+export const TID_WORKSPACE_FILE_TREE_DELETE_ITEM = "workspace-file-tree-delete-item";
+/** 文件树行内名称输入框 */
+export const TID_WORKSPACE_FILE_TREE_INLINE_INPUT = "workspace-file-tree-inline-input";
+/** 工作区文件编辑器容器 */
+export const TID_WORKSPACE_FILE_EDITOR = "workspace-file-editor";
+/** Markdown 可视化编辑器容器 */
+export const TID_WORKSPACE_MARKDOWN_EDITOR = "workspace-markdown-editor";
+/** Markdown 可视化/源码模式切换条 */
+export const TID_WORKSPACE_MARKDOWN_MODE_BAR = "workspace-markdown-mode-bar";
+/** 预览标题栏「编辑」按钮 */
+export const TID_WORKSPACE_FILE_EDIT_TRIGGER = "workspace-file-edit-trigger";
+/** 编辑态标题栏「保存」按钮 */
+export const TID_WORKSPACE_FILE_SAVE_TRIGGER = "workspace-file-save-trigger";
+/** 编辑态标题栏「预览」按钮 */
+export const TID_WORKSPACE_FILE_PREVIEW_TRIGGER = "workspace-file-preview-trigger";
+/** 保存冲突弹窗 */
+export const TID_WORKSPACE_FILE_CONFLICT_DIALOG = "workspace-file-conflict-dialog";
+/** 冲突弹窗「刷新」 */
+export const TID_WORKSPACE_FILE_CONFLICT_RELOAD = "workspace-file-conflict-reload";
+/** 冲突弹窗「另存为」 */
+export const TID_WORKSPACE_FILE_CONFLICT_SAVE_AS = "workspace-file-conflict-save-as";
+/** 冲突弹窗「取消」 */
+export const TID_WORKSPACE_FILE_CONFLICT_CANCEL = "workspace-file-conflict-cancel";
+/** 外部修改横幅 */
+export const TID_WORKSPACE_FILE_EXTERNAL_CHANGE_BANNER = "workspace-file-external-change-banner";
+/** 外部修改横幅「保留我的修改」 */
+export const TID_WORKSPACE_FILE_EXTERNAL_CHANGE_KEEP = "workspace-file-external-change-keep";
+/** 外部修改横幅「重新加载」 */
+export const TID_WORKSPACE_FILE_EXTERNAL_CHANGE_RELOAD = "workspace-file-external-change-reload";
+/** 只读提示 */
+export const TID_WORKSPACE_FILE_READONLY_NOTICE = "workspace-file-readonly-notice";
+/** 编辑器选区「AI 编辑」入口 */
+export const TID_WORKSPACE_FILE_AI_EDIT_TRIGGER = "workspace-file-ai-edit-trigger";
+/** 「AI 编辑」指令发送按钮 */
+export const TID_WORKSPACE_FILE_AI_EDIT_SEND = "workspace-file-ai-edit-send";
 // SSH 错误提示
 /** SSH 连接错误信息 */
 export const TID_SSH_ERROR = "ssh-error";
@@ -892,6 +938,8 @@ export const TID_CRON_CREATE_OPEN = "cron-create-open";
 export const TID_OFFPEAK_CREATE_CARD = "offpeak-create-card";
 export const TID_OFFPEAK_CREATE_OPEN = "offpeak-create-open";
 export const TID_CONFIRM_DIALOG_CONFIRM = "confirm-dialog-confirm";
+/** 通用确认框取消按钮（保存/丢弃/取消类选择框的「取消」或「丢弃」） */
+export const TID_CONFIRM_DIALOG_CANCEL = "confirm-dialog-cancel";
 
 /** 为动态元素生成带后缀的 testid，如 file-tree-item-/home/user */
 export function testId(base: string, suffix: string): string {

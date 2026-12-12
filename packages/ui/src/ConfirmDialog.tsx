@@ -15,7 +15,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog.js";
-import { TID_CONFIRM_DIALOG_CONFIRM } from "@raspberrycode/shared/test-ids";
+import { TID_CONFIRM_DIALOG_CANCEL, TID_CONFIRM_DIALOG_CONFIRM } from "@raspberrycode/shared/test-ids";
 import { Button } from "@/components/ui/button.js";
 import {
   Dialog,
@@ -338,6 +338,7 @@ export function ConfirmDialogHost() {
                 ref={cancelRef}
                 variant={compact ? "outline" : "secondary"}
                 size={"lg"}
+                data-testid={TID_CONFIRM_DIALOG_CANCEL}
                 onClick={() => settleConfirmation(false)}
                 className={cn(
                   isUpdateConfirmation ? "gap-1 px-2.5" : "h-9 gap-3 px-4",

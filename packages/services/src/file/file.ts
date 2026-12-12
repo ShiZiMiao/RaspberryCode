@@ -2,9 +2,12 @@ import type {
   FileBinaryPreview,
   FileEntry,
   FileMediaPreview,
+  FileRevision,
   FileStat,
-  WorkspaceFileEntry,
   FileTextSlice,
+  FileWriteCapabilities,
+  FileWriteResult,
+  WorkspaceFileEntry,
 } from "@raspberrycode/shared";
 import { ServiceChannels } from "@raspberrycode/shared";
 import { createServiceDescriptor } from "../descriptors.js";
@@ -33,6 +36,45 @@ export interface IFileService {
   createDefaultWorkspace(): Promise<{ path: string }>;
   createScratchWorkspace(params: { name: string }): Promise<{ path: string }>;
   readTextFile(params: { path: string; offset?: number; length?: number }): Promise<FileTextSlice>;
+  /**
+   * 编辑态读取完整文本文件。与 readTextFile 的 256KB 预览上限分离，
+   * 默认 2 MiB、最大 5 MiB；超过上限由调用方按只读处理。
+   */
+  readTextFileFull(params: {
+    path: string;
+    maxBytes?: number;
+  }): Promise<FileTextSlice & { revision: FileRevision }>;
+  /**
+   * 原地保存文本文件。workspacePath 用于校验目标路径在工作区内；
+   * expectedRevision 不匹配时返回 conflict 且不写盘。
+   */
+  writeTextFile(params: {
+    workspacePath: string;
+    path: string;
+    content: string;
+    expectedRevision?: FileRevision;
+    createParents?: boolean;
+    lineEndings?: "auto" | "lf" | "crlf";
+  }): Promise<FileWriteResult>;
+  createFile(params: {
+    workspacePath: string;
+    path: string;
+    content?: string;
+  }): Promise<{ path: string; revision: FileRevision }>;
+  createDirectory(params: { workspacePath: string; path: string }): Promise<{ path: string }>;
+  renamePath(params: {
+    workspacePath: string;
+    from: string;
+    to: string;
+  }): Promise<{ path: string }>;
+  deletePath(params: { workspacePath: string; path: string; recursive?: boolean }): Promise<void>;
+  writeFileBytes(params: {
+    workspacePath: string;
+    path: string;
+    data: Uint8Array;
+  }): Promise<{ path: string; sizeBytes: number }>;
+  /** 远程 Host 能力探测；旧 Host 缺少该方法时调用方按不支持处理。 */
+  getWriteCapabilities(): Promise<FileWriteCapabilities>;
   readMediaPreview(params: { path: string; maxBytes?: number }): Promise<FileMediaPreview>;
   /**
    * 按偏移读取文件的一段原始字节，供大二进制文件（如 PDF）按需分段加载。

@@ -27,6 +27,19 @@
 - 任务归档或永久删除后，它名下的全部 tab 都关闭（任务专属 tab：在该任务 scope 可见、在草稿 scope 不可见；工作区公共 tab 与草稿 tab 不动）。桌面由 Window Host Controller 在其 source 发出带 taskId 的 `task_archived` / `task_deleted` 事件时转发实时信号 `onDynamicTasksRemovedSignal`（含被移除的 taskIds，覆盖窗口内所有工作区；手动、手机、自动归档与 CLI 删除都走这条事实流）。该信号发给每个 Controller attachment（桌面窗口与手机远控各自清理自己的 registry，处理幂等），不沿用未读信号「只发给桌面 base attachment」的限制；Web 没有 Controller，退回当前工作区带 taskId 的 `task_archived` / `task_deleted` 事件（批量永久删除只作用于已归档任务，归档时已处理）。两者由 `subscribeTasksRemoved` 按环境注入，每个环境只有一个来源。renderer 按信号里的工作区更新对应 registry，非当前工作区写入其持久化 memory。Browser / browser-use 由 host 经 main 关闭 guest，再经 `BrowserViewCloseTab` 移除壳，renderer 不重复关闭；其余 tab 由 renderer 关闭，并照常释放终端会话与侧边聊天 runtime。这些 tab 不进入最近关闭。取消归档不恢复已关闭的 tab。
 - 除上面的归档/删除信号与下面「草稿首发迁移」的 owner 升级外，不增加 tab 状态源、权限队列、超时、持久化格式或跨进程协议；桌面/手机共用 UI 归属逻辑，Browser main authority 和 continuous/replayable 消息边界不变。
 
+### 文件编辑脏状态
+
+文件管理器和 Code Viewer tab 可以持有未保存的文件草稿。脏状态属于 UI tab，不写入 session/task、不持久化；重启后未保存草稿不恢复。
+
+- tab 标题在文件名旁显示未保存点；标题栏显示「未保存」。
+- 关闭当前 tab、关闭其他、关闭全部、切换文件管理器内的文件时，先检查脏状态：
+  - 提供「保存」「丢弃」「取消」。
+  - 「取消」保留 tab、草稿和当前文件，不执行关闭/切换。
+  - 多个脏 tab 时逐个确认，或提供明确列出受影响文件的「全部保存/全部丢弃」。
+- 脏 tab 只有保存或丢弃后才进入最近关闭列表；未处理的脏 tab 不因关闭其他/全部而静默消失。
+- 保存冲突、外部修改提示和文件占用规则见 [Workspace File Editor](workspace-file-editor.md)。
+- 脏状态不新增 tab 状态源：草稿和 revision 由 UI editor store 持有，tab 只保留用于标题和关闭判断的脏标记。
+
 ### 草稿首发迁移
 
 草稿首次发送被接受、草稿升级为正式任务时，当前草稿 scope 中按 `ownerTaskId` 归属的可见 tab 一起迁到新任务，不再留在草稿里被隐藏。

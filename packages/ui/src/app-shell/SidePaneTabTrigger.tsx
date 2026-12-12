@@ -253,6 +253,13 @@ function SidePaneTabItemContent({
       <span data-side-pane-tab-title="" className="shrink-0 whitespace-nowrap">
         {title}
       </span>
+      {(tab.type === "file-manager" || tab.type === "code-viewer") && tab.dirty ? (
+        <span
+          data-side-pane-tab-dirty=""
+          aria-hidden="true"
+          className="ml-0.5 size-1.5 shrink-0 rounded-full bg-foreground-subtle"
+        />
+      ) : null}
       {isDiffPreviewTab(tab) ? (
         <span className="ml-0.5 shrink-0 rounded-full border border-border bg-surface px-1 py-0 text-ui-xs leading-3 text-foreground-subtle">
           {diffBadgeLabel}

@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
 import { useRaspberryCodeIntl } from "@/i18n/IntlProvider.js";
 import { useRaspberryCodeStore } from "@/store/StoreProvider.js";
+import { useConfirmDialogStore } from "@/store/confirmDialogStore.js";
+import { useWorkspaceFileEditorStore } from "@/workspace-file-editor/editorStore.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import type { FileManagerTarget } from "@/lib/workspaceSidePane.js";
 
@@ -27,6 +29,8 @@ type FileManagerPaneProps = Omit<ComponentProps<typeof PreviewPane>, "source"> &
   mobileOverlay: boolean;
   canOpenLocalFileManager: boolean;
   onNavigate: (source: CodeViewerSource) => void;
+  onRenameWorkspacePath?: (params: { from: string; to: string; isDirectory: boolean }) => void;
+  onDeleteWorkspacePath?: (params: { path: string; isDirectory: boolean }) => void;
 };
 
 export function FileManagerPane({
@@ -35,6 +39,9 @@ export function FileManagerPane({
   mobileOverlay,
   canOpenLocalFileManager,
   onNavigate,
+  onRenameWorkspacePath,
+  onDeleteWorkspacePath,
+  tabId,
   ...previewProps
 }: FileManagerPaneProps) {
   const { intl } = useRaspberryCodeIntl();
@@ -100,7 +107,30 @@ export function FileManagerPane({
   const navigationLabel = intl.formatMessage({
     id: showNavigation ? "fileManager.hideNavigation" : "fileManager.showNavigation",
   });
-  const navigate = (nextSource: CodeViewerSource) => {
+  const navigate = async (nextSource: CodeViewerSource) => {
+    const dirty = tabId ? useWorkspaceFileEditorStore.getState().byTabId[tabId]?.dirty : false;
+    if (dirty && tabId) {
+      const choice = await useConfirmDialogStore.getState().requestChoice({
+        title: intl.formatMessage({ id: "workspaceFileEditor.close.title" }),
+        description: intl.formatMessage(
+          { id: "workspaceFileEditor.close.description" },
+          { count: 1 },
+        ),
+        confirmLabel: intl.formatMessage({ id: "workspaceFileEditor.close.save" }),
+        cancelLabel: intl.formatMessage({ id: "workspaceFileEditor.close.discard" }),
+      });
+      if (choice === "dismiss") {
+        return;
+      }
+      if (choice === "confirm") {
+        const result = await useWorkspaceFileEditorStore.getState().controllers[tabId]?.save();
+        if (!result?.written) {
+          return;
+        }
+      } else {
+        useWorkspaceFileEditorStore.getState().controllers[tabId]?.discard();
+      }
+    }
     onNavigate({
       ...nextSource,
       workspacePath: target.workspacePath,
@@ -176,6 +206,8 @@ export function FileManagerPane({
               activePreviewPath={source?.path}
               onOpenPreview={navigate}
               onOpenBrowserUrl={previewProps.onOpenBrowserUrl}
+              onRenameWorkspacePath={onRenameWorkspacePath}
+              onDeleteWorkspacePath={onDeleteWorkspacePath}
             />
           ) : null}
         </ResizablePanel>
@@ -197,7 +229,12 @@ export function FileManagerPane({
           className="min-h-0 min-w-0"
         >
           {source ? (
-            <PreviewPane {...previewProps} source={source} headerContainer={headerContainer} />
+            <PreviewPane
+              {...previewProps}
+              tabId={tabId}
+              source={source}
+              headerContainer={headerContainer}
+            />
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-ui-base text-foreground-subtle">
               <FolderOpenIcon className="size-6" />

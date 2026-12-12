@@ -28,6 +28,8 @@ export interface AtomicWriteTextOptions {
   lockMaxWaitMs?: number;
   tempFileStaleMs?: number;
   useFileLock?: boolean;
+  /** 写入后、rename 前应用到临时文件的权限位；用于保留原文件执行位。 */
+  mode?: number;
   beforeRename?: () => void | Promise<void>;
   runRename?: (renameFile: () => Promise<void>) => Promise<void>;
 }
@@ -168,7 +170,7 @@ async function cleanupStaleTempFilesForTarget(
  */
 export async function atomicWriteText(
   filePath: string,
-  content: string,
+  content: string | Uint8Array,
   options?: AtomicWriteTextOptions,
 ): Promise<void> {
   const dir = dirname(filePath);
@@ -199,7 +201,10 @@ export async function atomicWriteText(
       options?.tempFileStaleMs ?? DEFAULT_TEMP_FILE_STALE_MS,
     );
     maybeThrowInjectedFsFault({ operation: "writeFile", path: tempFile });
-    await writeFile(tempFile, content, "utf-8");
+    await writeFile(tempFile, content);
+    if (options?.mode !== undefined) {
+      await chmod(tempFile, options.mode & 0o777);
+    }
     await options?.beforeRename?.();
     // Windows Defender、索引服务或另一个窗口可能短暂占用目标 JSON，
     // 导致原子替换 rename 抛 EPERM/EBUSY/EACCES。这里只对这类临时锁做短暂重试，

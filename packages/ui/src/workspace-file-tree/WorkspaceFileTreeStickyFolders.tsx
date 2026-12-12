@@ -11,6 +11,7 @@ import type {
   WorkspaceFileGitStatusLabels,
   WorkspaceFileTreeContextMenuLabels,
   WorkspaceFileTreeEditorState,
+  WorkspaceFileTreeOperations,
   WorkspaceFileTreeStickyFolderItem,
 } from "@/workspace-file-tree/types.js";
 
@@ -21,6 +22,7 @@ export function WorkspaceFileTreeStickyFolders({
   ignoredPathSet,
   gitStatusLabelByStatus,
   contextMenuLabels,
+  operations,
   editorState,
   workspacePath,
   workspaceIdentity,
@@ -37,6 +39,7 @@ export function WorkspaceFileTreeStickyFolders({
   ignoredPathSet: Set<string>;
   gitStatusLabelByStatus: WorkspaceFileGitStatusLabels;
   contextMenuLabels: WorkspaceFileTreeContextMenuLabels;
+  operations?: WorkspaceFileTreeOperations;
   editorState: WorkspaceFileTreeEditorState;
   workspacePath: string;
   workspaceIdentity?: string;
@@ -75,6 +78,7 @@ export function WorkspaceFileTreeStickyFolders({
               directoryGitStatuses={getWorkspaceDirectoryGitStatuses(gitStatusByPath, row.path)}
               gitStatusLabelByStatus={gitStatusLabelByStatus}
               contextMenuLabels={contextMenuLabels}
+              operations={operations}
               canOpenLocalFileManager={editorState.canOpenLocalFileManager}
               installedEditors={editorState.installedEditors}
               isRemoteWorkspaceFileTree={editorState.isRemoteWorkspaceFileTree}

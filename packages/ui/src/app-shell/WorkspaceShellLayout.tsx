@@ -328,6 +328,8 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   handleOpenDeveloperTools,
   handleOpenFileManager,
   handleNavigateFileManager,
+  handleRenameWorkspacePath,
+  handleDeleteWorkspacePath,
   handleOpenPluginMarket,
   handleOpenTerminalTab,
   handleToggleGit,
@@ -353,6 +355,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   handleOpenNewSidePaneTab,
   handleReorderSidePaneTab,
   handleCloseSidePaneTab,
+  handleSidePaneTabDirtyChange,
   handleCloseOtherSidePaneTabs,
   handleCloseAllSidePaneTabs,
   handleReopenClosedSidePaneTab,
@@ -476,7 +479,10 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
         : "transparent";
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         const animation = element.animate(
-          [{ "--raspberrycode-scrollbar-thumb": current }, { "--raspberrycode-scrollbar-thumb": target }],
+          [
+            { "--raspberrycode-scrollbar-thumb": current },
+            { "--raspberrycode-scrollbar-thumb": target },
+          ],
           { duration: 200, easing: "ease" },
         );
         animations.set(element, animation);
@@ -1246,9 +1252,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
         )?.remoteSessionId;
       const target: WorkbenchSessionTarget = {
         workspacePath: targetWorkspacePath,
-        ...(targetWorkspaceIdentity?.trim()
-          ? { workspaceIdentity: targetWorkspaceIdentity }
-          : {}),
+        ...(targetWorkspaceIdentity?.trim() ? { workspaceIdentity: targetWorkspaceIdentity } : {}),
         ...(resolvedRemoteSessionId ? { remoteSessionId: resolvedRemoteSessionId } : {}),
         sessionId: taskId,
       };
@@ -1819,6 +1823,9 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       onOpenDeveloperTools={handleOpenDeveloperTools}
       onOpenFileManager={handleOpenFileManager}
       onNavigateFileManager={handleNavigateFileManager}
+      onRenameWorkspacePath={handleRenameWorkspacePath}
+      onDeleteWorkspacePath={handleDeleteWorkspacePath}
+      onTabDirtyChange={handleSidePaneTabDirtyChange}
       onOpenPluginMarket={handleOpenPluginMarket}
       onCreateTask={handleCreateTaskInChat}
       isMacDesktop={isMacDesktop}
@@ -1945,9 +1952,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
         >
           <aside
             ref={sidebarContainerRef}
-            className={cn(
-              "h-full overflow-hidden select-none",
-            )}
+            className={cn("h-full overflow-hidden select-none")}
             aria-hidden={!isSidebarPanelVisible}
           >
             <ScopedErrorBoundary
@@ -1956,9 +1961,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
               variant="panel"
               className="h-full"
             >
-              <V4SplitPaneEntryProvider
-                enabled
-              >
+              <V4SplitPaneEntryProvider enabled>
                 <WorkflowRunOpenProvider onOpenRun={handleOpenSidebarWorkflowRun}>
                   {renderWorkspaceSidebar()}
                 </WorkflowRunOpenProvider>
@@ -2372,7 +2375,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             onGoForward={handleTaskNavForward}
           />
         </ScopedErrorBoundary>
-
       </div>
     </SavedWorkflowHubProvider>
   );

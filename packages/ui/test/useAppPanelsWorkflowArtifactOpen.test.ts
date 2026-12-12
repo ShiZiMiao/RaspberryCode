@@ -10,12 +10,18 @@
 //   2. 同一枚产物再点一次 ⇒ 复用那一个 tab，并**重新**发导航请求（v2 必须显示新字节）；
 //   3. 任何一条判据不成立、出处查不到、查询本身失败 ⇒ 退回产物 tab，点击绝不落空。
 import { act, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { V4ConversationWorkflowRunArtifactsResult } from "@raspberrycode/shared/raspberrycode-protocol-v4";
 import { useAppPanels } from "@/hooks/useAppPanels.js";
+import { RaspberryCodeIntlProvider } from "@/i18n/IntlProvider.js";
 import { shouldOpenWorkflowArtifactInBrowser } from "@/lib/workflowArtifactOpen.js";
 import { clearTaskSidePaneMemoryStateForTest } from "@/lib/taskSidePaneMemory.js";
 import { getVisibleSidePaneTabs } from "@/lib/workspaceSidePane.js";
+
+// useAppPanels 关闭脏 tab 时读取本地化文案，测试需要提供 Intl 上下文。
+const intlWrapper = ({ children }: { children: ReactNode }) =>
+  createElement(RaspberryCodeIntlProvider, { initialLocale: "zh-CN" }, children);
 import type {
   OpenScopedWorkflowArtifactSideTabRequest,
   WorkspaceSidePaneTab,
@@ -52,6 +58,7 @@ function renderPanels(options?: { supportsEmbeddedBrowser?: boolean; sidePaneOwn
       supportsEmbeddedBrowser: options?.supportsEmbeddedBrowser ?? true,
       defaultWhiteboardNamePrefix: "Whiteboard",
     }),
+    { wrapper: intlWrapper },
   );
 }
 

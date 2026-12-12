@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IPlatformService } from "@raspberrycode/shared";
 import { useAppPanels } from "@/hooks/useAppPanels.js";
+import { RaspberryCodeIntlProvider } from "@/i18n/IntlProvider.js";
 import {
   buildTaskSidePaneMemoryKey,
   clearTaskSidePaneMemoryStateForTest,
   getSidePaneCollapsedPreference,
   readTaskSidePaneMemoryState,
 } from "@/lib/taskSidePaneMemory.js";
+
+// useAppPanels 关闭脏 tab 时读取本地化文案，测试需要提供 Intl 上下文。
+const intlWrapper = ({ children }: { children: ReactNode }) =>
+  createElement(RaspberryCodeIntlProvider, { initialLocale: "zh-CN" }, children);
 
 const { closeSessionMock } = vi.hoisted(() => ({
   closeSessionMock: vi.fn(async () => {}),
@@ -129,6 +135,7 @@ function renderBrowserViewLifecycleHook() {
       defaultWhiteboardNamePrefix: "Whiteboard",
       platform: harness.platform,
     }),
+    { wrapper: intlWrapper },
   );
   return { ...harness, ...rendered };
 }
@@ -156,7 +163,7 @@ function renderSettingsOverlayHook(initialIsWorkspaceVisible: boolean) {
         defaultWhiteboardNamePrefix: "Whiteboard",
         platform: harness.platform,
       }),
-    { initialProps: { isWorkspaceVisible: initialIsWorkspaceVisible } },
+    { initialProps: { isWorkspaceVisible: initialIsWorkspaceVisible }, wrapper: intlWrapper },
   );
   return { ...harness, ...rendered };
 }
@@ -178,7 +185,7 @@ function renderCrossWorkspaceHook() {
         defaultWhiteboardNamePrefix: "Whiteboard",
         platform: harness.platform,
       }),
-    { initialProps: { workspaceIdentity: WORKSPACE_KEY } },
+    { initialProps: { workspaceIdentity: WORKSPACE_KEY }, wrapper: intlWrapper },
   );
   return { ...harness, ...rendered };
 }

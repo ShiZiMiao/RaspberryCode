@@ -38,6 +38,8 @@ export interface FileCodeViewerSource extends CodeViewerWorkspaceScope {
    * 「再点一次同一行」；CodeViewer 以它变化作为重新滚动的触发，不用定时器兜底。
    */
   focusRequestId?: string;
+  /** 新建文件后直接进入编辑态；只由文件树新建入口设置，普通打开仍默认预览。 */
+  openInEditor?: boolean;
 }
 
 /**
