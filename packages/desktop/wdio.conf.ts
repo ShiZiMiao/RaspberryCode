@@ -1060,6 +1060,11 @@ async function prepareSshRemoteReleaseForRun(
     throw new Error("wdio config 缺少 runnerEnv，remote release 目录无法透传给 worker");
   }
   Object.assign(config.runnerEnv, { [REMOTE_RELEASE_DIR_ENV]: E2E_REMOTE_RELEASE_OUTPUT_DIR });
+  // 修复原因：wdio 在加载配置时就固定了 runnerEnv 快照，onPrepare 期间对 config.runnerEnv 的
+  // 新增键不会进入 worker（实测 worker 里该变量为 undefined，而配置加载期写入的 E2E_PROVIDER_MODEL
+  // 正常可见）。worker 的兜底检查读 process.env，而 worker 环境是 process.env 与 runnerEnv 的合并，
+  // 因此这里同步写一份，保证 onPrepare 才确定的目录能真正下发。
+  process.env[REMOTE_RELEASE_DIR_ENV] = E2E_REMOTE_RELEASE_OUTPUT_DIR;
 }
 
 function isRendererE2EStoreBridgeCompiled(rendererAssetsDir: string) {

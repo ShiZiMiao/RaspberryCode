@@ -156,7 +156,7 @@
 | WFE-11  | 文件树                      | 重命名                      | 磁盘重命名；扩展名固定                  | UI + filesystem           | covered    |
 | WFE-12  | 文件树                      | 删除                        | 确认后删除；树刷新                      | UI + filesystem           | covered    |
 | WFE-13  | 文件树                      | 上传（系统选择框 + 拖拽）   | 字节一致；树刷新；重复名提示            | UI + filesystem           | covered    |
-| WFE-14  | 远程 workspace              | 编辑并保存                  | 远程 Host 落盘；本地不写                | UI + remote filesystem    | covered（2026-12-12 真实 SSH 远程 Host 人工复核） |
+| WFE-14  | 远程 workspace              | 编辑并保存                  | 远程 Host 落盘；本地不写                | UI + remote filesystem    | covered（`workspace-file-editor-remote.test.ts`，2026-12-12 真实 SSH 跑通） |
 | WFE-15  | 旧远程 Host                 | 打开编辑                    | 编辑禁用并提示更新                      | UI + RPC                  | partial（连接层 fail closed 已复核；编辑器层由 WFE-S4 fixture 覆盖） |
 | WFE-16  | 手机视口（Chromium 触屏）   | 打开文件区                  | 只读提示；不挂载编辑器；写 RPC 拒绝见 WFE-S3 | UI + browser acceptance | fixture-only（真实远控页无文件区） |
 | WFE-17  | 桌面/手机、深浅主题、5 语言 | 渲染                        | 只读提示、冲突弹窗、外部修改横幅、Markdown 模式条文案与布局正确 | UI + screenshots | covered |
@@ -183,4 +183,4 @@
 - Browser acceptance：`node --test packages/ui/test/browser/manual-review/pending/workspace-file-editor.test.mjs`，使用内存文件端口覆盖 WFE-16/17、WFE-S4 和冲突另存为，不写真实磁盘。
 - Security directed job：`pnpm test:workspace-file-write-security` 覆盖 WFE-S1/S2，`pnpm test:mobile-file-write-rpc-policy` 覆盖 WFE-S3；按 `docs/testing/unit-test-quality.md` 作为按路径触发的定向取样，不进 pre-push 和工程 Vitest 清单。
 - Mobile real device：按 [手机远控人工验收](workspace-file-editor-mobile-manual-acceptance.md) 执行触控、软键盘和输入法场景；真实远控页只有任务列表、对话和输入框，没有文件区，未执行时只声明 Chromium 触屏视口覆盖。
-- Remote evidence：2026-12-12 用 WSL Ubuntu 26.04（`lecoo@localhost:22`）真实 SSH 远程 Host 人工跑通 WFE-14（远端落盘、本地不写）；WFE-15 在未更新远端服务时连接层 fail closed，workspace 不打开。自动化 remote queue 仍依赖私有 `harness/remote`、`RASPBERRYCODE_E2E_SSH_*` 凭据和 staged remote release，当前检出缺失，未写成自动化通过。
+- Remote evidence：2026-12-12 用 `.env.e2e.local` 的 `root@127.0.0.1:22`（WSL Ubuntu）跑通 `workspace-file-editor-remote.test.ts`，远端落盘、本地不写；WFE-15 在未更新远端服务时连接层 fail closed，workspace 不打开，编辑器层由 WFE-S4 fixture 覆盖。私有 `harness/remote` 队列只用于 `check:e2e-remote-targets` 的清单一致性校验，不是运行该 spec 的前置条件。
