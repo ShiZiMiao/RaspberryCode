@@ -146,7 +146,7 @@
 | WFE-01  | 本地 workspace 文本文件     | 编辑并 Ctrl/Cmd+S           | 磁盘内容更新；dirty 清除；revision 更新 | UI + filesystem           | covered    |
 | WFE-02  | 脏 tab                      | 关闭 tab                    | 保存/丢弃/取消；取消保留 tab            | UI + filesystem           | covered    |
 | WFE-03  | 脏 tab                      | 切换文件                    | 保存/丢弃/取消；取消不切换              | UI + filesystem           | covered    |
-| WFE-04  | 脏 tab + 外部修改           | 保存                        | 冲突提示；刷新/取消；不静默覆盖         | UI + filesystem           | covered（另存为未自动化） |
+| WFE-04  | 脏 tab + 外部修改           | 保存                        | 冲突提示；刷新/取消；另存为把草稿交给平台保存 | UI + filesystem + browser acceptance | covered |
 | WFE-05  | 脏 tab                      | 外部修改                    | 横幅；重新加载/保留                     | UI + filesystem           | covered    |
 | WFE-06  | 只读/占用文件               | 打开编辑 + 保存             | 保存失败后进入占用只读态                | UI + filesystem           | covered（仅 Windows） |
 | WFE-07  | 超过编辑上限                | 打开编辑                    | 只读并提示                              | UI + filesystem           | covered    |
@@ -158,7 +158,7 @@
 | WFE-13  | 文件树                      | 上传（系统选择框 + 拖拽）   | 字节一致；树刷新；重复名提示            | UI + filesystem           | covered    |
 | WFE-14  | 远程 workspace              | 编辑并保存                  | 远程 Host 落盘；本地不写                | UI + remote filesystem    | blocked（私有 remote queue 缺失） |
 | WFE-15  | 旧远程 Host                 | 打开编辑                    | 编辑禁用并提示更新                      | UI + RPC                  | blocked（私有 remote queue 缺失） |
-| WFE-16  | 手机视口（Chromium 触屏）   | 打开文件区                  | 只读提示；不挂载编辑器；写 RPC 拒绝见 WFE-S3 | UI + browser acceptance | covered（真机 harness 仍缺） |
+| WFE-16  | 手机视口（Chromium 触屏）   | 打开文件区                  | 只读提示；不挂载编辑器；写 RPC 拒绝见 WFE-S3 | UI + browser acceptance + 真机人工清单 | covered（真机按清单执行） |
 | WFE-17  | 桌面/手机、深浅主题、5 语言 | 渲染                        | 只读提示、冲突弹窗、外部修改横幅、Markdown 模式条文案与布局正确 | UI + screenshots | covered |
 | WFE-18  | 编辑器选区                  | AI 编辑 + 外部写回          | 选区后出现入口；提交后对话收到上下文；未修改时外部写回自动刷新 | UI + session + filesystem | covered |
 | WFE-19  | HTML 文件                   | 进入/退出编辑 + 保存        | 手动保存正确；返回预览后编辑器卸载      | UI + filesystem           | covered    |
@@ -180,6 +180,7 @@
 - Docker preset：WFE-14 需要远程环境时按现有 remote queue 准入；WFE-01..13 可进本地默认回放。
 - Review risks：Markdown WYSIWYG 的 IME 和代码块保真需要人工复核（表格往返与工具栏加粗已自动化）；AI 双写的选区边界需要人工确认。
 - Environment note：E2E 没有 agent runtime，后台任务刷新会周期性收起右侧面板；持续操作编辑器的用例通过 `ensureSidePaneExpanded` 重新展开，撤销/重做与加粗用例带重试。
-- Browser acceptance：`node --test packages/ui/test/browser/manual-review/pending/workspace-file-editor.test.mjs`，使用内存文件端口覆盖 WFE-16/17 与 WFE-S4，不写真实磁盘。
-- Security directed job：`pnpm test:workspace-file-write-security` 覆盖 WFE-S1/S2；按 `docs/testing/unit-test-quality.md` 作为按路径触发的定向取样，不进 pre-push 和工程 Vitest 清单。
+- Browser acceptance：`node --test packages/ui/test/browser/manual-review/pending/workspace-file-editor.test.mjs`，使用内存文件端口覆盖 WFE-16/17、WFE-S4 和冲突另存为，不写真实磁盘。
+- Security directed job：`pnpm test:workspace-file-write-security` 覆盖 WFE-S1/S2，`pnpm test:mobile-file-write-rpc-policy` 覆盖 WFE-S3；按 `docs/testing/unit-test-quality.md` 作为按路径触发的定向取样，不进 pre-push 和工程 Vitest 清单。
+- Mobile real device：按 [手机真机人工验收](workspace-file-editor-mobile-manual-acceptance.md) 执行触控、软键盘和输入法场景；未执行时只声明 Chromium 触屏视口覆盖。
 - Remote blocked evidence：当前检出没有私有 `harness/remote`，也没有 `RASPBERRYCODE_E2E_SSH_*` 凭据和 staged remote release；WFE-14/15 保持 blocked，环境就绪后按覆盖矩阵「运行命令」执行。

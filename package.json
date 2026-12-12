@@ -87,6 +87,7 @@
     "provider:regression": "pnpm --filter @raspberrycode/bootstrap... build && tsx apps/raspberrycode-cli/tools/provider-regression/src/cli.ts",
     "test:git-invocation": "node --import tsx --test scripts/test/git-product-invocation.test.ts",
     "test:workspace-file-write-security": "node --import tsx --test scripts/test/workspace-file-write-security.test.ts",
+    "test:mobile-file-write-rpc-policy": "node --import tsx --test scripts/test/mobile-file-write-rpc-policy.test.ts",
     "test:engineering": "vitest run --project engineering",
     "test:engineering:affected": "node scripts/run-affected-engineering-tests.mjs",
     "test:engineering-tools": "node --test scripts/test/affected-engineering-test-cli.test.mjs scripts/test/pre-push-worktree.test.mjs scripts/test/retired-app-unit-evidence.test.mjs scripts/test/e2e-remote-targets-check.test.mjs",

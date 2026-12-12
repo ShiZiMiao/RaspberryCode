@@ -169,6 +169,28 @@ test("WFE-17 保存冲突弹窗提供取消、另存为和重新加载", async (
   }
 });
 
+test("WFE-17 冲突弹窗另存为把草稿交给平台保存", async () => {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 844 } });
+  try {
+    await openFixture(page, "mode=conflict&locale=zh-CN");
+    const editor = page.locator(".cm-content");
+    await editor.waitFor();
+    await editor.click();
+    await page.keyboard.type("draft");
+    await page.keyboard.press("Control+s");
+    const dialog = page.locator(CONFLICT_DIALOG);
+    await dialog.waitFor();
+    await page.locator('[data-testid="workspace-file-conflict-save-as"]').click();
+    await dialog.waitFor({ state: "detached" });
+    const calls = await page.evaluate(() => window.__fixture.saveFileCalls);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].suggestedName, "note.txt");
+    assert.ok(calls[0].content.includes("draft"), calls[0].content);
+  } finally {
+    await page.close();
+  }
+});
+
 test("WFE-17 外部修改横幅提供保留和重新加载", async () => {
   const page = await browser.newPage({ viewport: { width: 1100, height: 844 } });
   try {

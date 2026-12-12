@@ -24,6 +24,7 @@ const watcherListeners = new Set<WatcherListener>();
 const fixture = {
   readCalls: 0,
   writeCalls: [] as { path: string; content: string }[],
+  saveFileCalls: [] as { suggestedName: string; content: string }[],
   emitExternalChange() {
     for (const listener of watcherListeners) {
       listener({ dirPath: "/repo", changedPath: sourcePath });
@@ -108,7 +109,13 @@ const watcherService: WorkspaceFileEditorWatcherPort = {
 
 const platform = {
   canOpenLocalFiles: true,
-  saveFile: async () => ({ success: true, canceled: false }),
+  saveFile: async ({ data, suggestedName }: { data: ArrayBuffer; suggestedName: string }) => {
+    fixture.saveFileCalls.push({
+      suggestedName,
+      content: new TextDecoder().decode(data),
+    });
+    return { success: true, canceled: false };
+  },
 } as unknown as IPlatformService;
 
 function Fixture() {
