@@ -158,7 +158,7 @@
 | WFE-13  | 文件树                      | 上传（系统选择框 + 拖拽）   | 字节一致；树刷新；重复名提示            | UI + filesystem           | covered    |
 | WFE-14  | 远程 workspace              | 编辑并保存                  | 远程 Host 落盘；本地不写                | UI + remote filesystem    | covered（`workspace-file-editor-remote.test.ts`，2026-12-12 真实 SSH 跑通） |
 | WFE-15  | 旧远程 Host                 | 打开编辑                    | 编辑禁用并提示更新                      | UI + RPC                  | partial（连接层 fail closed 已复核；编辑器层由 WFE-S4 fixture 覆盖） |
-| WFE-16  | 手机视口（Chromium 触屏）   | 打开文件区                  | 只读提示；不挂载编辑器；写 RPC 拒绝见 WFE-S3 | UI + browser acceptance | fixture-only（真实远控页无文件区） |
+| WFE-16  | 手机视口（Chromium 触屏）   | 打开文件区                  | 只读提示；不挂载编辑器；写 RPC 拒绝见 WFE-S3 | UI + browser acceptance | covered（真机项已接受 Chromium 模拟；真实远控页无文件区） |
 | WFE-17  | 桌面/手机、深浅主题、5 语言 | 渲染                        | 只读提示、冲突弹窗、外部修改横幅、Markdown 模式条文案与布局正确 | UI + screenshots | covered |
 | WFE-18  | 编辑器选区                  | AI 编辑 + 外部写回          | 选区后出现入口；提交后对话收到上下文；未修改时外部写回自动刷新 | UI + session + filesystem | covered |
 | WFE-19  | HTML 文件                   | 进入/退出编辑 + 保存        | 手动保存正确；返回预览后编辑器卸载      | UI + filesystem           | covered    |
