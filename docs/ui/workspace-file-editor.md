@@ -32,7 +32,7 @@
 - PDF、PPTX。
 - 图片、音频、视频。
 - 二进制文件、超过编辑上限的文件、只读文件系统上的文件、被其他进程占用的文件。
-- 手机远控文件区（本期只读）。
+- 手机远控：远控页当前不渲染文件区；任何渲染文件区的远控客户端本期只读。
 
 Office/PDF/PPTX 的只读边界沿用 [Office 文件预览](office-file-preview.md) 和 [Preview Pane](preview-pane.md)，本期不扩展编辑能力。
 
@@ -135,7 +135,8 @@ Office/PDF/PPTX 的只读边界沿用 [Office 文件预览](office-file-preview.
 
 ### 手机
 
-- 本期手机远控文件区只读：UI 隐藏编辑入口，RPC 层拒绝写方法。
+- 远控页（`apps/share-cloudflare` 的 `/remote`）当前只渲染任务列表、对话和输入框，不渲染文件树、文件预览、编辑器、终端或 Git 面板。
+- 远控仅支持只读：任何渲染文件区的远控客户端都隐藏编辑入口，写方法在 Host attachment RPC 层拒绝（`windowHostAttachmentRpcPolicy.ts`）。
 - 手机端不新增编辑草稿、冲突提示或写队列。
 - 后续开放手机编辑时另立 spec，并复用同一 `IFileService` 写接口和 revision 语义。
 

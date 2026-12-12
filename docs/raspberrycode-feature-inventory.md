@@ -126,6 +126,7 @@
 - 主题三态（system / dark / light）、中英双语（zh-CN / en-US）。
 - 终端：系统 Profile 继承、字体、集成终端 Shell 选择。
 - 数据存储路径管理（含迁移复制）、主动建议开关、任务自动归档、快捷键自定义。
+- 远控（只读）：桌面「远程控制」生成限时链接，手机或浏览器打开 `apps/share-cloudflare` 的 `/remote` 页查看任务并继续对话；页面不渲染文件区、终端或 Git 面板，文件写方法在 Host attachment RPC 层拒绝。
 - 遥测默认关闭（构建期上报端点为空则不发）。
 
 ## 九、形态与打包
@@ -147,7 +148,6 @@
 | 营销触达 | 已移除 |
 | 闲时任务 / 低峰排队执行 | 产品下线（automations 仅 schedule/manual 触发） |
 | 加速卡 / highspeed | 已移除 |
-| 分享链接 / 手机远控 | 已移除（Android 远控壳工程文件仍在，属残留） |
 | 客户端自动更新 | 已移除（server-cli 自身的 update/apply-update 仍在） |
 | 账号鉴权链（family 体系 / CLI 登录 / 账号 CAS） | 已移除 |
 | 官方 OAuth client / Coding Plan 网关自动转发 | 已移除 |
