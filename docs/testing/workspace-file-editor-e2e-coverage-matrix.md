@@ -24,7 +24,7 @@ App 业务单测已退役；本矩阵只登记 E2E、浏览器验收和必要的
 | WFE-12 | covered | `packages/desktop/test/e2e/workspace/files/workspace-file-tree-operations.test.ts` | 文件树                      | 删除                        | 确认后删除；树刷新                      |
 | WFE-13 | covered | `packages/desktop/test/e2e/workspace/files/workspace-file-tree-operations.test.ts` | 文件树                      | 上传（系统选择框 + 拖拽）   | 字节一致；树刷新；重复名保留输入框并提示 |
 | WFE-14 | covered | `packages/desktop/test/e2e/workspace/files/workspace-file-editor-remote.test.ts`（真实 SSH 远程 Host） | 远程 workspace              | 编辑并保存                  | 远程 Host 落盘；本地工作区不产生同名副本（2026-12-12 实跑通过） |
-| WFE-15 | partial | 人工复核（连接层 fail closed）+ 浏览器验收（编辑器层）                              | 旧远程 Host                 | 打开编辑                    | 旧 Host 显示「需要更新」且连接失败，workspace 不打开；编辑器层只读由 WFE-S4 fixture 覆盖 |
+| WFE-15 | covered | `packages/desktop/test/e2e/workspace/files/workspace-file-editor-remote-old-host.test.ts`（真实 SSH 远程 Host + 合成旧 Host 构建） | 旧远程 Host（缺 `getWriteCapabilities`） | 打开编辑 | 编辑器只读并提示「远端服务版本过低，请更新远端服务后再编辑」；不挂载 CodeMirror（2026-12-12 实跑通过） |
 | WFE-16 | covered | `packages/ui/test/browser/manual-review/pending/workspace-file-editor.test.mjs` | 手机视口（Chromium 触屏）   | 打开文件区                  | 只读提示；不挂载编辑器；写 RPC 拒绝见 WFE-S3。真机项已接受 Chromium 模拟，真实远控页无文件区，见下方说明 |
 | WFE-17 | covered | `packages/ui/test/browser/manual-review/pending/workspace-file-editor.test.mjs`    | 桌面/手机、深浅主题、5 语言 | 渲染                        | 只读提示、冲突弹窗、外部修改横幅、Markdown 模式条文案与布局正确 |
 | WFE-18 | covered | `packages/desktop/test/e2e/workspace/files/workspace-file-ai-edit.test.ts`       | 编辑器选区                  | AI 编辑 + 外部写回          | 选区后出现入口；提交后对话输入区收到文件选区上下文；未修改时外部写回自动刷新 |
@@ -63,20 +63,22 @@ pnpm test:mobile-file-write-rpc-policy
 node --test packages/ui/test/browser/manual-review/pending/workspace-file-editor.test.mjs
 ```
 
-远程 E2E（WFE-14）已落成自动化 spec，本地用真实 SSH 远程 Host 执行：
+远程 E2E（WFE-14 / WFE-15）已落成自动化 spec，本地用真实 SSH 远程 Host 执行：
 
 ```bash
 # Windows 上必须限定 linux scope，全平台入口需要 cmake 与 VS 2022
 $env:RASPBERRYCODE_E2E_REMOTE_RELEASE_SCOPE="linux"
 pnpm --filter @raspberrycode/desktop exec wdio run wdio.conf.ts \
   --spec './test/e2e/workspace/files/workspace-file-editor-remote.test.ts'
+pnpm --filter @raspberrycode/desktop exec wdio run wdio.conf.ts \
+  --spec './test/e2e/workspace/files/workspace-file-editor-remote-old-host.test.ts'
 ```
 
 凭据从仓库根 `.env.e2e.local` 读取（`RASPBERRYCODE_E2E_SSH_HOST` / `_USERNAME` / `_PASSWORD`，可选 `_PORT`、`_WORKSPACE_PATHS`）。wdio `onPrepare` 会在调度到 SSH spec 时自动 stage remote release。
 
 spec 每次用带时间戳的唯一远端目录，避免远端 Source 保留历史项目后给同名项目追加重名后缀、导致按目录名定位项目行失败。
 
-WFE-15（旧远程 Host）仍为 `partial`：有可用 release 时应用会先把远端服务更新到当前版本，真实链路上到不了「编辑器禁用并提示更新」的中间态；该层由 WFE-S4 浏览器验收 fixture 覆盖。要真实复现需手工把远端安装改成低于最低兼容版本并断掉 release 源。
+WFE-15（旧远程 Host）已由 `workspace-file-editor-remote-old-host.test.ts` 自动化覆盖：spec 用 `prepareMissingWriteCapabilitiesArchive` 从本轮 release 解包，删除编译产物里的 `getWriteCapabilities` 后重打包，版本号追加 prerelease 段（`0.3.2-rc.1.1`）——semver 仍满足最低兼容要求，连接层只提示可选更新、不阻塞 workspace，同时避开开发态「同版本不同 SHA 必须刷新」的 fail closed 门禁。用例结束后用原 archive 降级恢复远端并清掉降级标记。低于最低兼容版本的远端仍会在连接层 fail closed（workspace 不打开），该路径保留在人工复核记录中。
 
 私有 `harness/remote` 队列（开源树缺失，`check:e2e-remote-targets` 会跳过）只用于队列清单一致性校验，不是运行该 spec 的前置条件。
 
@@ -111,6 +113,7 @@ WFE-16 的 UI 只读由 Chromium 触屏 viewport 浏览器验收覆盖，写 RPC
 | 远程 Host 编辑（WFE-14） | 通过 SSH 连接 WSL Ubuntu 26.04（`lecoo@localhost:22`），把远端服务更新到 `0.3.2-rc.1`，打开 `/home/lecoo/rc-remote-review/remote-note.txt` 编辑并保存 | 远端文件变为 `remote line two edited remotely`（48 字节，mtime 15:32:46）；本机不存在同名副本 |
 | 远程 Host 编辑自动化（WFE-14） | `workspace-file-editor-remote.test.ts` 用 `.env.e2e.local` 的 `root@127.0.0.1:22` 连接，打开远端文件编辑并保存 | 1 passing（17.5s）；远端文件写入 `remote edit`；本地工作区无同名副本 |
 | 旧远程 Host（WFE-15） | 未更新远端服务时连接 `lecoo@localhost:22` | 项目显示「需要更新」，连接在「安装 RaspberryCode Server」阶段失败并提示「资源下载失败」，workspace 不打开，编辑器不可达（fail closed） |
+| 旧远程 Host 自动化（WFE-15） | `workspace-file-editor-remote-old-host.test.ts` 用 `.env.e2e.local` 的 `root@127.0.0.1:22` 安装合成旧 Host（`0.3.2-rc.1.1`，缺 `getWriteCapabilities`），打开远端文件点编辑 | 1 passing（76.6s）；编辑器显示「远端服务版本过低，请更新远端服务后再编辑。」，未挂载 CodeMirror；用例结束后远端恢复 `0.3.2-rc.1` 原 archive |
 | 手机远控页（WFE-16） | 桌面生成远控链接，Chrome 打开 `http://127.0.0.1:8787/remote#token=…` | 页面只有任务列表、对话和输入框；没有文件树、文件预览、编辑器、终端或 Git 面板 |
 
 ## 未覆盖与风险
@@ -120,7 +123,7 @@ WFE-16 的 UI 只读由 Chromium 触屏 viewport 浏览器验收覆盖，写 RPC
 - 冲突弹窗的「另存为」已人工点过真实系统文件框；浏览器验收仍保留 mock 平台 `saveFile` 的草稿传递断言。
 - 占用只读态（WFE-06）依赖 Windows 只读属性模拟，POSIX 下 rename 由目录权限决定，用例自动 skip。
 - 远程编辑（WFE-14）已由 `workspace-file-editor-remote.test.ts` 自动化覆盖，本地用 `.env.e2e.local` 的真实 SSH 远程 Host 跑通。私有 `harness/remote` 队列只影响 `check:e2e-remote-targets` 的清单一致性校验，不是运行该 spec 的前置条件。
-- 旧远程 Host（WFE-15）在连接层 fail closed：版本不满足时 workspace 不打开，编辑器不可达；「编辑器禁用并提示更新」这一层只有浏览器验收 fixture（WFE-S4）覆盖，真实旧 Host 上未复现该中间态，因为应用会先自动更新远端服务。
+- 旧远程 Host（WFE-15）分两层：低于最低兼容版本时连接层 fail closed，workspace 不打开、编辑器不可达（人工复核记录）；版本兼容但缺少 `getWriteCapabilities` 时由 `workspace-file-editor-remote-old-host.test.ts` 覆盖编辑器只读提示。合成旧 Host 的版本号必须用 prerelease 段而不是 build metadata，因为 probe 的 `readUniqueVersion` 不接受 `+xxx`。
 - 手机远控页（`apps/share-cloudflare` 的 `/remote`）当前只有任务列表、对话和输入框，没有文件区、终端或 Git 面板；WFE-16 的「手机视口文件区只读」只在浏览器验收 fixture 中成立，真实远控页没有该入口。真机触控/输入法已接受 Chromium 模拟，不再作为未覆盖项。写 RPC 拒绝（WFE-S3）仍在 RPC 层生效，供未来渲染文件 UI 的客户端复用。
 - 浏览器验收使用内存文件端口，不覆盖真实 Host 写盘；真实写盘由 WFE-01..13 的桌面 E2E 和 WFE-14 的远程 E2E 覆盖。
 - 大文件/编码/CRLF 的边界需要真实文件 fixture；不在本轮用 mock 代替。

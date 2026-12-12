@@ -595,8 +595,12 @@ export function WorkspaceFileTree({
       }
       treeData.setExpandedPaths((current) => {
         const next = new Set(current);
-        if (next.has(row.path)) {
-          for (const path of row.compactedPaths ?? [row.path]) {
+        // 修复原因：compact 行的展开态由 compactedPaths 中任意一段决定（见 flattenWorkspaceFileTree
+        // 的 expanded 计算）。只判断 row.path 时，祖先已展开、末段未单独展开的行会被当成「未展开」，
+        // 首次单击变成再展开一次，整条 compact 链无法一次折叠。
+        const representedPaths = row.compactedPaths ?? [row.path];
+        if (representedPaths.some((path) => next.has(path))) {
+          for (const path of representedPaths) {
             next.delete(path);
           }
           return next;

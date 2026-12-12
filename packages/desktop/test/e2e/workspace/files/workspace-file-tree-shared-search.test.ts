@@ -106,6 +106,9 @@ describe("工作区文件树共享搜索 E2E", () => {
     await reloadElectronSessionPreservingBrowserProfile(browser);
 
     await waitForDefaultWorkspaceReady();
+    // 修复原因：冷启动首页按设计激活会话工作区（startup home），命令中心此时搜索的是
+    // 空的会话工作区目录，找不到项目文件。先打开项目文件树把活动工作区切回项目。
+    await openWorkspaceFileTree();
     await openFileFromCommandCenter("UserProfileService.java");
     await toggleFileNavigation(false);
     await openFileFromCommandCenter("NavigationPreference.java");
@@ -134,6 +137,8 @@ describe("工作区文件树共享搜索 E2E", () => {
 
     await reloadElectronSessionPreservingBrowserProfile(browser);
     await waitForDefaultWorkspaceReady(30000);
+    // 同上：重启后先切回项目工作区，命令中心才能搜索到项目文件。
+    await openWorkspaceFileTree();
     await openFileFromCommandCenter("UserProfileService.java");
     await waitForFileNavigationExpanded(false);
   });

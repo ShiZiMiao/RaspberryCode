@@ -63,6 +63,64 @@ export async function prepareVersionPolicyArchive(options: {
   return archive;
 }
 
+/**
+ * 构造「版本仍满足最低兼容要求、但缺少 getWriteCapabilities RPC」的远端构建（WFE-15）。
+ *
+ * 版本号追加 prerelease 段：semver 比较高于当前版本（连接层只提示可选更新，不阻塞 workspace），
+ * 但字符串不等于 productVersion，避开开发态「同版本不同 SHA 必须刷新」的 fail closed 门禁。
+ * 只删除编译产物里的写能力方法，其余 runtime 保持真实，用于验证编辑器只读提示。
+ */
+export async function prepareMissingWriteCapabilitiesArchive(options: {
+  installedSha: string;
+}): Promise<{ archive: string; originalArchive: string; version: string }> {
+  const runId = process.env.RASPBERRYCODE_E2E_RUN_ID;
+  const artifactDir = process.env.RASPBERRYCODE_E2E_ARTIFACT_DIR;
+  if (!runId || !artifactDir) throw new Error("旧 Host fixture 缺少隔离 run 身份");
+  const desktopRoot = resolve(import.meta.dirname, "../../..");
+  const { version: productVersion } = JSON.parse(
+    await readFile(resolve(desktopRoot, "../../package.json"), "utf8"),
+  );
+  const releaseRoot = join(desktopRoot, ".e2e-cache", runId, "mock-cdn/releases", productVersion);
+  const descriptor = sourceServerReleaseDescriptorSchema.parse(
+    JSON.parse(await readFile(join(releaseRoot, "source-server-release.json"), "utf8")),
+  );
+  const entry = descriptor.archives.find((item) => item.sha256 === options.installedSha);
+  if (!entry) throw new Error("实际安装的 archive 不属于本轮构建");
+  // probe 的 readUniqueVersion 不接受 build metadata（+xxx），只能用 prerelease 段区分版本。
+  const version = `${productVersion}.1`;
+  await mkdir(artifactDir, { recursive: true });
+  const work = await mkdtemp(join(artifactDir, "old-host-"));
+  const originalArchive = join(releaseRoot, entry.fileName);
+  const list = await run("tar", ["-tzf", originalArchive], { maxBuffer: 1 << 24 });
+  const top = list.stdout.split("\n")[0]?.split("/")[0];
+  if (!top || top === "." || top === "..") throw new Error("旧 Host archive 顶层路径非法");
+  await run("tar", ["-xzf", originalArchive, "-C", work], { timeout: 300_000 });
+  const manifestPath = join(work, top, "manifest.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  manifest.appVersion = version;
+  // 改了 runtime 内容，必须重新走完整包安装，不能复用原 server-runtime 组件摘要。
+  delete manifest.components;
+  await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+  const versionPattern = /(RASPBERRYCODE_VERSION\d* = true \? )"[^"]+"/u;
+  const corePath = join(work, top, "runtime", "server-core.js");
+  let core = await readFile(corePath, "utf8");
+  if (!versionPattern.test(core)) throw new Error("旧 Host fixture 未找到 server-core 版本常量");
+  core = core.replace(versionPattern, (_match, prefix) => `${prefix}${JSON.stringify(version)}`);
+  const capabilityPattern =
+    /\n {4}async getWriteCapabilities\(\) \{\n {6}return \{\n(?: {8}[^\n]*\n)+ {6}\};\n {4}\},/u;
+  if (!capabilityPattern.test(core)) throw new Error("旧 Host fixture 未找到 getWriteCapabilities");
+  core = core.replace(capabilityPattern, "");
+  await writeFile(corePath, core);
+  const cliPath = join(work, top, "runtime", "server-cli.js");
+  let cli = await readFile(cliPath, "utf8");
+  if (!versionPattern.test(cli)) throw new Error("旧 Host fixture 未找到 server-cli 版本常量");
+  cli = cli.replace(versionPattern, (_match, prefix) => `${prefix}${JSON.stringify(version)}`);
+  await writeFile(cliPath, cli);
+  const archive = join(work, `old-host-${version}.tar.gz`);
+  await run("tar", ["-czf", archive, "-C", work, top], { timeout: 300_000 });
+  return { archive, originalArchive, version };
+}
+
 export async function uploadSSHFixtureFile(
   config: SSHConnectionConfig,
   localPath: string,
