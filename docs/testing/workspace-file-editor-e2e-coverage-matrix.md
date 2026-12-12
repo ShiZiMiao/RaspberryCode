@@ -37,7 +37,7 @@ App 业务单测已退役；本矩阵只登记 E2E、浏览器验收和必要的
 | ------ | ------- | --------------------------------------- | ------------------------------------------ |
 | WFE-S1 | planned | 路径穿越 `../`、工作区外绝对路径        | 写接口拒绝；不写盘；错误不泄露工作区外路径 |
 | WFE-S2 | planned | 符号链接逃逸                            | 写接口拒绝；真实目标未被改写               |
-| WFE-S3 | covered | 手机 `web-remote-replayable` 调用写方法 | RPC 拒绝；不写盘；`getWriteCapabilities` 全 false（`packages/desktop/test/windowHostAttachmentRpcPolicy.test.ts`） |
+| WFE-S3 | unit-retired | 手机 `web-remote-replayable` 调用写方法 | RPC 拒绝；不写盘；`getWriteCapabilities` 全 false（`retired:packages/desktop/test/windowHostAttachmentRpcPolicy.test.ts`，退役历史证据，不计现行覆盖） |
 | WFE-S4 | planned | 旧远程 Host 缺少 `getWriteCapabilities` | UI 禁用编辑；不回退本地文件服务            |
 
 安全边界测试按现有 MR CI 定向 job 方式登记，不新增 App 业务单测。
