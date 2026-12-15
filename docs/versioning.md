@@ -280,4 +280,4 @@ sudo xattr -rd com.apple.quarantine /Applications/RaspberryCode.app
 | 2026-11-27 | `0.2.10` | PATCH（自有修复） | 默认更新镜像切换为自建 `https://ghm.shizimiao.cc.cd/`，并改为路径式拼接（`https://<mirror>/<owner>/<repo>/...`）；客户端自更新与远程资产下载同步生效，直连兜底不变 |
 | 2026-11-30 | `0.3.0` | MINOR（同步上游） | 工具分组对齐上游跨类型连续摘要分组：移除 Explore/Terminal/Changes 三个分组设置与旧同类聚合 renderer，接入思考 + Explore/Run/Change/Session 摘要统计；保留本地 CUA 分组、消息编辑/回退与下一步输入预测；清理旧分组 i18n、测试、E2E 与文档 |
 | 2026-12-08 | `0.3.1` | PATCH（自有小更新） | 新增跨项目全局记忆与远程同步；CUA 零打扰策略与独立桌面 Beta 预览标签页；粉彩 1.1 图标（叶片降饱和）；代码块主题跟随界面主题、深色表头对比度与 CSV 预览彩虹列；Token 用量缓存归因口径统一；任务栏未读角标恢复本次运行基线；取消自定义服务端点与更新源仓库设置；预留 R2 发布同步脚本 |
-| 2026-12-11 | `0.3.2-rc.1` | PATCH（自有功能，未发版） | 右栏文件区编辑对标 WorkBuddy：文本/代码原地编辑与手动保存、revision 冲突与外部修改提示、文件树新建/重命名/删除/上传、Markdown Lexical 可视化编辑（含 GFM 表格，图片/HTML/frontmatter 等回退源码）、选区「AI 编辑」复用 code comment 链路、手机远控只读 |
+| 2026-12-15 | `0.3.2` | PATCH（自有功能） | 右栏文件区编辑对标 WorkBuddy：文本/代码原地编辑与手动保存、revision 冲突与外部修改提示、文件树新建/重命名/删除/上传、Markdown Lexical 可视化编辑（含 GFM 表格，图片/HTML/frontmatter 等回退源码）、选区「AI 编辑」复用 code comment 链路、文件内查找、手机远控只读；支持 Windows 原生远端 Source Server 连接并修复 daemon 启动/上传与停止/重启版本门禁；修复取消下载按钮无效、镜像慢速时自动切直连；发版链路补齐六平台服务端资产与 Linux/Windows 双架构构建 |
