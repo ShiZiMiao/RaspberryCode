@@ -77,7 +77,19 @@ export const PreviewPaneEditorContent = forwardRef<
     enabled: true,
   });
   const editorRef = useRef<WorkspaceFileEditorHandle | null>(null);
-  useImperativeHandle(ref, () => editorRef.current as WorkspaceFileEditorHandle, []);
+  // 用委托包装而不是直接返回 editorRef.current：懒加载编辑器首次挂载时 ref 还是 null，
+  // 空依赖的 useImperativeHandle 会把 null 固化给父组件。
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => editorRef.current?.focus(),
+      getContent: () => editorRef.current?.getContent() ?? "",
+      setContent: (content) => editorRef.current?.setContent(content),
+      isDirty: () => editorRef.current?.isDirty() ?? false,
+      openSearch: () => editorRef.current?.openSearch(),
+    }),
+    [],
+  );
   const state = editor.state;
   const isMarkdown = MARKDOWN_FILE_PATH.test(source.path);
   const [markdownMode, setMarkdownMode] = useState<"wysiwyg" | "source">("wysiwyg");

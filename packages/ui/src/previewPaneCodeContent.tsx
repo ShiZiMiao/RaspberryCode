@@ -6,6 +6,7 @@ import { MermaidBlock } from "@/components/ai-elements/mermaid-block.js";
 import { Switch } from "@/components/ui/switch.js";
 import { CodeViewer } from "@/components/ui/code-viewer.js";
 import type { CodeCommentLabels } from "@/components/ui/code-viewer.js";
+import type { CodeFindMatch } from "@/lib/codeFind.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useRaspberryCodeIntl } from "@/i18n/IntlProvider.js";
 import type { CodePreviewSettings } from "@/store/index.js";
@@ -44,6 +45,10 @@ interface CodeContentProps {
   className?: string;
   /** 标签页 CSV 预览启用 Shiki 自带彩虹语法；代码评审等带注释/定位的视图保持普通代码视图。 */
   rainbowCsv?: boolean;
+  /** 文件内查找：命中列表与当前命中索引；缺省时不注册高亮。 */
+  findQuery?: string;
+  findMatches?: readonly CodeFindMatch[];
+  findActiveIndex?: number;
 }
 
 /** 彩虹 CSV 开关：默认隐藏，悬浮或键盘聚焦时以 80% 透明度出现。 */
@@ -99,6 +104,9 @@ export function CodeContent({
   scrollContainerRef,
   className,
   rainbowCsv = false,
+  findQuery,
+  findMatches,
+  findActiveIndex,
 }: CodeContentProps) {
   const [rainbowCsvEnabled, setRainbowCsvEnabled] = useState(true);
   // CSV 彩虹列由 Shiki 的 csv 语法提供；关闭开关时退回 log 语法，保留同一份代码视图。
@@ -145,6 +153,9 @@ export function CodeContent({
       onDeleteCodeComment={onDeleteCodeComment}
       onScroll={onScroll}
       scrollContainerRef={scrollContainerRef}
+      findQuery={findQuery}
+      findMatches={findMatches}
+      findActiveIndex={findActiveIndex}
       className={rainbowCsvAvailable ? "h-full w-full" : className}
     />
   );

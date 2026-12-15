@@ -30,6 +30,10 @@ App 业务单测已退役；本矩阵只登记 E2E、浏览器验收和必要的
 | WFE-18 | covered | `packages/desktop/test/e2e/workspace/files/workspace-file-ai-edit.test.ts`       | 编辑器选区                  | AI 编辑 + 外部写回          | 选区后出现入口；提交后对话输入区收到文件选区上下文；未修改时外部写回自动刷新 |
 | WFE-19 | covered | `packages/desktop/test/e2e/workspace/files/workspace-file-editor-html.test.ts`     | HTML 文件                   | 进入/退出编辑 + 保存        | 手动保存正确；返回预览后编辑器卸载      |
 | WFE-20 | covered | `packages/desktop/test/e2e/workspace/files/workspace-file-editor-undo-redo.test.ts` | 编辑器                      | 撤销/重做                   | CodeMirror 历史正确（Windows 重做为 Ctrl+Y） |
+| WFE-21 | covered | `packages/desktop/test/e2e/workspace/files/workspace-file-find.test.ts` | 代码文件预览                | Cmd/Ctrl+F + 输入查询       | 查找条打开；大小写不敏感与单行多命中计数；跨 token 命中 Range；正则元字符字面量匹配；无命中 0/0；滚动定位；Enter/Shift+Enter 环绕；标题栏入口与重新聚焦；切换文件重置；Escape 关闭并清除高亮 |
+| WFE-22 | covered | `packages/desktop/test/e2e/workspace/files/workspace-file-find.test.ts` | 代码文件编辑态              | Cmd/Ctrl+F                  | CodeMirror 搜索面板打开；Escape 关闭 |
+| WFE-23 | covered | `packages/desktop/test/e2e/workspace/files/workspace-file-find.test.ts` | 文件区外（关闭文件 tab）    | Cmd/Ctrl+F                  | 回退打开任务内查找，不误开文件查找 |
+| WFE-24 | covered | `packages/desktop/test/e2e/workspace/files/workspace-file-find.test.ts` | Markdown 渲染预览           | 打开 .md + Cmd/Ctrl+F       | 不显示查找入口；不打开文件查找条或任务内查找 |
 
 ## 安全边界定向测试
 

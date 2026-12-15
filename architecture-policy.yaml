@@ -1980,6 +1980,14 @@ global:
   managedOnly: true
 
 exceptions:
+  - id: preview-pane-file-find-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/PreviewPaneFindBar.tsx
+      - packages/ui/src/lib/codeFind.ts
+      - packages/ui/src/lib/cssHighlights.ts
+      - packages/ui/src/lib/fileFindRequest.ts
+    reason: 右侧文件标签页的文件内查找（docs/ui/preview-pane.md「文件内查找」）新增查找条、纯匹配逻辑、CSS Highlight 封装和 Cmd/Ctrl+F 路由 helper；复用现有 PreviewPane/CodeViewer/CodeMirror 搜索面板，不改变状态 owner 或模块边界，本次不接管整个 ui 未受管模块。
   - id: share-device-helper-new-file
     rule: unmanaged-new-file
     paths: [ packages/services/src/raspberrycode-session/shareDevice.ts ]

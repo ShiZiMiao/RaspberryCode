@@ -102,6 +102,9 @@ export function SortableSidePaneTabTrigger({
       <div
         ref={setNodeRef}
         data-side-pane-tab-id={tab.id}
+        data-file-find-scope={
+          tab.type === "code-viewer" || tab.type === "file-manager" ? "" : undefined
+        }
         data-browser-tab-residency={"residency" in tab ? tab.residency : undefined}
         data-active={isActive ? "" : undefined}
         data-state={isActive ? "active" : "inactive"}

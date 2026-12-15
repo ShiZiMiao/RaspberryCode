@@ -184,6 +184,18 @@ export const TID_BROWSER_LOAD_ERROR = "browser-load-error";
 export const TID_BROWSER_LOAD_ERROR_CERT_HINT = "browser-load-error-cert-hint";
 /** 预览面板容器 */
 export const TID_PREVIEW_PANE = "preview-pane";
+/** 预览面板文件内查找入口 */
+export const TID_PREVIEW_FIND_TRIGGER = "preview-find-trigger";
+/** 预览面板文件内查找输入框 */
+export const TID_PREVIEW_FIND_INPUT = "preview-find-input";
+/** 预览面板文件内查找命中计数 */
+export const TID_PREVIEW_FIND_COUNT = "preview-find-count";
+/** 预览面板文件内查找上一个命中 */
+export const TID_PREVIEW_FIND_PREVIOUS = "preview-find-previous";
+/** 预览面板文件内查找下一个命中 */
+export const TID_PREVIEW_FIND_NEXT = "preview-find-next";
+/** 预览面板文件内查找关闭按钮 */
+export const TID_PREVIEW_FIND_CLOSE = "preview-find-close";
 /** 预览面板关闭按钮 */
 export const TID_PREVIEW_CLOSE_BUTTON = "preview-close-button";
 /** 预览面板上一段按钮 */

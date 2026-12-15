@@ -9,7 +9,9 @@ import {
 import { useEffectiveShortcutBindings } from "@/shortcuts/useShortcutBindings.js";
 
 /** window 通道快捷键的处理器表：命令 ID → 回调；null/缺失表示该命令当前不可用。 */
-export type AppKeyboardHandlers = Partial<Record<ShortcutCommandId, (() => void) | null>>;
+export type AppKeyboardHandlers = Partial<
+  Record<ShortcutCommandId, ((event: KeyboardEvent) => void) | null>
+>;
 
 /**
  * 全局键盘分发薄壳：window keydown capture → 内核通用匹配 → 命令 handler。
@@ -61,7 +63,7 @@ export function useAppKeyboard(handlers: AppKeyboardHandlers) {
           }
           if (matchesShortcutBinding(event, binding)) {
             event.preventDefault();
-            handler();
+            handler(event);
             return;
           }
         }

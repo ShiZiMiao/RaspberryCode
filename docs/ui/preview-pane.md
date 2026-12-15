@@ -28,6 +28,18 @@ Preview Pane 对文本类 source 提供编辑态；Office、PDF、PPTX、图片�
 - 远程 workspace 在 `getWriteCapabilities()` 不支持时隐藏编辑入口并提示更新远端服务；手机远控本期只读。
 - 编辑态不改变现有预览类型分派、面包屑、文件链接定位、代码评论和只读预览行为。
 
+## 文件内查找
+
+右侧文件标签页的文本/代码预览和编辑态支持文件内查找。
+
+- 入口：预览态标题栏的查找按钮；焦点在文件区（文件树、预览正文、编辑态或文件 tab）时按 `Cmd/Ctrl+F`。焦点在聊天输入框等文件区外的可编辑元素时，`Cmd/Ctrl+F` 仍打开任务内查找。
+- 预览态：查找条位于标题栏下方，输入即高亮全部命中并显示 `当前/总数`；`Enter` 下一个、`Shift+Enter` 上一个、`Escape` 关闭；命中环绕。大小写不敏感，按行匹配，不跨行。
+- 高亮：代码预览的命中通过 CSS Custom Highlight API 注册到 `@pierre/diffs` 的 Shadow DOM，`::highlight()` 样式随 `unsafeCSS` 注入；当前命中使用更强的背景色。关闭查找条时清除高亮。
+- 定位：切换命中时把当前命中滚动到可视区；命中行尚未渲染（Shiki 异步 token 化）时按帧重试，不阻塞输入。
+- 编辑态：`Cmd/Ctrl+F` 打开 CodeMirror 内置搜索面板；Markdown 可视化模式不提供查找，切到源码模式后可用。
+- 范围：`file` / `text` 的代码视图；Markdown 渲染预览、SVG 渲染预览、Mermaid、图片、媒体、PDF、Office、PPTX、diff 和代码评审不提供文件内查找。
+- 状态：查找 query、当前命中索引和查找条开关只属于当前 PreviewPane 实例，不进入 side pane tab 状态、session/task runtime、协议或持久化；切换文件时重置。
+
 ## 文件与文本渲染规则
 
 ### 原生媒体控件主题

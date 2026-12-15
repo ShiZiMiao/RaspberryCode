@@ -105,6 +105,7 @@ key       := [a-z] | [0-9] | "[" | "]" | "=" | "-" | "," | "." | "/" | "\\"
 | resetZoom            | menu   | `CmdOrCtrl+0`                                                  |
 | toggleVoiceInput     | window | `CmdOrCtrl+Shift+D`（仅桌面，见 §12.7）                        |
 
+- `findInTask` 的 `CmdOrCtrl+F` 在焦点位于右侧文件区（文件树、文件预览、文件编辑态或文件 tab）时路由为文件内查找；焦点在聊天输入框等文件区外可编辑元素时仍打开任务内查找。命令表不新增第二条 `CmdOrCtrl+F` 命令，避免同键双命令。
 - `window` 通道：renderer 内 `useAppKeyboard` 分发，三端一致生效。
 - `menu` 通道：桌面应用菜单 accelerator（main 进程）；menu 通道命令在 Web/手机端设置页置灰并标注「仅桌面端生效」，window 通道命令三端全部可配置。
 - 命令表条目字段：`id`、`channel`、`defaultBindings: string[]`、`configurable`（首期全部 true，保留字段）。命令显示名走 i18n key `settings.shortcuts.command.<id>`。

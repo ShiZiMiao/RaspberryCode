@@ -118,6 +118,10 @@
 | WFE-18       | dirty                   | AI selection edit    | editor + side chat   | 选区进入对话；Agent 写回；提示刷新 | accepted       |
 | WFE-19       | clean                   | HTML edit            | HTML editor          | 进入/退出编辑；手动保存正确        | accepted       |
 | WFE-20       | clean                   | undo/redo            | editor               | CodeMirror 历史正确                | accepted       |
+| WFE-21       | clean                   | find in preview      | code file preview    | 查找条、大小写/多命中计数、跨 token Range、正则字面量、无命中、滚动、环绕、标题栏入口与聚焦、切换文件重置、高亮清除 | accepted |
+| WFE-22       | clean                   | find in editor       | code file editor     | CodeMirror 搜索面板打开/关闭       | accepted       |
+| WFE-23       | clean                   | find outside file    | closed file tab      | 回退任务内查找                     | accepted       |
+| WFE-24       | clean                   | find in markdown     | markdown preview     | 不显示查找入口；不打开文件/任务查找 | accepted       |
 
 ## Pruning Decisions
 
@@ -163,6 +167,10 @@
 | WFE-18  | 编辑器选区                  | AI 编辑 + 外部写回          | 选区后出现入口；提交后对话收到上下文；未修改时外部写回自动刷新 | UI + session + filesystem | covered |
 | WFE-19  | HTML 文件                   | 进入/退出编辑 + 保存        | 手动保存正确；返回预览后编辑器卸载      | UI + filesystem           | covered    |
 | WFE-20  | 编辑器                      | 撤销/重做                   | CodeMirror 历史正确（Windows 重做 Ctrl+Y） | UI                     | covered    |
+| WFE-21  | 代码文件预览                | Cmd/Ctrl+F + 输入查询       | 查找条打开；大小写不敏感与单行多命中计数；跨 token 命中 Range；正则元字符字面量匹配；无命中 0/0；滚动定位；Enter/Shift+Enter 环绕；标题栏入口与重新聚焦；切换文件重置；Escape 关闭并清除高亮 | UI | covered |
+| WFE-22  | 代码文件编辑态              | Cmd/Ctrl+F                  | CodeMirror 搜索面板打开；Escape 关闭 | UI | covered |
+| WFE-23  | 文件区外（关闭文件 tab）    | Cmd/Ctrl+F                  | 回退打开任务内查找，不误开文件查找 | UI | covered |
+| WFE-24  | Markdown 渲染预览           | 打开 .md + Cmd/Ctrl+F       | 不显示查找入口；不打开文件查找条或任务内查找 | UI | covered |
 
 ## Matrix Backfill
 

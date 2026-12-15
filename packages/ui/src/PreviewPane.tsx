@@ -19,6 +19,7 @@ import {
   FileCode2Icon,
   PencilIcon,
   SaveIcon,
+  SearchIcon,
 } from "lucide-react";
 import { nanoid } from "nanoid";
 import { Button } from "@/components/ui/button.js";
@@ -26,6 +27,7 @@ import { toast } from "@/components/ui/toast.js";
 import { cn } from "@/components/lib/utils.js";
 import type { FileBinaryPreview, FileMediaPreview, FileTextSlice } from "@raspberrycode/shared";
 import {
+  TID_PREVIEW_FIND_TRIGGER,
   TID_PREVIEW_PANE,
   TID_WORKSPACE_FILE_EDIT_TRIGGER,
   TID_WORKSPACE_FILE_PREVIEW_TRIGGER,
@@ -38,6 +40,7 @@ import { usePdfViewerLabels, usePptxViewerLabels } from "@/hooks/usePreviewViewe
 import {
   FILE_VIEWER_MAX_TEXT_BYTES,
   createDiffSourceFilePreviewSource,
+  inferCodeLanguage,
   inferImageMediaType,
   inferMediaPreview,
   isPdfPreviewPath,
@@ -66,10 +69,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.js";
 import { PreviewPaneContent } from "@/previewPaneContent.js";
+import { PreviewPaneFindBar } from "@/PreviewPaneFindBar.js";
+import {
+  clampCodeFindActiveIndex,
+  findCodeMatches,
+  moveCodeFindActiveIndex,
+} from "@/lib/codeFind.js";
+import { subscribeFileFindRequest } from "@/lib/fileFindRequest.js";
+import { isMermaidLanguage } from "@/lib/mermaidLanguage.js";
 import {
   isEditableFileSource,
   PreviewPaneEditorContent,
   useWorkspaceFileEditorStore,
+  type WorkspaceFileEditorHandle,
 } from "@/workspace-file-editor/index.js";
 import {
   dispatchCodeCommentAddToChat,
@@ -576,6 +588,12 @@ export function PreviewPane({
       workspaceRemoteSessionId: source.workspaceRemoteSessionId,
     };
   }, [source, sourceWorkspacePath]);
+  const editorContentRef = useRef<WorkspaceFileEditorHandle | null>(null);
+  // 文件内查找状态只属于当前 PreviewPane 实例，不进入 side pane tab 或 runtime。
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [findActiveIndex, setFindActiveIndex] = useState(-1);
+  const [findFocusRequestId, setFindFocusRequestId] = useState(0);
   const imageFileReference = useMemo(
     () =>
       resolvePreviewPaneImageFileReference(
@@ -697,6 +715,44 @@ export function PreviewPane({
   const canCreateCodeComment = Boolean(
     source?.type !== "code-review" && source?.path && sourceWorkspacePath,
   );
+  const previewTextContent =
+    source?.type === "text" ? source.content : (filePreview?.content ?? "");
+  const previewFindLanguage = useMemo(() => {
+    if (!source) {
+      return null;
+    }
+    if (source.type === "text") {
+      return source.language;
+    }
+    if (source.type === "file" && filePreview && !filePreview.isBinary) {
+      return inferCodeLanguage(source.path, filePreview.content);
+    }
+    return null;
+  }, [filePreview, source]);
+  const isSvgPreviewSource = Boolean(
+    source && (isSvgSource(source) || (source.type === "file" && isSvgFilePath(source.path))),
+  );
+  // 只有真正渲染 CodeViewer 的文本/代码视图才提供查找；渲染型 Markdown/SVG、
+  // Mermaid、图片、媒体、PDF、Office、PPTX、diff 和代码评审不在本期范围。
+  const canFindInPreview = Boolean(
+    editorMode === "preview" &&
+      previewFindLanguage &&
+      !isMermaidLanguage(previewFindLanguage) &&
+      !(previewFindLanguage === "markdown" && markdownViewMode === "preview") &&
+      !(isSvgPreviewSource && svgViewMode === "preview") &&
+      previewTextContent.length > 0 &&
+      !fileTooLarge &&
+      !(filePreview?.isBinary ?? false),
+  );
+  const canFindInEditor = Boolean(
+    editorMode === "edit" && editable && tabId && !isMarkdownFilePath(source?.path),
+  );
+  const showFindTrigger = canFindInPreview || canFindInEditor;
+  const findMatches = useMemo(
+    () => (findOpen && findQuery ? findCodeMatches(previewTextContent, findQuery) : []),
+    [findOpen, findQuery, previewTextContent],
+  );
+  const effectiveFindActiveIndex = clampCodeFindActiveIndex(findActiveIndex, findMatches.length);
   const displayOptions = useMemo(
     () =>
       getPreviewPaneDisplayOptions(source, {
@@ -820,6 +876,70 @@ export function PreviewPane({
     },
     [removeCodeCommentPreview, source, sourceWorkspacePath],
   );
+
+  const handleOpenFind = useCallback(() => {
+    if (editorMode === "edit") {
+      editorContentRef.current?.openSearch();
+      return;
+    }
+    if (!canFindInPreview) {
+      return;
+    }
+    setFindOpen(true);
+    setFindFocusRequestId((requestId) => requestId + 1);
+  }, [canFindInPreview, editorMode]);
+
+  const handleFindQueryChange = useCallback((query: string) => {
+    setFindQuery(query);
+    setFindActiveIndex(query ? 0 : -1);
+  }, []);
+
+  const handleFindMove = useCallback(
+    (direction: "previous" | "next") => {
+      setFindActiveIndex((current) =>
+        moveCodeFindActiveIndex(current, findMatches.length, direction),
+      );
+    },
+    [findMatches.length],
+  );
+
+  const handleFindClose = useCallback(() => {
+    setFindOpen(false);
+  }, []);
+
+  // 切换文件时重置查找；查找条不跨文件保留。
+  const findSourceKey = source?.path ?? source?.title ?? "";
+  useEffect(() => {
+    setFindOpen(false);
+    setFindQuery("");
+    setFindActiveIndex(-1);
+  }, [findSourceKey]);
+
+  // 进入编辑态后由 CodeMirror 搜索面板接管，预览查找条关闭。
+  useEffect(() => {
+    if (editorMode === "edit") {
+      setFindOpen(false);
+    }
+  }, [editorMode]);
+
+  // 内容不再可查找（切到 Markdown/SVG 渲染预览等）时关闭查找条。
+  useEffect(() => {
+    if (!canFindInPreview) {
+      setFindOpen(false);
+    }
+  }, [canFindInPreview]);
+
+  // Cmd/Ctrl+F 在文件区被路由到这里：预览态打开查找条，编辑态打开 CodeMirror 搜索面板。
+  useEffect(() => {
+    if (!tabId) {
+      return;
+    }
+    return subscribeFileFindRequest((requestedTabId) => {
+      if (requestedTabId === tabId) {
+        handleOpenFind();
+      }
+    });
+  }, [handleOpenFind, tabId]);
 
   const rememberScrollMetrics = useCallback(() => {
     const metrics = readPreviewPaneScrollMetrics(scrollContainerRef.current);
@@ -1645,6 +1765,20 @@ export function PreviewPane({
       </div>
 
       <div className="flex shrink-0 pr-1.5 items-center gap-2">
+        {showFindTrigger ? (
+          <Button
+            type="button"
+            size="icon-md"
+            variant="ghost"
+            className="shrink-0 text-foreground-subtle hover:text-foreground"
+            data-testid={TID_PREVIEW_FIND_TRIGGER}
+            onClick={handleOpenFind}
+            title={intl.formatMessage({ id: "previewFind.trigger" })}
+            aria-label={intl.formatMessage({ id: "previewFind.trigger" })}
+          >
+            <SearchIcon className="size-3.5" />
+          </Button>
+        ) : null}
         {editable && editorMode === "preview" ? (
           <Button
             type="button"
@@ -1762,11 +1896,43 @@ export function PreviewPane({
     <aside
       data-testid={TID_PREVIEW_PANE}
       className="flex h-full flex-col overflow-hidden bg-background"
+      tabIndex={-1}
+      onPointerDown={(event) => {
+        // 预览正文不是可聚焦元素；点击后把焦点收进 pane，Cmd/Ctrl+F 才能按焦点路由到文件查找。
+        const target = event.target;
+        if (!(target instanceof Element)) {
+          return;
+        }
+        if (
+          target.closest("button, input, textarea, select, a, [contenteditable='true'], .cm-editor")
+        ) {
+          return;
+        }
+        event.currentTarget.focus({ preventScroll: true });
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && findOpen) {
+          event.preventDefault();
+          setFindOpen(false);
+        }
+      }}
     >
       {headerContainer ? createPortal(header, headerContainer) : header}
+      {findOpen && editorMode === "preview" ? (
+        <PreviewPaneFindBar
+          query={findQuery}
+          activeIndex={effectiveFindActiveIndex}
+          matchCount={findMatches.length}
+          focusRequestId={findFocusRequestId}
+          onQueryChange={handleFindQueryChange}
+          onMove={handleFindMove}
+          onClose={handleFindClose}
+        />
+      ) : null}
       <div className="min-h-0 flex-1">
         {renderHeavyContent && editorMode === "edit" && editable && tabId && editorSource ? (
           <PreviewPaneEditorContent
+            ref={editorContentRef}
             tabId={tabId}
             source={editorSource}
             fileService={fileService}
@@ -1847,6 +2013,9 @@ export function PreviewPane({
             scrollContainerRef={scrollContainerRef}
             appliedFocusRequestId={appliedFocusRequestId}
             onFocusRequestApplied={onFocusRequestApplied}
+            findQuery={findOpen ? findQuery : ""}
+            findMatches={findMatches}
+            findActiveIndex={effectiveFindActiveIndex}
           />
         ) : (
           <PreviewPaneDeferredHeavyContent style={deferredBodyStyle} />

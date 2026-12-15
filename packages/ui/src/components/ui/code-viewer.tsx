@@ -23,8 +23,10 @@ import type { BundledTheme } from "shiki";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
 import { Textarea } from "@/components/ui/textarea.js";
+import type { CodeFindMatch } from "@/lib/codeFind.js";
 import type { CodeCommentPreview, CodeCommentRange } from "@/lib/codeCommentContext.js";
 import { isDarkCodePreviewTheme } from "@/lib/codePreviewPreferences.js";
+import { getCssHighlightSupport } from "@/lib/cssHighlights.js";
 import { DIFFS_PREFERRED_HIGHLIGHTER } from "@/lib/diffsHighlighterEngine.js";
 import {
   formatCommandShortcutLabel,
@@ -85,6 +87,10 @@ export interface CodeViewerProps extends HTMLAttributes<HTMLDivElement> {
   }) => void;
   onDeleteCodeComment?: (commentId: string) => void;
   scrollContainerRef?: Ref<HTMLDivElement>;
+  /** 文件内查找：查询词、命中列表和当前命中索引；缺省时不注册任何高亮。 */
+  findQuery?: string;
+  findMatches?: readonly CodeFindMatch[];
+  findActiveIndex?: number;
 }
 
 export function resolveCodeViewerColorScheme(theme?: BundledTheme): "light" | "dark" {
@@ -375,6 +381,92 @@ export function findCodeViewerCommentElement(
   return null;
 }
 
+const EMPTY_CODE_FIND_MATCHES: readonly CodeFindMatch[] = [];
+
+let codeViewerFindHighlightSequence = 0;
+
+/** 每个 CodeViewer 实例使用独立的 highlight 名称，避免聊天代码块之间互相染色。 */
+function createCodeViewerFindHighlightNames(): { all: string; active: string } {
+  codeViewerFindHighlightSequence += 1;
+  const base = `raspberrycode-code-find-${codeViewerFindHighlightSequence}`;
+  return { all: base, active: `${base}-active` };
+}
+
+/**
+ * ::highlight() 规则必须位于 Shadow Root 自己的样式表里，才能命中 @pierre/diffs
+ * 渲染的代码文本；这里随 unsafeCSS 注入，颜色走应用 token。
+ */
+function codeViewerFindHighlightCss(names: { all: string; active: string }): string {
+  return [
+    `::highlight(${names.all}){background-color:var(--color-find-highlight,#fde68a);color:var(--color-foreground);}`,
+    `::highlight(${names.active}){background-color:var(--color-find-highlight-active,#facc15);color:var(--color-foreground);}`,
+  ].join("");
+}
+
+/** 把源码行内偏移映射到 Shadow DOM 文本节点，生成可注册的 Range。 */
+function createCodeViewerFindRange(root: ParentNode, match: CodeFindMatch): Range | null {
+  const line = findCodeViewerLineElement(root, match.line);
+  if (!line) {
+    return null;
+  }
+
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  let offset = 0;
+  let startNode: Text | null = null;
+  let startOffset = 0;
+  let endNode: Text | null = null;
+  let endOffset = 0;
+  const matchEnd = match.column + match.length;
+
+  while (node) {
+    const text = node as Text;
+    const length = text.data.length;
+    if (!startNode && match.column < offset + length) {
+      startNode = text;
+      startOffset = match.column - offset;
+    }
+    if (startNode && matchEnd <= offset + length) {
+      endNode = text;
+      endOffset = matchEnd - offset;
+      break;
+    }
+    offset += length;
+    node = walker.nextNode();
+  }
+
+  if (!startNode || !endNode) {
+    return null;
+  }
+  const range = document.createRange();
+  range.setStart(startNode, startOffset);
+  range.setEnd(endNode, endOffset);
+  return range;
+}
+
+/** 命中已在可视区时不滚动；否则把命中居中，避免每次输入都抖动。 */
+function scrollCodeViewerFindRangeIntoView(container: HTMLElement, range: Range): void {
+  const rangeRect = range.getBoundingClientRect();
+  const containerRect = container.getBoundingClientRect();
+  if (rangeRect.width === 0 && rangeRect.height === 0) {
+    return;
+  }
+
+  const verticalPadding = 24;
+  if (rangeRect.top < containerRect.top + verticalPadding) {
+    container.scrollTop -= containerRect.top + verticalPadding - rangeRect.top;
+  } else if (rangeRect.bottom > containerRect.bottom - verticalPadding) {
+    container.scrollTop += rangeRect.bottom - (containerRect.bottom - verticalPadding);
+  }
+
+  const horizontalPadding = 24;
+  if (rangeRect.left < containerRect.left + horizontalPadding) {
+    container.scrollLeft -= containerRect.left + horizontalPadding - rangeRect.left;
+  } else if (rangeRect.right > containerRect.right - horizontalPadding) {
+    container.scrollLeft += rangeRect.right - (containerRect.right - horizontalPadding);
+  }
+}
+
 function createCodeViewerFile(params: {
   code: string;
   enableSyntaxHighlighting: boolean;
@@ -594,11 +686,20 @@ export function CodeViewer({
   onSubmitCodeComment,
   onDeleteCodeComment,
   scrollContainerRef,
+  findQuery = "",
+  findMatches = EMPTY_CODE_FIND_MATCHES,
+  findActiveIndex = -1,
   className,
   style,
   ...props
 }: CodeViewerProps) {
   const viewerRef = useRef<HTMLDivElement>(null);
+  const findHighlightNamesRef = useRef<{ all: string; active: string } | null>(null);
+  if (findHighlightNamesRef.current === null) {
+    findHighlightNamesRef.current = createCodeViewerFindHighlightNames();
+  }
+  const findHighlightNames = findHighlightNamesRef.current;
+  const findHighlightCss = findQuery ? codeViewerFindHighlightCss(findHighlightNames) : "";
   const [activeDraftRange, setActiveDraftRange] = useState<CodeCommentRange | null>(null);
   const [draftText, setDraftText] = useState("");
   const canCreateComment = Boolean(onSubmitCodeComment);
@@ -863,6 +964,101 @@ export function CodeViewer({
     focusedStartLine,
     focusRequestId,
   ]);
+  // 文件内查找：命中高亮注册在 document 级 HighlightRegistry，Range 指向 Shadow DOM 文本。
+  // @pierre/diffs 的代码行异步渲染，未就绪时按帧重试；渲染完成后由 MutationObserver 重新注册。
+  useEffect(() => {
+    const container = viewerRef.current;
+    const support = getCssHighlightSupport();
+    if (!container || !support) {
+      return;
+    }
+    if (!findQuery || findMatches.length === 0) {
+      support.registry.delete(findHighlightNames.all);
+      support.registry.delete(findHighlightNames.active);
+      return;
+    }
+
+    let disposed = false;
+    let frame = 0;
+    let attempts = 0;
+    const observers: MutationObserver[] = [];
+    const observedRoots = new WeakSet<Node>();
+    const scrollKey = `${findQuery}\u0000${findActiveIndex}\u0000${file.cacheKey}`;
+    let scrolledKey: string | null = null;
+
+    const observeRoot = (root: ParentNode) => {
+      if (observedRoots.has(root)) {
+        return;
+      }
+      observedRoots.add(root);
+      const observer = new MutationObserver(schedule);
+      observer.observe(root, { childList: true, subtree: true });
+      observers.push(observer);
+    };
+
+    const apply = () => {
+      if (disposed) {
+        return;
+      }
+      const ranges: Range[] = [];
+      let activeRange: Range | null = null;
+      for (let index = 0; index < findMatches.length; index += 1) {
+        const match = findMatches[index];
+        if (!match) {
+          continue;
+        }
+        const range = createCodeViewerFindRange(container, match);
+        if (!range) {
+          continue;
+        }
+        ranges.push(range);
+        if (index === findActiveIndex) {
+          activeRange = range;
+        }
+      }
+      if (ranges.length === 0) {
+        attempts += 1;
+        if (attempts < 60) {
+          schedule();
+        }
+        return;
+      }
+      support.registry.set(findHighlightNames.all, new support.Highlight(...ranges));
+      support.registry.set(
+        findHighlightNames.active,
+        new support.Highlight(...(activeRange ? [activeRange] : [])),
+      );
+      if (activeRange && scrolledKey !== scrollKey) {
+        scrollCodeViewerFindRangeIntoView(container, activeRange);
+        scrolledKey = scrollKey;
+      }
+      observeRoot(container);
+      walkShadowRoots(container, observeRoot);
+    };
+
+    function schedule() {
+      if (frame || disposed) {
+        return;
+      }
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        apply();
+      });
+    }
+
+    apply();
+    return () => {
+      disposed = true;
+      if (frame) {
+        window.cancelAnimationFrame(frame);
+      }
+      for (const observer of observers) {
+        observer.disconnect();
+      }
+      support.registry.delete(findHighlightNames.all);
+      support.registry.delete(findHighlightNames.active);
+    };
+  }, [file.cacheKey, findActiveIndex, findHighlightNames, findMatches, findQuery]);
   // 依赖是 CSS 字符串（内容）而不是数组引用：调用方每次渲染给一个新数组时，options 不该跟着换（File 会重排）。
   const markedLinesCss = codeViewerMarkedLinesCss(markedLines);
   // 文件链接第一段以外的段。用户拖选写评论时选中样式让给草稿，这些段也一起撤掉，避免只剩部分段高亮。
@@ -900,12 +1096,14 @@ export function CodeViewer({
       onGutterUtilityClick: canUseCommentGutterUtility ? handleGutterUtilitySelection : undefined,
       // 内建 comment + 默认贴在行号右侧，用户拖拽时容易和代码起点混在一起。
       // 这里只调整 Shadow DOM 内 gutter utility 的位置，不接管 pointer 事件，避免破坏多行拖拽 range。
-      unsafeCSS: CODE_VIEWER_UNSAFE_CSS + markedLinesCss + extraSelectedLinesCss,
+      unsafeCSS:
+        CODE_VIEWER_UNSAFE_CSS + markedLinesCss + extraSelectedLinesCss + findHighlightCss,
     }),
     [
       canUseCommentGutterUtility,
       canUseCommentLineSelection,
       extraSelectedLinesCss,
+      findHighlightCss,
       handleGutterUtilitySelection,
       handleLineSelectionEnd,
       markedLinesCss,

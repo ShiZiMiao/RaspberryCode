@@ -20,6 +20,7 @@ import { DiffViewer } from "@/components/ui/diff-viewer.js";
 import type { PdfViewerLabels, PdfViewerSource } from "@/components/ui/pdf-viewer.js";
 import type { PptxPreviewViewerLabels } from "@/components/ui/pptx-preview-viewer.js";
 import type { CodeCommentPreview, CodeCommentRange } from "@/lib/codeCommentContext.js";
+import type { CodeFindMatch } from "@/lib/codeFind.js";
 import type { Theme } from "@/useTheme.js";
 import type { OfficeFilePreviewKind } from "@/lib/officeFilePreview.js";
 import { PreviewPaneOfficeContent } from "@/previewPaneOfficeContent.js";
@@ -79,6 +80,10 @@ interface PreviewPaneContentProps {
   scrollContainerRef?: Ref<HTMLDivElement>;
   appliedFocusRequestId?: string;
   onFocusRequestApplied?: (requestId: string) => void;
+  /** 文件内查找：命中列表与当前命中索引；缺省时不注册高亮。 */
+  findQuery?: string;
+  findMatches?: readonly CodeFindMatch[];
+  findActiveIndex?: number;
 }
 
 function isSvgPath(path?: string): boolean {
@@ -161,6 +166,9 @@ export function PreviewPaneContent({
   scrollContainerRef,
   appliedFocusRequestId,
   onFocusRequestApplied,
+  findQuery,
+  findMatches,
+  findActiveIndex,
 }: PreviewPaneContentProps) {
   const { intl } = useRaspberryCodeIntl();
   const fileMissingMessage = intl.formatMessage({ id: "codeViewer.fileMissing" });
@@ -274,6 +282,9 @@ export function PreviewPaneContent({
         onDeleteCodeComment={onDeleteCodeComment}
         onScroll={onScroll}
         scrollContainerRef={scrollContainerRef}
+        findQuery={findQuery}
+        findMatches={findMatches}
+        findActiveIndex={findActiveIndex}
       />
     );
   }
@@ -525,6 +536,9 @@ export function PreviewPaneContent({
       onDeleteCodeComment={source.type === "code-review" ? undefined : onDeleteCodeComment}
       onScroll={onScroll}
       scrollContainerRef={scrollContainerRef}
+      findQuery={findQuery}
+      findMatches={findMatches}
+      findActiveIndex={findActiveIndex}
     />
   );
 }

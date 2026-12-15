@@ -107,4 +107,6 @@ export interface WorkspaceFileEditorHandle {
   getContent(): string;
   setContent(content: string): void;
   isDirty(): boolean;
+  /** 打开 CodeMirror 内置搜索面板；编辑器未挂载（如 Markdown 可视化模式）时无操作。 */
+  openSearch(): void;
 }

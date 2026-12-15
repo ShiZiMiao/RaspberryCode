@@ -76,6 +76,11 @@ import type {
   ConversationFindMatchState,
 } from "@/v4/legacyChatViewTypes.js";
 import { getActiveSidePaneTab } from "@/lib/workspaceSidePane.js";
+import {
+  isFileFindShortcutTarget,
+  requestFileFind,
+  trackFileFindPointerDown,
+} from "@/lib/fileFindRequest.js";
 import { logger } from "@/logger.js";
 import { taskListE2EActions } from "@/lib/taskListE2EActions.js";
 import {
@@ -952,11 +957,30 @@ export function App({
   const canPrimaryNavigationBack = workspaceMainView === "plugin-store" || canTaskNavBack;
   const shellPanelIds = useMemo(() => ["sidebar", "content"], []);
 
+  // 文件树行、预览正文和文件 tab 都不是可聚焦元素，单看 activeElement 无法判断
+  // 用户是否正在操作文件；记录最近一次指针落点，供 Cmd/Ctrl+F 路由到文件内查找。
+  useEffect(() => {
+    const handlePointerDown = (event: PointerEvent) => trackFileFindPointerDown(event);
+    window.addEventListener("pointerdown", handlePointerDown, true);
+    return () => window.removeEventListener("pointerdown", handlePointerDown, true);
+  }, []);
+
   useAppKeyboard({
     openCommandCenter: handleOpenQuickPick,
     // 打开设置页：与设置入口按钮共用 tabStore.openSettingsTab；默认 ⌘,/Ctrl+,（系统惯例）
     openSettings: openSettingsTab,
-    findInTask: handleOpenTaskFind,
+    // Cmd/Ctrl+F 是上下文命令：焦点在右侧文件区时查找文件，否则查找对话。
+    findInTask: (event) => {
+      if (
+        isSidePaneOpen &&
+        activeSidePaneTab &&
+        isFileFindShortcutTarget(event.target, activeSidePaneTab)
+      ) {
+        requestFileFind(activeSidePaneTab.id);
+        return;
+      }
+      handleOpenTaskFind();
+    },
     toggleSidebar: () => runVisibleWorkspaceCommand(handleToggleSidebar),
     switchTheme: handleSwitchTheme,
     toggleTerminal: () => runVisibleWorkspaceCommand(handleToggleTerminalIfWritable),

@@ -153,6 +153,7 @@ export function FileManagerPane({
       ref={containerRef}
       className="@container flex h-full min-h-0 min-w-0 flex-col"
       data-file-manager-pane
+      data-file-find-scope=""
     >
       <div className="flex h-10 shrink-0 items-center border-b border-border bg-surface/30">
         {canNavigate ? (

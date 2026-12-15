@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
+import { openSearchPanel } from "@codemirror/search";
 import { EditorView, keymap } from "@codemirror/view";
 import { Sparkles } from "lucide-react";
 import {
@@ -183,6 +184,12 @@ export const WorkspaceFileEditor = forwardRef<WorkspaceFileEditorHandle, Workspa
           suppressChangeRef.current = false;
         },
         isDirty: () => (viewRef.current?.state.doc.toString() ?? "") !== initialContentRef.current,
+        openSearch: () => {
+          const view = viewRef.current;
+          if (view) {
+            openSearchPanel(view);
+          }
+        },
       }),
       [],
     );
