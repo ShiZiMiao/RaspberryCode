@@ -149,7 +149,7 @@ gh release upload v<version> --repo ShiZiMiao/RaspberryCode \
   packages/desktop/mock-cdn/releases/<version>/source-server-release.json \
   packages/desktop/mock-cdn/releases/<version>/raspberrycode-server-*
 
-# 4. R2 同步为后续备选，当前不需要执行；发版后 Worker 镜像会自动代理 GitHub Release。
+# 4. R2 同步为后续备选，当前不需要执行；发版后自建镜像会自动代理 GitHub Release。
 ```
 
 ### 下载镜像
@@ -164,12 +164,13 @@ gh release upload v<version> --repo ShiZiMiao/RaspberryCode \
 **默认镜像的唯一事实源**：`packages/shared/src/client-update/contract.ts` 的
 `DEFAULT_UPDATE_MIRROR_PREFIX`（`https://ghm.shizimiao.cc.cd/`）。两边都从这里取，改一处即两边生效。
 
-当前默认源是**自建 Cloudflare Worker 镜像**（2026-12-02 已优化）：
+当前默认源是**自建 Oracle nginx 镜像**（2026-12-14 已升级）：
 
-- `releases.atom` 边缘缓存 60s；
-- `releases/latest` 对 `Accept: application/json` 返回 `{ tag_name }`；
-- `latest*.yml` / `source-server-release.json` 内部跟随 302 并缓存 24h；
-- release 资产内部跟随 302，直接返回 206/200，并用稳定 cacheKey 缓存 1h。
+- `releases.atom` 直接 200，`Cache-Control: public, max-age=120`，命中服务端缓存时 `X-Mirror-Cache: HIT`；
+- `releases/latest` 对 `Accept: application/json` 直接 200 返回 JSON（含 `tag_name`），`max-age=60`；
+- `latest*.yml` / `source-server-release.json` 直接 200，`max-age=120`；
+- release 资产直接 206/200，`Cache-Control: public, max-age=31536000, immutable`；
+  元数据与 blockmap 命中 `X-Mirror-Cache: HIT`，大资产当前为 `STREAM`（未落盘缓存）。
 
 GitHub Releases 继续发布，作为发布事实源、手动下载页与直连兜底。
 

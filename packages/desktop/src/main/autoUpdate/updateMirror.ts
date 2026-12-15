@@ -16,8 +16,8 @@
  *  2. 镜像失败 → 直连（空前缀，行为与改造前一致）
  *  3. 直连也失败 → 进入 manual-required，UI 提供「手动下载」把 release 页交给浏览器
  *
- * 默认镜像固定为自建 Cloudflare Worker `https://ghm.shizimiao.cc.cd/`
- * （2026-12-02 已优化：release 元数据/资产边缘缓存、`releases/latest` JSON 兼容）。
+ * 默认镜像为自建 Oracle nginx 镜像 `https://ghm.shizimiao.cc.cd/`
+ * （2026-12-14 已升级：元数据/blockmap 服务端缓存、`releases/latest` JSON 直出）。
  * GitHub Releases 继续发布并作为直连兜底。镜像前缀仍可由 setting.json 的
  * `updateMirrorPrefix` 覆盖或设为空串（只走直连），无需发版；覆盖值同样必须是路径式镜像根。
  *
@@ -204,4 +204,64 @@ export class UpdateDownloadFallback {
   resetAttemptKey(version: string): void {
     this.attemptKey = buildDownloadAttemptKey(version);
   }
+}
+
+// ---------------------------------------------------------------------------
+// 慢速降级判据（spec 产品规则 10「慢速降级」）
+// ---------------------------------------------------------------------------
+
+/** 下载开始后 8s 内没有收到任何字节，视为首字节超时。 */
+export const SLOW_DOWNLOAD_FIRST_BYTE_TIMEOUT_MS = 8_000;
+/** 前 3 秒是判断“镜像是否明显偏慢”的观察窗口。 */
+export const SLOW_DOWNLOAD_EARLY_WINDOW_MS = 3_000;
+/** 观察窗口内的最低平均速率；低于它切下一级。 */
+export const SLOW_DOWNLOAD_MIN_EARLY_SPEED_BYTES_PER_SEC = 150 * 1024;
+/** 收到这么多字节且速率达标后，才锁定当前路线。 */
+export const SLOW_DOWNLOAD_CONFIRM_BYTES = 1 * 1024 * 1024;
+/** 连续 10s 没有新进度，视为卡死。 */
+export const SLOW_DOWNLOAD_STALL_TIMEOUT_MS = 10_000;
+
+export type DownloadHealth = "ok" | "first-byte-timeout" | "slow" | "stalled";
+
+export interface DownloadHealthInput {
+  /** 下载开始到现在的毫秒数。 */
+  elapsedMs: number;
+  /** 已传输字节数。 */
+  transferredBytes: number;
+  /** 距离上一次进度事件的毫秒数。 */
+  msSinceLastProgress: number;
+}
+
+/**
+ * 判断当前下载是否应继续留在镜像路线。
+ *
+ * 只负责“是否放弃”，不负责锁定路线；锁定由 shouldConfirmDownloadRoute 决定。
+ * 判据顺序：首字节超时 → 卡死 → 早期速率。
+ */
+export function evaluateDownloadHealth(input: DownloadHealthInput): DownloadHealth {
+  const { elapsedMs, transferredBytes, msSinceLastProgress } = input;
+  if (transferredBytes <= 0) {
+    return elapsedMs >= SLOW_DOWNLOAD_FIRST_BYTE_TIMEOUT_MS ? "first-byte-timeout" : "ok";
+  }
+  if (msSinceLastProgress >= SLOW_DOWNLOAD_STALL_TIMEOUT_MS) return "stalled";
+  if (elapsedMs >= SLOW_DOWNLOAD_EARLY_WINDOW_MS) {
+    const bytesPerSec = (transferredBytes * 1000) / elapsedMs;
+    if (bytesPerSec < SLOW_DOWNLOAD_MIN_EARLY_SPEED_BYTES_PER_SEC) return "slow";
+  }
+  return "ok";
+}
+
+/**
+ * 是否已收到足够数据且速率达标，可以锁定当前路线。
+ *
+ * 为什么不能“收到第一个字节就锁定”：镜像可能以 50KB/s 缓慢吐字节，
+ * 一旦锁定就不会再降级，用户只能干等（2026-12-14 实测）。
+ */
+export function shouldConfirmDownloadRoute(input: DownloadHealthInput): boolean {
+  if (input.transferredBytes < SLOW_DOWNLOAD_CONFIRM_BYTES) return false;
+  if (input.elapsedMs <= 0) return false;
+  return (
+    (input.transferredBytes * 1000) / input.elapsedMs >=
+    SLOW_DOWNLOAD_MIN_EARLY_SPEED_BYTES_PER_SEC
+  );
 }

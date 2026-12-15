@@ -86,8 +86,8 @@ export const DEFAULT_UPDATE_FEED_GITHUB = {
 /**
  * 默认更新镜像前缀——**两条下载链路的唯一事实源**。
  *
- * 当前默认源是自建 Cloudflare Worker 镜像 `https://ghm.shizimiao.cc.cd/`
- * （2026-12-02 已优化：release 元数据/资产边缘缓存、`releases/latest` JSON 兼容）。
+ * 当前默认源是自建 Oracle nginx 镜像 `https://ghm.shizimiao.cc.cd/`
+ * （2026-12-14 已升级：元数据/blockmap 服务端缓存、`releases/latest` JSON 直出）。
  * GitHub Releases 继续发布，作为发布事实源、手动下载页与直连兜底。
  *
  * 形态是「路径式」：镜像保留 GitHub 的 `<owner>/<repo>/...` 路径，只替换源站，

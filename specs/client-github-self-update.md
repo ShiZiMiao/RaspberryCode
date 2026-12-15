@@ -1,4 +1,4 @@
-# 客户端自更新（Worker 镜像分发，GitHub Releases 发布与直连兜底）
+# 客户端自更新（自建镜像分发，GitHub Releases 发布与直连兜底）
 
 ## 背景
 
@@ -6,7 +6,7 @@
 自定义 provider，携带灰度通道（stable/preview）与强更门禁，随订阅体系一并拆除
 （`4eae94cc` 拆除自动更新/强更门禁，`4d5afb0f` 清除残留与构建期开关，`8884a611` 拆除更新 UI）。
 
-现恢复客户端更新功能，更新分发源改为 **自建 Cloudflare Worker 镜像**（electron-updater 内置
+现恢复客户端更新功能，更新分发源改为 **自建 Oracle nginx 镜像**（electron-updater 内置
 `github` provider + 路径式源站重写），GitHub Releases 继续作为发布事实源、手动下载页与
 直连兜底，不再依赖厂商服务端 manifest、灰度通道和强更门禁。默认交互为**静默自动更新**：
 「自动更新」开关默认开启，启动检查、后台差量下载、退出安装、下次启动生效；
@@ -16,7 +16,7 @@
 
 ## 产品规则
 
-1. **更新源**：自建 Cloudflare Worker 镜像（默认 `https://ghm.shizimiao.cc.cd/`），
+1. **更新源**：自建 Oracle nginx 镜像（默认 `https://ghm.shizimiao.cc.cd/`），
    GitHub Releases 继续发布并作为直连兜底。更新源仓库固定为 `ShiZiMiao/RaspberryCode`，
    设置页不提供 owner/repo 修改入口（2026-12-02 取消自定义更新源）。只消费正式 release，
    忽略 draft 与 prerelease。镜像路径不存在时自动降级到 GitHub 直连。
@@ -74,7 +74,7 @@
      因此通过 `scripts/patch-nsis-assisted-installer.mjs` 在打包期给该页补同一个宏
      （`${isUpdated}` 为真时 Abort），打包结束后恢复上游模板。
      该 patch 锚点匹配失败时安全降级（不改文件），不阻断构建。
-9. **中立性**：更新链路无遥测上报、无强更、无灰度；自建 Worker 镜像与
+9. **中立性**：更新链路无遥测上报、无强更、无灰度；自建镜像与
    GitHub 仓库地址仅作为分发/发布源，不引入其他外部服务。
 10. **下载镜像与三级回退**：
     - **动机**：GitHub Releases 的元数据与下载域名在部分网络下不可用或极慢。
@@ -84,12 +84,14 @@
     - **路线顺序**：`mirror`（默认 `https://ghm.shizimiao.cc.cd/`，**路径式**形态：
       `https://<mirror>/<owner>/<repo>/...`）
       → `direct`（GitHub 原站直连，等同改造前行为）→ `manual`（不再自动下载，UI 给「手动下载」）。
-    - **默认镜像固定为自建 Cloudflare Worker**（2026-12-02 已优化）：
-      - `releases.atom` 边缘缓存 60s；
-      - `releases/latest` 对 `Accept: application/json` 返回 `{ tag_name }`，修复
-        electron-updater 拿到 302/HTML 的问题；
-      - `latest*.yml` / `source-server-release.json` 内部跟随 302 并缓存 24h；
-      - release 资产内部跟随 302，直接返回 206/200，并用稳定 cacheKey 缓存 1h。
+    - **默认镜像为自建 Oracle nginx 镜像**（2026-12-14 已升级；不再是 Cloudflare Worker）：
+      - `releases.atom` 直接 200，`Cache-Control: public, max-age=120`，命中服务端缓存时
+        `X-Mirror-Cache: HIT`；
+      - `releases/latest` 对 `Accept: application/json` 直接 200 返回 JSON（当前为完整
+        GitHub API 对象，含 `tag_name`），`Cache-Control: public, max-age=60`；
+      - `latest*.yml` / `source-server-release.json` 直接 200，`Cache-Control: public, max-age=120`；
+      - release 资产直接 206/200，`Cache-Control: public, max-age=31536000, immutable`；
+        元数据与 blockmap 命中 `X-Mirror-Cache: HIT`，大资产当前为 `STREAM`（未落盘缓存）。
       GitHub Releases 继续发布，作为发布事实源、手动下载页与直连兜底。
     - **重写范围**：`mirror` 阶段拦截 **`github.com` 全站**请求（不再只限
       `/releases/download/`），以同时覆盖 `releases.atom` 与 `releases/latest`。
@@ -107,7 +109,16 @@
       但它们面对的是同一个网络问题、同一批镜像。各维护一份必然出现
       「客户端已切到新镜像、远程升级还在用旧镜像」的错位。
     - **触发降级**：检查阶段与下载阶段的失败都参与降级（检查失败不再只报错，
-      而是换下一级重试）；但一旦收到有效字节即锁定当前路线，避免中途换源拼坏文件。
+      而是换下一级重试）。
+    - **慢速降级（2026-12-14 新增）**：镜像“能连但很慢”时不能一直占着路线。
+      下载阶段由看门狗按以下判据决定是否切下一级：
+      - 首字节超时 8s（下载开始后 8s 内没有收到任何字节）；
+      - 前 3 秒平均速率 < 150KB/s；
+      - 连续 10s 没有新的进度。
+      只有收到 ≥1MB 且平均速率 ≥150KB/s 后才 `markSucceeded()` 锁定路线；
+      慢速降级不是用户取消，必须保留已推进的路线并自动重试下一级。
+      注意：直连 GitHub 在部分网络下也可能只有 30–50KB/s，慢速降级只能避免
+      “镜像卡死”，不能保证切过去一定更快。
     - **实现位置**：不改 electron-updater 内部（其下载 URL 由 baseUrl 拼装，`resolveFiles`
       私有、`createClient` 不可注入，无法靠配置接入路径前缀式镜像）。改在 Electron
       `session.webRequest.onBeforeRequest` 重写请求。

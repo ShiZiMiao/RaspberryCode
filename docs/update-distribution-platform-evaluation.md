@@ -17,10 +17,10 @@
 > **当前状态（2026-11-23）**：已实施镜像方案（gh-proxy.com，前缀可配置），
 > CNB 作为备用路线记录、暂未接入。见第九章。
 >
-> **2026-12-02 决策**：R2 暂缓，当前继续使用**自建 Cloudflare Worker 镜像**
-> （`https://ghm.shizimiao.cc.cd/`）。同日已完成 Worker 优化：release 元数据/资产边缘缓存、
-> `releases/latest` JSON 兼容、release 资产内部跟随 302。R2 作为后续备选，
-> `scripts/publish-r2.mjs` 已预留但当前未启用。见 `specs/client-github-self-update.md` 产品规则 10。
+> **2026-12-02 决策**：R2 暂缓，当前继续使用自建镜像（`https://ghm.shizimiao.cc.cd/`）。
+> **2026-12-14 更新**：镜像已从 Cloudflare Worker 迁移到自建 Oracle nginx（Azure Blob + Fastly 回源），
+> 元数据/blockmap 命中服务端缓存，`releases/latest` 直接返回 JSON；大资产当前为 `STREAM`（未落盘缓存）。
+> R2 作为后续备选，`scripts/publish-r2.mjs` 已预留但当前未启用。见 `specs/client-github-self-update.md` 产品规则 10。
 
 ## 一、硬指标定义
 

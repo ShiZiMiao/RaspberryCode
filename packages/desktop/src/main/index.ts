@@ -1941,7 +1941,7 @@ app.whenReady().then(async () => {
         session: updaterSession,
         getRoute: getUpdateDownloadRoute,
         // 前缀不在这里写死：从 setting.json 读，运行期可切换。
-        // 默认源是自建 Worker 镜像，但镜像生命周期与网络可达性不受客户端控制，
+        // 默认源是自建镜像，但镜像生命周期与网络可达性不受客户端控制，
         // 写死会导致镜像失效时必须发版才能修。
         getMirrorPrefix: getUpdateMirrorPrefix,
       });

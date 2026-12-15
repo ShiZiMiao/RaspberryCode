@@ -2,10 +2,10 @@
 /**
  * 把 GitHub Release 资产同步到 Cloudflare R2（spec：specs/client-github-self-update.md 产品规则 10）。
  *
- * **当前未启用**：R2 后续接入时使用；当前默认分发源是自建 Worker 镜像
+ * **当前未启用**：R2 后续接入时使用；当前默认分发源是自建镜像
  * `https://ghm.shizimiao.cc.cd/`，发版不需要执行本脚本。
  *
- * 背景：R2 接入后，客户端默认更新源会从自建 Worker 镜像切到 R2
+ * 背景：R2 接入后，客户端默认更新源会从自建镜像切到 R2
  * （`https://dl.shizimiao.cc.cd/`），GitHub Releases 继续发布，作为发布事实源、
  * 手动下载页与直连兜底。客户端仍用 electron-updater 的 github provider，只是把
  * `github.com/<owner>/<repo>/...` 重写到 R2 的同构路径，因此 R2 上必须同时存在：

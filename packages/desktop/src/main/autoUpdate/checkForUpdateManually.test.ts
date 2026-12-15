@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   __setCheckTimeoutForTesting,
   checkForUpdateManually,
+  downloadAvailableUpdate,
   initAutoUpdateService,
 } from "./index.js";
 import type { AutoUpdaterLike, SettingServiceLike } from "./contract.js";
@@ -251,6 +252,76 @@ describe("自动下载空窗期的手动检查语义", () => {
     expect(result.kind).toBe("available");
     if (result.kind === "available") {
       expect(result.version).toBe("0.2.4");
+    }
+  });
+});
+
+/**
+ * 慢速降级（spec 产品规则 10，2026-12-14）。
+ *
+ * 背景：镜像“能连但很慢”时，旧实现收到第一个字节就 markSucceeded，
+ * 用户只能干等，永远不会切直连。看门狗按首字节超时 / 前 3 秒速率 / 卡死
+ * 三个判据切下一级；这里锁定“前 3 秒低于 150KB/s 会切 direct 并重试”。
+ */
+describe("慢速降级（下载看门狗）", () => {
+  it("镜像前 3 秒速率低于 150KB/s 时切直连并重试", async () => {
+    vi.useFakeTimers();
+    try {
+      const handlers: {
+        available?: (info: unknown) => void;
+        progress?: (progress: unknown) => void;
+      } = {};
+      let downloadCalls = 0;
+      const updater = createFakeUpdater({
+        // 下载挂起不返回：模拟“连接已建立但速度很慢”的下载中状态。
+        downloadUpdate: () => {
+          downloadCalls += 1;
+          return new Promise(() => {});
+        },
+        on: ((event: string, listener: (payload: unknown) => void) => {
+          if (event === "update-available") handlers.available = listener;
+          if (event === "download-progress") handlers.progress = listener;
+          return undefined;
+        }) as AutoUpdaterLike["on"],
+      });
+      initAutoUpdateService({
+        settingService: createFakeSettingService(),
+        updater,
+        isPackaged: true,
+        currentVersion: "0.2.3",
+        silentCheckDelayMs: 999_999,
+      });
+
+      handlers.available?.({
+        version: "0.3.0",
+        releaseName: "v0.3.0",
+        releaseNotes: "fix",
+      });
+      downloadAvailableUpdate("test");
+      expect(downloadCalls).toBe(1);
+
+      // 3 秒内只传 100KB（约 33KB/s），低于 150KB/s 阈值。
+      handlers.progress?.({
+        total: 200 * 1024 * 1024,
+        delta: 100 * 1024,
+        transferred: 100 * 1024,
+        percent: 0.05,
+        bytesPerSecond: 33 * 1024,
+      });
+      await vi.advanceTimersByTimeAsync(3_100);
+
+      // 看门狗应把路线从 mirror 推进到 direct，并重新发起下载。
+      expect(downloadCalls).toBe(2);
+    } finally {
+      // 清理看门狗与假计时器，避免影响后续用例。
+      initAutoUpdateService({
+        settingService: createFakeSettingService(),
+        updater: createFakeUpdater(),
+        isPackaged: false,
+        currentVersion: "0.2.3",
+        silentCheckDelayMs: 999_999,
+      });
+      vi.useRealTimers();
     }
   });
 });

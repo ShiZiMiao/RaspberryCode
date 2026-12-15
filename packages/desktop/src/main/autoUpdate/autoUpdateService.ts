@@ -97,7 +97,10 @@ import type {
 import {
   buildManualDownloadUrl,
   DEFAULT_UPDATE_MIRROR_PREFIX,
+  evaluateDownloadHealth,
+  shouldConfirmDownloadRoute,
   UpdateDownloadFallback,
+  type DownloadHealth,
   type UpdateDownloadRoute,
 } from "./updateMirror.js";
 
@@ -136,6 +139,19 @@ let silentCheckTimer: ReturnType<typeof setTimeout> | null = null;
 /** 下载镜像三级回退状态（mirror → direct → manual）；由 webRequest 层读取。 */
 const downloadFallback = new UpdateDownloadFallback();
 /**
+ * 下载看门狗：镜像“能连但很慢”时切下一级（spec 产品规则 10「慢速降级」）。
+ * 只在下载阶段运行；检查阶段仍由 checkTimeout 收口。
+ */
+let downloadWatchdogTimer: ReturnType<typeof setInterval> | null = null;
+let downloadStartedAt = 0;
+let lastDownloadProgressAt = 0;
+let lastTransferredBytes = 0;
+/**
+ * 下载尝试代次：慢速降级会 cancel 旧 token 并立即发起新下载。
+ * 旧下载的 rejection 通过代次识别并忽略，避免把新下载的路线/状态打回。
+ */
+let downloadAttemptId = 0;
+/**
  * 检查更新的降级重试是否正在进行。
  * 用于区分「一次全新的检查」与「同一次检查的降级重试」：前者从镜像起步，
  * 后者必须沿用已降级到的路线，否则会在 mirror 上无限循环。
@@ -164,7 +180,7 @@ let feedRepo: string = DEFAULT_UPDATE_FEED_GITHUB.repo;
 /**
  * 更新分发源前缀配置（由 setting.json 的 updateMirrorPrefix 决定）。
  *
- * 为什么是模块级可变值而不是常量：默认源是自建 Worker 镜像，但镜像生命周期与
+ * 为什么是模块级可变值而不是常量：默认源是自建镜像，但镜像生命周期与
  * 网络可达性不受客户端控制。把前缀留在配置里，镜像失效时用户/构建期可切换而无需发版。
  * 空串表示禁用镜像、只走直连。
  *
@@ -206,6 +222,105 @@ async function syncUpdateSessionProxy(route: UpdateDownloadRoute): Promise<void>
   } catch (error) {
     logger.warn(`[auto-update] sync proxy for route=${route} failed:`, error);
   }
+}
+
+// ---------------------------------------------------------------------------
+// 下载看门狗（慢速降级）
+// ---------------------------------------------------------------------------
+
+function clearDownloadWatchdog(): void {
+  if (downloadWatchdogTimer) {
+    clearInterval(downloadWatchdogTimer);
+    downloadWatchdogTimer = null;
+  }
+}
+
+function resetDownloadWatchdog(): void {
+  clearDownloadWatchdog();
+  downloadStartedAt = Date.now();
+  lastDownloadProgressAt = downloadStartedAt;
+  lastTransferredBytes = 0;
+  downloadWatchdogTimer = setInterval(checkDownloadHealth, 1_000);
+}
+
+function checkDownloadHealth(): void {
+  if (
+    state.kind !== "download-progress" ||
+    !downloadCancellationToken ||
+    downloadCancellationToken.cancelled
+  ) {
+    clearDownloadWatchdog();
+    return;
+  }
+  const now = Date.now();
+  const health = evaluateDownloadHealth({
+    elapsedMs: now - downloadStartedAt,
+    transferredBytes: lastTransferredBytes,
+    msSinceLastProgress: now - lastDownloadProgressAt,
+  });
+  if (health === "ok") return;
+  abandonSlowDownload(health);
+}
+
+/**
+ * 慢速/卡死时切下一级。
+ *
+ * 与 handleUpdaterError 的区别：这里不是“失败”，而是“能连但太慢”。
+ * 必须先让旧下载的 rejection 失效（代次 +1）再 cancel，否则旧 catch 会走
+ * settleCancelledDownload 把刚推进的路线 reset 回 mirror。
+ */
+function abandonSlowDownload(reason: Exclude<DownloadHealth, "ok">): void {
+  if (state.kind !== "download-progress" || !downloadCancellationToken) return;
+  // 已锁定路线（≥1MB 且速率达标）后不再因后续抖动换源，避免中途拼接损坏。
+  if (downloadFallback.hasSucceeded) return;
+  const failedRoute = downloadFallback.currentRoute;
+  const nextRoute = downloadFallback.advance();
+  logger.warn(
+    `[auto-update] download ${reason} on ${failedRoute}; switching to ${nextRoute}`,
+  );
+  clearDownloadWatchdog();
+  downloadAttemptId += 1;
+  const staleToken = downloadCancellationToken;
+  downloadCancellationToken = null;
+  staleToken.cancel();
+
+  if (nextRoute === "manual") {
+    downloadingVersion = null;
+    if (availableUpdate && quitAndInstallState === "idle") {
+      nextState({
+        kind: "update-available",
+        enabled,
+        version: availableUpdate.version,
+        releaseNotes: availableUpdate.releaseNotes,
+        manualDownloadRequired: true,
+        manualDownloadUrl: buildManualDownloadUrl(feedOwner, feedRepo, availableUpdate.version),
+      });
+    } else if (quitAndInstallState === "idle") {
+      nextState({ kind: "idle", enabled });
+    }
+    return;
+  }
+  if (!availableUpdate) {
+    if (quitAndInstallState === "idle") nextState({ kind: "idle", enabled });
+    return;
+  }
+  downloadingVersion = availableUpdate.version;
+  downloadCancellationToken = new CancellationToken();
+  const attemptId = downloadAttemptId;
+  resetDownloadWatchdog();
+  void (async () => {
+    await syncUpdateSessionProxy(downloadFallback.currentRoute);
+    try {
+      await updater?.downloadUpdate(downloadCancellationToken);
+    } catch (retryError) {
+      if (attemptId !== downloadAttemptId) return;
+      if (isCancellationError(retryError)) {
+        settleCancelledDownload();
+      } else {
+        logger.warn(`[auto-update] slow-abandon retry rejected: ${String(retryError)}`);
+      }
+    }
+  })();
 }
 
 // ---------------------------------------------------------------------------
@@ -320,8 +435,19 @@ function handleDownloadProgress(progress: ProgressInfo): void {
   // 若继续接收，UI 会从 update-available 被重新推回 download-progress，看起来像取消没生效。
   if (!downloadCancellationToken || downloadCancellationToken.cancelled) return;
   downloadingVersion = progress.total > 0 ? downloadingVersion : downloadingVersion;
-  // 收到有效字节即视为当前路线可用，锁定不再降级（避免中途换源导致文件拼接损坏）。
-  if (progress.transferred > 0) downloadFallback.markSucceeded();
+  // 慢速降级：收到第一个字节不再立即锁定路线；只有 ≥1MB 且速率达标才锁定。
+  // 否则镜像以 50KB/s 缓慢吐字节时，用户只能干等，永远不会切直连。
+  lastDownloadProgressAt = Date.now();
+  lastTransferredBytes = progress.transferred;
+  if (
+    shouldConfirmDownloadRoute({
+      elapsedMs: lastDownloadProgressAt - downloadStartedAt,
+      transferredBytes: progress.transferred,
+      msSinceLastProgress: 0,
+    })
+  ) {
+    downloadFallback.markSucceeded();
+  }
   nextState({
     kind: "download-progress",
     enabled,
@@ -334,6 +460,7 @@ function handleDownloadProgress(progress: ProgressInfo): void {
 }
 
 function handleUpdateDownloaded(event: UpdateDownloadedEvent): void {
+  clearDownloadWatchdog();
   // electron-updater 的 UpdateDownloadedEvent 直接 extends UpdateInfo，不带 info 包装。
   const releaseNotes = buildReleaseNotesPayload(event);
   availableUpdate = { version: event.version, releaseNotes };
@@ -358,6 +485,7 @@ function handleUpdateDownloaded(event: UpdateDownloadedEvent): void {
  */
 function settleCancelledDownload(): void {
   if (state.kind !== "download-progress") return;
+  clearDownloadWatchdog();
   downloadingVersion = null;
   downloadCancellationToken = null;
   downloadFallback.reset();
@@ -423,8 +551,12 @@ function handleUpdaterError(error: Error): boolean {
         return true;
       }
       if (availableUpdate) {
+        clearDownloadWatchdog();
+        downloadAttemptId += 1;
+        const attemptId = downloadAttemptId;
         downloadingVersion = availableUpdate.version;
         downloadCancellationToken = new CancellationToken();
+        resetDownloadWatchdog();
         // 换路线后必须先把代理切到新阶段，再发请求；
         // 否则重试仍会用旧代理，在同一条不可达的路径上再失败一次。
         void (async () => {
@@ -432,6 +564,7 @@ function handleUpdaterError(error: Error): boolean {
           try {
             await updater?.downloadUpdate(downloadCancellationToken);
           } catch (retryError) {
+            if (attemptId !== downloadAttemptId) return;
             if (isCancellationError(retryError)) {
               // 取消同样不发 error 事件，重试下载的取消 rejection 也要走统一收口。
               settleCancelledDownload();
@@ -448,6 +581,7 @@ function handleUpdaterError(error: Error): boolean {
       logger.warn(
         `[auto-update] download failed on ${failedRoute} (${error.message}); manual download required`,
       );
+      clearDownloadWatchdog();
       downloadingVersion = null;
       downloadCancellationToken = null;
       if (quitAndInstallState === "idle") {
@@ -468,6 +602,7 @@ function handleUpdaterError(error: Error): boolean {
 
   logger.warn(`[auto-update] updater error: ${error.message}`);
   if (quitAndInstallState === "idle") {
+    clearDownloadWatchdog();
     downloadingVersion = null;
     downloadCancellationToken = null;
     // 同一个失败的第二条路径（dup）不得 reset：它会把刚降级好的路线打回 mirror，
@@ -590,6 +725,8 @@ export function initAutoUpdateService(options: InitAutoUpdateServiceOptions): vo
   checkRetryInFlight = false;
   lastHandledUpdateError = null;
   lastCheckFailure = null;
+  clearDownloadWatchdog();
+  downloadAttemptId = 0;
   downloadFallback.reset();
 
   if (!enabled) {
@@ -738,8 +875,15 @@ export function downloadAvailableUpdate(reason = "renderer"): void {
   } else {
     downloadFallback.resetAttemptKey(state.version);
   }
+  clearDownloadWatchdog();
+  downloadAttemptId += 1;
+  const attemptId = downloadAttemptId;
+  resetDownloadWatchdog();
   logger.info(`[auto-update] download started (${reason}) version=${state.version} route=${downloadFallback.currentRoute}`);
   void updater.downloadUpdate(downloadCancellationToken).catch((error: unknown) => {
+    // 慢速降级会 cancel 旧 token 并立即发起新下载；旧 rejection 必须忽略，
+    // 否则会把新下载的路线/状态打回。
+    if (attemptId !== downloadAttemptId) return;
     // 真实失败由 error 事件统一收口；这里只防空拒绝未处理。
     if (isCancellationError(error)) {
       // 修复：electron-updater 对取消不发 error 事件，取消收口不能只依赖事件。
@@ -756,6 +900,7 @@ export function cancelUpdateDownload(): void {
   if (!downloadCancellationToken || state.kind !== "download-progress") return;
   logger.info("[auto-update] cancel download requested");
   downloadCancellationToken.cancel();
+  clearDownloadWatchdog();
   // 修复：electron-updater 对 CancellationError 不发 error 事件（只发 update-cancelled），
   // 若等事件收口，state 会永久停在 download-progress，取消按钮第二次点击变成 no-op。
   // 这里在取消命令内同步回退到 update-available，保留同一份版本与 release notes 供重试。

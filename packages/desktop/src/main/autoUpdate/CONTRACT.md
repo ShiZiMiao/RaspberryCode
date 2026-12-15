@@ -8,7 +8,7 @@
   桌面命令（desktopCommandHandlers.CheckForUpdates）都只经本模块公共函数下发，不自建状态。
 - `contract.ts` 是可注入端口：electron-updater 最小面（AutoUpdaterLike）与 setting.json
   读写面（SettingServiceLike）；生产由 index.ts 组装注入，测试注入假实现。
-- 更新源：自建 Cloudflare Worker 镜像（默认 `https://ghm.shizimiao.cc.cd/`），
+- 更新源：自建 Oracle nginx 镜像（默认 `https://ghm.shizimiao.cc.cd/`），
   GitHub Releases 继续发布并作为直连兜底。electron-updater 仍用 github provider，
   更新源仓库固定为 `ShiZiMiao/RaspberryCode`，设置页不提供 owner/repo 修改入口。
   镜像路径不存在时自动降级直连。
@@ -21,8 +21,8 @@
   与状态机，`updateMirrorSession.ts` 负责 webRequest 接线。**mirror 阶段重写 github.com
   全站**（不只 /releases/download/），因为检查阶段第一条是 `releases.atom`，只拦下载会让
   无代理用户在第一条就超时。
-- **默认镜像固定为自建 Worker `https://ghm.shizimiao.cc.cd/`**（2026-12-02 已优化：
-  release 元数据/资产边缘缓存、`releases/latest` JSON 兼容），
+- **默认镜像为自建 Oracle nginx 镜像 `https://ghm.shizimiao.cc.cd/`**（2026-12-14 已升级：
+  release 元数据/blockmap 服务端缓存、`releases/latest` JSON 直出），
   事实源是 `packages/shared/src/client-update/contract.ts` 的
   `DEFAULT_UPDATE_MIRROR_PREFIX`。`updateMirror.ts` 只是重新导出，**不要在这里重新定义**。
   远程资产下载（`packages/server/src/remote/remoteAssetCdn.ts`）共用同一常量。

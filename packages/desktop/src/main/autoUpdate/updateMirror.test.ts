@@ -3,10 +3,12 @@ import {
   buildDownloadAttemptKey,
   buildManualDownloadUrl,
   DEFAULT_UPDATE_MIRROR_PREFIX,
+  evaluateDownloadHealth,
   GITHUB_DOWNLOAD_ORIGIN,
   isGithubMirrorTarget,
   isGithubReleaseDownloadUrl,
   resolveDownloadUrl,
+  shouldConfirmDownloadRoute,
   toMirrorUrl,
   UpdateDownloadFallback,
 } from "./updateMirror.js";
@@ -220,5 +222,88 @@ describe("UpdateDownloadFallback.resetAttemptKey", () => {
     fallback.markSucceeded();
     fallback.resetAttemptKey("0.2.0");
     expect(fallback.hasSucceeded).toBe(true);
+  });
+});
+
+describe("慢速降级判据（spec 产品规则 10）", () => {
+  it("首字节 8s 内未到达 → first-byte-timeout", () => {
+    expect(
+      evaluateDownloadHealth({
+        elapsedMs: 7_999,
+        transferredBytes: 0,
+        msSinceLastProgress: 7_999,
+      }),
+    ).toBe("ok");
+    expect(
+      evaluateDownloadHealth({
+        elapsedMs: 8_000,
+        transferredBytes: 0,
+        msSinceLastProgress: 8_000,
+      }),
+    ).toBe("first-byte-timeout");
+  });
+
+  it("前 3 秒平均速率低于 150KB/s → slow", () => {
+    // 3s 只传 300KB = 100KB/s
+    expect(
+      evaluateDownloadHealth({
+        elapsedMs: 3_000,
+        transferredBytes: 300 * 1024,
+        msSinceLastProgress: 0,
+      }),
+    ).toBe("slow");
+    // 3s 传 600KB = 200KB/s
+    expect(
+      evaluateDownloadHealth({
+        elapsedMs: 3_000,
+        transferredBytes: 600 * 1024,
+        msSinceLastProgress: 0,
+      }),
+    ).toBe("ok");
+  });
+
+  it("连续 10s 没有新进度 → stalled", () => {
+    expect(
+      evaluateDownloadHealth({
+        elapsedMs: 20_000,
+        transferredBytes: 5 * 1024 * 1024,
+        msSinceLastProgress: 9_999,
+      }),
+    ).toBe("ok");
+    expect(
+      evaluateDownloadHealth({
+        elapsedMs: 20_000,
+        transferredBytes: 5 * 1024 * 1024,
+        msSinceLastProgress: 10_000,
+      }),
+    ).toBe("stalled");
+  });
+
+  it("不足 1MB 不锁定路线", () => {
+    expect(
+      shouldConfirmDownloadRoute({
+        elapsedMs: 1_000,
+        transferredBytes: 1024 * 1024 - 1,
+        msSinceLastProgress: 0,
+      }),
+    ).toBe(false);
+  });
+
+  it("≥1MB 且速率达标才锁定路线", () => {
+    expect(
+      shouldConfirmDownloadRoute({
+        elapsedMs: 3_000,
+        transferredBytes: 1024 * 1024,
+        msSinceLastProgress: 0,
+      }),
+    ).toBe(true);
+    // 1MB / 10s = 100KB/s，低于阈值
+    expect(
+      shouldConfirmDownloadRoute({
+        elapsedMs: 10_000,
+        transferredBytes: 1024 * 1024,
+        msSinceLastProgress: 0,
+      }),
+    ).toBe(false);
   });
 });

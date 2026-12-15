@@ -489,7 +489,7 @@ export interface AppSettings {
   /**
    * 更新分发源前缀（spec：specs/client-github-self-update.md 产品规则 10）。
    *
-   * 默认源是自建 Worker 镜像，但镜像生命周期与网络可达性不受客户端控制，
+   * 默认源是自建镜像，但镜像生命周期与网络可达性不受客户端控制，
    * 因此不写死在代码里。语义：undefined = 用内置默认源；"" = 禁用默认源只走直连；
    * 非空 = 只用指定的一家。必须是 http(s) origin（不含路径）。
    */

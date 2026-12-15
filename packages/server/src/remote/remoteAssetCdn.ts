@@ -50,7 +50,7 @@ export function buildReleaseBaseCandidates(remoteCdnBaseUrls: string[], version:
  * 更新分发源前缀的默认值——**与应用自更新共用同一份事实源**。
  *
  * 取值来自 `@raspberrycode/shared/client-update` 的 `DEFAULT_UPDATE_MIRROR_PREFIX`
- * （当前为自建 Worker 镜像 `https://ghm.shizimiao.cc.cd/`）。
+ * （当前为自建 Oracle nginx 镜像 `https://ghm.shizimiao.cc.cd/`）。
  *
  * 为什么共用而不是各自维护：远程 Source Server 包约 90MB/平台，直连 GitHub 实测 390KB/s
  * （整包约 8 分钟），经镜像 835KB/s（约 2 分钟）；网络差的时段直连可掉到 50KB/s 以下，

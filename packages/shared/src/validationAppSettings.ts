@@ -75,7 +75,7 @@ const skippedElectronUpdateVersionsSchema = z
  * 更新分发源前缀（沿用 `updateMirrorPrefix` 字段名）：必须是不含路径的 http(s) origin，
  * 末尾斜杠可有可无（写入时统一补全）。
  *
- * 为什么可配置：默认源是自建 Worker 镜像，但镜像生命周期与网络可达性不受客户端控制。
+ * 为什么可配置：默认源是自建镜像，但镜像生命周期与网络可达性不受客户端控制。
  * 写死会导致源失效时整个更新功能不可用，且必须发版才能修。
  * 空串语义 = 禁用默认源、只走 GitHub 直连。
  */
