@@ -5,6 +5,7 @@ import type { IServiceAccessor } from "@raspberrycode/services";
 import type {
   AppSettings,
   IPlatformService,
+  RemoteSessionReconnectedEvent,
   SourceServerManagementDirectoryDelta,
   SourceServerManagementSnapshot,
   SourceServerManagementStateDelta,
@@ -507,6 +508,197 @@ describe("useRemoteWorkspaceHistory Source Directory identity projection", () =>
     expect(
       connectRemote.mock.calls.map(([, , context]) => context?.workspacePath).toSorted(),
     ).toEqual([DEFAULT_PATH, DEV_PATH].toSorted());
+
+    unmount();
+  });
+
+  it("自动恢复换代后清掉上一轮恢复预算耗尽留下的失败记录", async () => {
+    const stateEmitter = new Emitter<SourceServerManagementStateDelta>();
+    const directoryEmitter = new Emitter<SourceServerManagementDirectoryDelta>();
+    const baseSettings = initialSettings();
+    // 失败记录同时带错误码与凭据引用：清错误不能丢 target 快照里的凭据 key。
+    const settings: AppSettings = {
+      ...baseSettings,
+      lastWorkspaceSession: baseSettings.lastWorkspaceSession!.map((entry) =>
+        entry.kind === "remote" &&
+        entry.workspacePath === DEFAULT_PATH &&
+        entry.target.kind === "ssh"
+          ? {
+              ...entry,
+              target: {
+                ...entry.target,
+                passwordCredentialKey: "connection-profile:test:password",
+              },
+              lastConnectionErrorCode: "remote-recovery-budget-exhausted",
+            }
+          : entry,
+      ),
+    };
+    const update = vi.fn(async () => undefined);
+    const services = {
+      sourceServerManagementService: {
+        getSnapshot: vi.fn(async () => managementSnapshot(1, false)),
+        onDidChangeState: stateEmitter.event,
+        onDidChangeDirectory: directoryEmitter.event,
+      },
+      settingService: {
+        get: vi.fn(async () => settings),
+        update,
+      },
+      credentialService: {
+        load: vi.fn(async () => null),
+        save: vi.fn(async () => undefined),
+        delete: vi.fn(async () => undefined),
+      },
+      fileService: {},
+      modelSelectionService: {},
+      providerSettingsService: {},
+      raspberrycodeSessionService: {},
+    } as unknown as IServiceAccessor;
+    let onReconnected: ((event: RemoteSessionReconnectedEvent) => void) | undefined;
+    const platform = {
+      connectRemote: vi.fn(),
+      disposeRemoteSession: vi.fn(async () => undefined),
+      onRemoteConnectionLog: vi.fn(() => () => undefined),
+      onRemoteSessionClosed: vi.fn(() => () => undefined),
+      onRemoteSessionReconnected: vi.fn((listener) => {
+        onReconnected = listener;
+        return () => undefined;
+      }),
+    } as unknown as IPlatformService;
+    const tabStoreApi = createTabStore();
+
+    const { result, unmount } = renderHook(() =>
+      useRemoteWorkspaceHistory({
+        intl: { formatMessage: ({ id }: { id: string }) => id } as never,
+        services,
+        platform,
+        supportsSettings: true,
+        isDesktop: true,
+        tabStoreApi,
+        activateTabByPath: tabStoreApi.getState().activateTabByPath,
+        addTab: tabStoreApi.getState().addTab,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.restorePersistedSession(settings);
+    });
+    await waitFor(() => expect(onReconnected).toBeDefined());
+    // 恢复预算耗尽写入的失败记录先出现在 Header/侧栏的展示输入里。
+    expect(result.current.remoteWorkspaceErrorByWorkspaceKey[defaultLegacyIdentity]).toBe(
+      "远程设备与当前版本不兼容",
+    );
+
+    await act(async () => {
+      onReconnected?.({
+        previousSessionId: "previous-session",
+        sessionId: "next-session",
+        workspacePath: DEFAULT_PATH,
+        workspaceIdentity: defaultLegacyIdentity,
+      });
+    });
+
+    // 自动恢复成功即连接事实：失败记录必须同写同清，否则已恢复的 workspace 继续显示“连接失败”。
+    await waitFor(() =>
+      expect(
+        result.current.remoteWorkspaceErrorByWorkspaceKey[defaultLegacyIdentity],
+      ).toBeUndefined(),
+    );
+    expect(update).toHaveBeenCalled();
+    const recovered = result.current.remoteWorkspaceSessions.find(
+      (entry) => entry.workspaceIdentity === defaultLegacyIdentity,
+    );
+    expect(recovered).toMatchObject({
+      lastConnectionStatus: "connected",
+      target: { kind: "ssh", passwordCredentialKey: "connection-profile:test:password" },
+    });
+    expect(recovered?.lastConnectionError).toBeUndefined();
+    expect(recovered?.lastConnectionErrorCode).toBeUndefined();
+    // 同一设备下没有失败记录的 sibling 保持原样，不能被误改。
+    expect(
+      result.current.remoteWorkspaceSessions.find(
+        (entry) => entry.workspaceIdentity === devLegacyIdentity,
+      ),
+    ).toMatchObject({ lastConnectionStatus: "connected" });
+
+    unmount();
+  });
+
+  it("自动恢复换代时没有失败记录就不重复落库", async () => {
+    const stateEmitter = new Emitter<SourceServerManagementStateDelta>();
+    const directoryEmitter = new Emitter<SourceServerManagementDirectoryDelta>();
+    const settings = initialSettings();
+    const update = vi.fn(async () => undefined);
+    const services = {
+      sourceServerManagementService: {
+        getSnapshot: vi.fn(async () => managementSnapshot(1, false)),
+        onDidChangeState: stateEmitter.event,
+        onDidChangeDirectory: directoryEmitter.event,
+      },
+      settingService: {
+        get: vi.fn(async () => settings),
+        update,
+      },
+      credentialService: {
+        load: vi.fn(async () => null),
+        save: vi.fn(async () => undefined),
+        delete: vi.fn(async () => undefined),
+      },
+      fileService: {},
+      modelSelectionService: {},
+      providerSettingsService: {},
+      raspberrycodeSessionService: {},
+    } as unknown as IServiceAccessor;
+    let onReconnected: ((event: RemoteSessionReconnectedEvent) => void) | undefined;
+    const platform = {
+      connectRemote: vi.fn(),
+      disposeRemoteSession: vi.fn(async () => undefined),
+      onRemoteConnectionLog: vi.fn(() => () => undefined),
+      onRemoteSessionClosed: vi.fn(() => () => undefined),
+      onRemoteSessionReconnected: vi.fn((listener) => {
+        onReconnected = listener;
+        return () => undefined;
+      }),
+    } as unknown as IPlatformService;
+    const tabStoreApi = createTabStore();
+
+    const { result, unmount } = renderHook(() =>
+      useRemoteWorkspaceHistory({
+        intl: { formatMessage: ({ id }: { id: string }) => id } as never,
+        services,
+        platform,
+        supportsSettings: true,
+        isDesktop: true,
+        tabStoreApi,
+        activateTabByPath: tabStoreApi.getState().activateTabByPath,
+        addTab: tabStoreApi.getState().addTab,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.restorePersistedSession(settings);
+    });
+    await waitFor(() => expect(onReconnected).toBeDefined());
+    update.mockClear();
+
+    await act(async () => {
+      onReconnected?.({
+        previousSessionId: "previous-session",
+        sessionId: "next-session",
+        workspacePath: DEV_PATH,
+        workspaceIdentity: devLegacyIdentity,
+      });
+      await Promise.resolve();
+    });
+
+    // 没有失败记录时恢复成功不产生新的持久化写入。
+    expect(update).not.toHaveBeenCalled();
+    expect(
+      result.current.remoteWorkspaceSessions.find(
+        (entry) => entry.workspaceIdentity === devLegacyIdentity,
+      ),
+    ).toMatchObject({ lastConnectionStatus: "connected" });
 
     unmount();
   });

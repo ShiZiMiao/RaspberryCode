@@ -2263,8 +2263,31 @@ export function useRemoteWorkspaceHistory({
             : tab,
         ),
       }));
+      // Bug 原因：自动恢复（离线探测成功）只换代 logical session，不经过手动重连的
+      // connected 落库；上一轮恢复预算耗尽写入的 lastConnectionError 会残留，
+      // Header/侧栏把已恢复的 workspace 继续显示为“连接失败”。
+      // 恢复成功即连接事实，按同一 workspace 清掉失败记录；target 快照原样保留，
+      // 不能为了清错误重建快照而丢掉 server token 等凭据引用。
+      void (async () => {
+        const workspaceKeys = new Set(matchedTabs.map((tab) => buildWorkspaceSessionKey(tab)));
+        let changed = false;
+        const nextSessions = remoteWorkspaceSessionsRef.current.map((entry) => {
+          if (!workspaceKeys.has(buildWorkspaceSessionKey(entry)) || !entry.lastConnectionError) {
+            return entry;
+          }
+          changed = true;
+          return {
+            ...entry,
+            lastConnectionStatus: "connected" as const,
+            lastConnectionError: undefined,
+            lastConnectionErrorCode: undefined,
+          };
+        });
+        if (!changed) return;
+        await syncPersistedWorkspaceSession(nextSessions);
+      })();
     },
-    [tabStoreApi],
+    [syncPersistedWorkspaceSession, tabStoreApi],
   );
 
   useEffect(() => {

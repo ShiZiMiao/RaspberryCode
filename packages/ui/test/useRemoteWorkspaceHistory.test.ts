@@ -341,7 +341,6 @@ describe("reconnectRemoteWorkspaceHistoryEntry", () => {
       resolveConnect = resolve;
     });
     const connectRemoteWorkspaceTarget = vi.fn(() => pendingConnect);
-    const resolveRemoteWorkspaceCanonicalPath = vi.fn(async () => "/workspace/demo");
     const bindRemoteWorkspaceScope = createBindRemoteWorkspaceScopeMock();
     const disposeRemoteWorkspaceSession = vi.fn(async () => undefined);
     const bindWorkspacePath = vi.fn();
@@ -368,7 +367,6 @@ describe("reconnectRemoteWorkspaceHistoryEntry", () => {
       setReconnectingRemoteWorkspaceKeys,
       loadCredential,
       connectRemoteWorkspaceTarget,
-      resolveRemoteWorkspaceCanonicalPath,
       bindRemoteWorkspaceScope,
       disposeRemoteWorkspaceSession,
       bindRemoteWorkspacePath: bindWorkspacePath,
@@ -408,10 +406,6 @@ describe("reconnectRemoteWorkspaceHistoryEntry", () => {
         workspaceIdentity: expectedWorkspaceIdentity,
         connectTrigger: "reconnect",
       },
-    );
-    expect(resolveRemoteWorkspaceCanonicalPath).toHaveBeenCalledWith(
-      "session-1",
-      "/workspace/demo",
     );
     expect(bindRemoteWorkspaceScope).toHaveBeenCalledWith(
       "session-1",
@@ -851,7 +845,6 @@ describe("reconnectRemoteWorkspaceHistoryEntry", () => {
       setReconnectingRemoteWorkspaceKeys: vi.fn((updater) => updater([])),
       loadCredential: vi.fn(async () => null),
       connectRemoteWorkspaceTarget: vi.fn(async () => "session-1"),
-      resolveRemoteWorkspaceCanonicalPath: vi.fn(async () => "/home/dev"),
       bindRemoteWorkspaceScope,
       disposeRemoteWorkspaceSession,
       bindRemoteWorkspacePath: vi.fn(),
@@ -863,16 +856,17 @@ describe("reconnectRemoteWorkspaceHistoryEntry", () => {
       toast: vi.fn(),
     });
 
+    // 已绑定的 workspace 以首次 bind 的路径为身份，重连沿用持久化路径，不再做 realpath。
     expect(bindRemoteWorkspaceScope).toHaveBeenCalledWith(
       "session-1",
-      "/home/dev",
+      "/dev",
       undefined,
       "project",
     );
     expect(bindRemoteWorkspaceScope.mock.invocationCallOrder[0]).toBeLessThan(
       upsertWorkspaceTab.mock.invocationCallOrder[0]!,
     );
-    expect(upsertWorkspaceTab).toHaveBeenCalledWith("/home/dev", {
+    expect(upsertWorkspaceTab).toHaveBeenCalledWith("/dev", {
       remoteSessionId: "session-1",
       remoteTarget: target,
       workspaceIdentity: boundWorkspaceIdentity,
@@ -881,7 +875,7 @@ describe("reconnectRemoteWorkspaceHistoryEntry", () => {
       workspacePurpose: undefined,
     });
     expect(commitRemoteWorkspaceSessionMutation.mock.calls[0]?.[0]?.entry).toMatchObject({
-      workspacePath: "/home/dev",
+      workspacePath: "/dev",
       workspaceIdentity: boundWorkspaceIdentity,
       lastConnectionStatus: "connected",
     });

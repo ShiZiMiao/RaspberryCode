@@ -77,6 +77,18 @@ vi.mock("@/ControlHintTooltip.js", () => ({
   ControlHintTooltip: ({ children }: { children: ReactNode }) => children,
 }));
 
+// 同步入口只在桌面端可用；测试环境没有 source-settings attachment 能力，
+// 这里模拟桌面端，让 Header 更多菜单渲染真实的 DataSyncEntryMenuItems。
+vi.mock("@/data-sync/index.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/data-sync/index.js")>();
+  return {
+    ...actual,
+    useDataSyncEntry: () => ({ available: true, open: vi.fn(), dialog: null }),
+    resolveDataSyncEntrySourceServerId: () => "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    useDataSyncDeviceOnline: () => true,
+  };
+});
+
 vi.mock("@/components/ui/button.js", () => ({
   Button: ({ children, ...props }: { children: ReactNode }) =>
     createElement("button", props, children),
@@ -85,6 +97,8 @@ vi.mock("@/components/ui/button.js", () => ({
 vi.mock("@/components/ui/dialog.js", () => ({
   Dialog: ({ children }: { children: ReactNode }) => createElement("div", null, children),
   DialogContent: ({ children }: { children: ReactNode }) => createElement("div", null, children),
+  DialogDescription: ({ children }: { children: ReactNode }) =>
+    createElement("div", null, children),
   DialogFooter: ({ children }: { children: ReactNode }) => createElement("div", null, children),
   DialogHeader: ({ children }: { children: ReactNode }) => createElement("div", null, children),
   DialogTitle: ({ children }: { children: ReactNode }) => createElement("div", null, children),
