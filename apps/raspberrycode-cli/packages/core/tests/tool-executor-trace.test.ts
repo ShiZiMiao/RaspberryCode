@@ -1948,6 +1948,88 @@ describe("ToolExecutor trace propagation", () => {
     });
   });
 
+  it("persists a WebFetch domain grant and skips later prompts for the same domain", async () => {
+    const sessionId = createSessionId("webfetch-project-permission");
+    const turnId = createTurnId("tool-turn");
+    const traceContext = createRootTraceContext({ sessionId, turnId });
+    const projectID = createProjectId("webfetch-project-permission");
+    const registry = createToolRegistry();
+    const sessionStore = createProjectPermissionStore(sessionId, projectID);
+    let handlerRuns = 0;
+    let brokerRequests = 0;
+
+    registry.register({
+      inputSchema: {},
+      metadata: {
+        concurrentSafe: true,
+        destructive: false,
+        name: "WebFetch",
+        needsApproval: true,
+        readOnly: true,
+        riskLevel: "medium",
+        sideEffectScope: "network",
+      },
+      handler: async () => {
+        handlerRuns += 1;
+        return "fetched";
+      },
+    });
+
+    const executor = createToolExecutor({
+      emitEvent: async () => {},
+      mode: "build",
+      permissionBroker: {
+        async requestPermission(request) {
+          brokerRequests += 1;
+          expect(request.suggestedPermissionUpdates).toEqual([
+            {
+              behavior: "allow",
+              rules: [{ ruleContent: "domain:www.example.com", toolName: "WebFetch" }],
+              type: "addRules",
+            },
+          ]);
+          return {
+            decision: "allow",
+            permissionUpdates: request.suggestedPermissionUpdates,
+            reason: "approved for project",
+          };
+        },
+      },
+      permissionService: new PermissionService(defaultPermissionConfig),
+      registry,
+      sessionId,
+      sessionStore,
+      turnId,
+      traceContext,
+    });
+
+    const first = await executor.execute(
+      {
+        id: createToolCallId("call-webfetch-project-first"),
+        input: { url: "https://www.example.com/docs" },
+        name: "WebFetch",
+      },
+      { traceContext },
+    );
+    const second = await executor.execute(
+      {
+        id: createToolCallId("call-webfetch-project-second"),
+        input: { url: "https://www.example.com/other?q=1" },
+        name: "WebFetch",
+      },
+      { traceContext },
+    );
+
+    expect(first.success).toBe(true);
+    expect(second.success).toBe(true);
+    expect(handlerRuns).toBe(2);
+    expect(brokerRequests).toBe(1);
+    expect(await sessionStore.getProjectPermission(projectID)).toEqual({
+      allow: [{ ruleContent: "domain:www.example.com", toolName: "WebFetch" }],
+      version: 1,
+    });
+  });
+
   it("uses modified input returned by the permission broker", async () => {
     const sessionId = createSessionId("tool-permission-modify");
     const turnId = createTurnId("tool-turn");

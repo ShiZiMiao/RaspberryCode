@@ -34,6 +34,17 @@ Memory 后台循环（Extraction、Dream）用同一个 `toolBatchModelEntries` 
 单条 context 超过 10000 字符时先落盘，附件里只放 `<persisted-output>` 外壳；落盘失败时截到 10000 字符并附原因
 （规则见 hooks.md「聚合规则」）。
 
+## WebFetch 项目授权保存域名规则（2026-12-17）
+
+WebFetch 的项目权限规则按 `domain:<hostname>` 匹配（`PermissionService.ruleSubjects` →
+`webFetchRuleSubjects`），但 `buildDefaultPermissionUpdates` 之前把完整 URL 写进
+`ruleContent`，导致用户选「始终允许本项目」后规则永远命中不了，同一域名仍反复弹窗。
+现在 WebFetch 的建议规则改用 `domainRuleSubject` 生成规范化域名（小写、去末尾点），
+与匹配侧同形态；URL 无法解析时保留原文，避免退化成不限域名的 tool-only 规则。
+其他工具的规则生成、权限判定、事件与 UI/V4 投影不变。回归：
+`packages/core/tests/permission-suggestions.test.ts` 覆盖域名规则生成、同域名免询问、
+不同域名仍询问和其他工具规则不变。
+
 ## Bash 注入会话上下文环境变量（2026-11-01）
 
 Bash handler → `createExecutionRequest` → `ExecutionRequest.env.set`：每次 Bash 调用（前台、显式后台、
