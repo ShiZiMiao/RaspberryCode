@@ -155,7 +155,9 @@ export { createRaspberryCodeTaskServiceAdapter } from "./raspberrycode-agent/ras
 export { createRaspberryCodeSessionService } from "./raspberrycode-session/raspberrycodeSessionService.js";
 export {
   ensureShareDeviceCredentials,
+  markShareAuthError,
   resolveShareServiceConfig,
+  withShareDeviceAuth,
 } from "./raspberrycode-session/shareDevice.js";
 export {
   resolveDefaultRaspberryCodeAgentCommand,

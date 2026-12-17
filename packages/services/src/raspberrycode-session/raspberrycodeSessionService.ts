@@ -10,9 +10,10 @@ import {
   type RaspberryCodeWorkspaceTaskListChanged,
 } from "@raspberrycode/shared";
 import {
-  ensureShareDeviceCredentials,
+  markShareAuthError,
   resolveShareServiceConfig,
   sha256Hex,
+  withShareDeviceAuth,
 } from "#src/raspberrycode-session/shareDevice.js";
 import {
   isWireConversationRow,
@@ -88,20 +89,6 @@ export function createRaspberryCodeSessionService({
     });
   }
 
-  async function ensureShareDevice(
-    baseUrl: string,
-    registrationToken: string,
-  ): Promise<{ deviceId: string; secret: string }> {
-    if (!credentialService) {
-      throw new Error("credential service is not available");
-    }
-    return ensureShareDeviceCredentials({
-      credentialService,
-      baseUrl,
-      registrationToken,
-    });
-  }
-
   async function shareApiRequest<T>(
     baseUrl: string,
     token: string,
@@ -123,20 +110,28 @@ export function createRaspberryCodeSessionService({
       throw new Error(`share API returned non-JSON (HTTP ${response.status})`);
     }
     if (!response.ok || body.code !== 0 || body.data === undefined) {
-      throw new Error(body.msg || `share API failed with HTTP ${response.status}`);
+      // 401 要保留在错误上：设备身份可能已被服务端重置/撤销，调用方据此重新注册。
+      throw markShareAuthError(
+        new Error(body.msg || `share API failed with HTTP ${response.status}`),
+        response.status,
+      );
     }
     return body.data;
   }
 
   /** 分享 API 的鉴权：优先设备自动注册，其次环境变量里的管理员 token。 */
-  async function resolveShareAuth(): Promise<{ baseUrl: string; token: string }> {
+  async function shareApiRequestAuthorized<T>(path: string, init: RequestInit): Promise<T> {
     const { baseUrl, adminToken, registrationToken } = resolveShareServiceConfig();
     if (credentialService && registrationToken) {
-      const device = await ensureShareDevice(baseUrl, registrationToken);
-      return { baseUrl, token: `${device.deviceId}.${device.secret}` };
+      return withShareDeviceAuth({
+        credentialService,
+        baseUrl,
+        registrationToken,
+        run: (device) => shareApiRequest<T>(baseUrl, device.token, path, init),
+      });
     }
     if (adminToken) {
-      return { baseUrl, token: adminToken };
+      return shareApiRequest<T>(baseUrl, adminToken, path, init);
     }
     throw new Error("share service is not configured");
   }
@@ -554,7 +549,6 @@ export function createRaspberryCodeSessionService({
     async shareConversation(
       params: RaspberryCodeSessionShareParams,
     ): Promise<RaspberryCodeSessionShareResult> {
-      const { baseUrl, token: authToken } = await resolveShareAuth();
       const rows = await collectShareRows(params);
       if (rows.length === 0) {
         throw new Error("conversation has no shareable rows");
@@ -562,9 +556,7 @@ export function createRaspberryCodeSessionService({
       const title = params.title?.trim() || "Shared conversation";
       const rowsJson = JSON.stringify(rows);
       const payloadSha256 = sha256Hex(rowsJson);
-      const preparation = await shareApiRequest<{ preparation_id: string }>(
-        baseUrl,
-        authToken,
+      const preparation = await shareApiRequestAuthorized<{ preparation_id: string }>(
         "/shares/preparations",
         {
           method: "POST",
@@ -581,9 +573,7 @@ export function createRaspberryCodeSessionService({
         },
       );
       const turnIds = [...new Set(rows.map((row) => row.productTurnId ?? row.turnId))];
-      const confirmed = await shareApiRequest<{ share_code: string; share_url: string }>(
-        baseUrl,
-        authToken,
+      const confirmed = await shareApiRequestAuthorized<{ share_code: string; share_url: string }>(
         `/shares/preparations/${encodeURIComponent(preparation.preparation_id)}/confirm`,
         {
           method: "POST",
@@ -613,11 +603,8 @@ export function createRaspberryCodeSessionService({
     async listShares(
       params: RaspberryCodeShareListParams = {},
     ): Promise<RaspberryCodeShareListResult> {
-      const { baseUrl, token } = await resolveShareAuth();
       const query = params.cursor ? `?cursor=${encodeURIComponent(params.cursor)}` : "";
-      const data = await shareApiRequest<{ items: ShareApiItem[]; next_cursor?: string }>(
-        baseUrl,
-        token,
+      const data = await shareApiRequestAuthorized<{ items: ShareApiItem[]; next_cursor?: string }>(
         `/shares/mine${query}`,
         { method: "GET" },
       );
@@ -628,11 +615,8 @@ export function createRaspberryCodeSessionService({
     },
 
     async setShareStatus(params: RaspberryCodeShareStatusParams): Promise<RaspberryCodeShareItem> {
-      const { baseUrl, token } = await resolveShareAuth();
       const action = params.status === "revoked" ? "revoke" : "restore";
-      const data = await shareApiRequest<ShareApiItem>(
-        baseUrl,
-        token,
+      const data = await shareApiRequestAuthorized<ShareApiItem>(
         `/shares/mine/${encodeURIComponent(params.shareId)}/${action}`,
         { method: "POST" },
       );
@@ -640,10 +624,7 @@ export function createRaspberryCodeSessionService({
     },
 
     async deleteShare(params: RaspberryCodeShareDeleteParams): Promise<void> {
-      const { baseUrl, token } = await resolveShareAuth();
-      await shareApiRequest<Record<string, never>>(
-        baseUrl,
-        token,
+      await shareApiRequestAuthorized<Record<string, never>>(
         `/shares/mine/${encodeURIComponent(params.shareId)}`,
         { method: "DELETE" },
       );
@@ -656,36 +637,41 @@ export function createRaspberryCodeSessionService({
       if (!credentialService || !registrationToken) {
         throw new Error("remote control is not configured");
       }
-      const device = await ensureShareDevice(baseUrl, registrationToken);
-      const token = `${device.deviceId}.${device.secret}`;
-      // device_mid 复用分享设备 ID：同一安装的 relay 客户端与链接生成端拿到同一个 device_sid。
-      const registered = await shareApiRequest<{ device_sid: string }>(
+      return withShareDeviceAuth({
+        credentialService,
         baseUrl,
-        token,
-        "/api/v1/remote/device",
-        { method: "POST", body: JSON.stringify({ device_mid: device.deviceId }) },
-      );
-      const issued = await shareApiRequest<{ token: string; expires_in: number }>(
-        baseUrl,
-        token,
-        "/api/v1/remote/token",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            role: "terminal",
-            device_sid: registered.device_sid,
-            ...(params?.ttlMs === undefined ? {} : { ttl_ms: params.ttlMs }),
-          }),
+        registrationToken,
+        run: async (device) => {
+          // device_mid 复用分享设备 ID：同一安装的 relay 客户端与链接生成端拿到同一个 device_sid。
+          const registered = await shareApiRequest<{ device_sid: string }>(
+            baseUrl,
+            device.token,
+            "/api/v1/remote/device",
+            { method: "POST", body: JSON.stringify({ device_mid: device.deviceId }) },
+          );
+          const issued = await shareApiRequest<{ token: string; expires_in: number }>(
+            baseUrl,
+            device.token,
+            "/api/v1/remote/token",
+            {
+              method: "POST",
+              body: JSON.stringify({
+                role: "terminal",
+                device_sid: registered.device_sid,
+                ...(params?.ttlMs === undefined ? {} : { ttl_ms: params.ttlMs }),
+              }),
+            },
+          );
+          const url = `${baseUrl}/remote#token=${encodeURIComponent(
+            issued.token,
+          )}&sid=${encodeURIComponent(registered.device_sid)}`;
+          return {
+            url,
+            deviceSid: registered.device_sid,
+            expiresAt: Date.now() + issued.expires_in * 1000,
+          };
         },
-      );
-      const url = `${baseUrl}/remote#token=${encodeURIComponent(
-        issued.token,
-      )}&sid=${encodeURIComponent(registered.device_sid)}`;
-      return {
-        url,
-        deviceSid: registered.device_sid,
-        expiresAt: Date.now() + issued.expires_in * 1000,
-      };
+      });
     },
 
     readSessionEvents(params: RaspberryCodeSessionEventsParams) {

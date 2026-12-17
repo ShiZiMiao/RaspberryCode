@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { IRaspberryCodeAgentService } from "@raspberrycode/services";
+import type { ICredentialService, IRaspberryCodeAgentService } from "@raspberrycode/services";
 import type { RaspberryCodeAgentMcpServer, RaspberryCodeSessionStateSnapshot } from "@raspberrycode/shared";
 import { createRaspberryCodeSessionService } from "@raspberrycode/services/node";
 import type { RaspberryCodeTaskIndexSyncer } from "../src/raspberrycode-agent/raspberrycodeTaskIndexSyncer.js";
@@ -938,5 +938,294 @@ describe("createRaspberryCodeSessionService", () => {
       modelOverride: "current-provider/current-model",
       broadcastReason: "task_model_changed",
     });
+  });
+});
+
+describe("share api device auth", () => {
+  const originalEnv = {
+    base: process.env.RASPBERRYCODE_SHARE_API_BASE,
+    registration: process.env.RASPBERRYCODE_SHARE_REGISTRATION_TOKEN,
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    for (const [key, value] of [
+      ["RASPBERRYCODE_SHARE_API_BASE", originalEnv.base],
+      ["RASPBERRYCODE_SHARE_REGISTRATION_TOKEN", originalEnv.registration],
+    ] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  function createMemoryCredentialService(
+    initial: Record<string, string>,
+  ): ICredentialService & { values: Map<string, string> } {
+    const values = new Map(Object.entries(initial));
+    return {
+      values,
+      async load(key) {
+        return values.get(key) ?? null;
+      },
+      async save(key, value) {
+        values.set(key, value);
+      },
+      async delete(key) {
+        values.delete(key);
+      },
+    };
+  }
+
+  function jsonResponse(data: unknown, status = 200): Response {
+    return new Response(JSON.stringify(data), { status });
+  }
+
+  function useShareEnv(): void {
+    process.env.RASPBERRYCODE_SHARE_API_BASE = "https://share.example.com";
+    process.env.RASPBERRYCODE_SHARE_REGISTRATION_TOKEN = "registration-token";
+  }
+
+  function createService(credentialService?: ICredentialService) {
+    return createRaspberryCodeSessionService({
+      agentService: {} as unknown as IRaspberryCodeAgentService,
+      ...(credentialService ? { credentialService } : {}),
+    });
+  }
+
+  it("createRemoteControlLink 在设备身份被 401 拒绝时重新注册并成功返回链接", async () => {
+    useShareEnv();
+    const credentialService = createMemoryCredentialService({
+      "share:device-id": "stale-device",
+      "share:device-secret": "stale-secret",
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "https://share.example.com/api/v1/devices/register") {
+        return jsonResponse({ code: 0, msg: "ok" });
+      }
+      const authorization = new Headers(init?.headers).get("authorization");
+      if (url === "https://share.example.com/api/v1/remote/device") {
+        return authorization === "Bearer stale-device.stale-secret"
+          ? jsonResponse({ code: 3201, msg: "authentication required" }, 401)
+          : jsonResponse({ code: 0, msg: "ok", data: { device_sid: "sid-new" } });
+      }
+      if (url === "https://share.example.com/api/v1/remote/token") {
+        return jsonResponse({
+          code: 0,
+          msg: "ok",
+          data: { token: "terminal-token", expires_in: 3600 },
+        });
+      }
+      throw new Error(`unexpected url: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const before = Date.now();
+
+    const link = await createService(credentialService).createRemoteControlLink({ ttlMs: 60_000 });
+
+    expect(link.deviceSid).toBe("sid-new");
+    expect(link.url).toBe("https://share.example.com/remote#token=terminal-token&sid=sid-new");
+    expect(link.expiresAt).toBeGreaterThanOrEqual(before + 3600 * 1000);
+    expect(credentialService.values.get("share:device-id")).not.toBe("stale-device");
+    expect(
+      fetchMock.mock.calls.filter(
+        ([input]) => String(input) === "https://share.example.com/api/v1/devices/register",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("createRemoteControlLink 在缺少注册 token 时直接报未配置", async () => {
+    process.env.RASPBERRYCODE_SHARE_API_BASE = "https://share.example.com";
+    delete process.env.RASPBERRYCODE_SHARE_REGISTRATION_TOKEN;
+    const credentialService = createMemoryCredentialService({});
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(createService(credentialService).createRemoteControlLink()).rejects.toThrow(
+      "remote control is not configured",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("listShares 在设备身份被 401 拒绝时重新注册并返回分享列表", async () => {
+    useShareEnv();
+    const credentialService = createMemoryCredentialService({
+      "share:device-id": "stale-device",
+      "share:device-secret": "stale-secret",
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "https://share.example.com/api/v1/devices/register") {
+        return jsonResponse({ code: 0, msg: "ok" });
+      }
+      if (url === "https://share.example.com/shares/mine") {
+        const authorization = new Headers(init?.headers).get("authorization");
+        return authorization === "Bearer stale-device.stale-secret"
+          ? jsonResponse({ code: 3201, msg: "authentication required" }, 401)
+          : jsonResponse({
+              code: 0,
+              msg: "ok",
+              data: {
+                items: [
+                  {
+                    share_id: "share-1",
+                    share_code: "code-1",
+                    share_url: "https://share.example.com/share/code-1",
+                    title: "Shared",
+                    access_mode: "public_readonly",
+                    status: "active",
+                    created_at: 1,
+                    expires_at: 2,
+                  },
+                ],
+              },
+            });
+      }
+      throw new Error(`unexpected url: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await createService(credentialService).listShares();
+
+    expect(result.items).toEqual([
+      expect.objectContaining({ shareId: "share-1", shareCode: "code-1", status: "active" }),
+    ]);
+    expect(credentialService.values.get("share:device-id")).not.toBe("stale-device");
+  });
+
+  it("listShares 在设备与管理员 token 都缺失时报告分享服务未配置", async () => {
+    process.env.RASPBERRYCODE_SHARE_API_BASE = "https://share.example.com";
+    delete process.env.RASPBERRYCODE_SHARE_REGISTRATION_TOKEN;
+    delete process.env.RASPBERRYCODE_SHARE_TOKEN;
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(createService().listShares()).rejects.toThrow("share service is not configured");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("没有设备凭据服务时回退到管理员 token", async () => {
+    process.env.RASPBERRYCODE_SHARE_API_BASE = "https://share.example.com";
+    delete process.env.RASPBERRYCODE_SHARE_REGISTRATION_TOKEN;
+    const originalAdmin = process.env.RASPBERRYCODE_SHARE_TOKEN;
+    process.env.RASPBERRYCODE_SHARE_TOKEN = "admin-token";
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer admin-token");
+      return jsonResponse({ code: 0, msg: "ok", data: { items: [] } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      await expect(createService().listShares()).resolves.toEqual({ items: [] });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      if (originalAdmin === undefined) delete process.env.RASPBERRYCODE_SHARE_TOKEN;
+      else process.env.RASPBERRYCODE_SHARE_TOKEN = originalAdmin;
+    }
+  });
+
+  it("setShareStatus 与 deleteShare 使用设备鉴权并命中对应路径", async () => {
+    useShareEnv();
+    const credentialService = createMemoryCredentialService({
+      "share:device-id": "device-id",
+      "share:device-secret": "device-secret",
+    });
+    const requests: Array<{ url: string; method: string }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      requests.push({ url, method: init?.method ?? "GET" });
+      if (url.endsWith("/revoke")) {
+        return jsonResponse({
+          code: 0,
+          msg: "ok",
+          data: {
+            share_id: "share-1",
+            share_code: "code-1",
+            share_url: "https://share.example.com/share/code-1",
+            title: "Shared",
+            access_mode: "public_readonly",
+            status: "revoked",
+            created_at: 1,
+            expires_at: 2,
+          },
+        });
+      }
+      if (url.endsWith("/shares/mine/share-1")) {
+        return jsonResponse({ code: 0, msg: "ok", data: {} });
+      }
+      throw new Error(`unexpected url: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const service = createService(credentialService);
+
+    await expect(service.setShareStatus({ shareId: "share-1", status: "revoked" })).resolves.toEqual(
+      expect.objectContaining({ shareId: "share-1", status: "revoked" }),
+    );
+    await expect(service.deleteShare({ shareId: "share-1" })).resolves.toBeUndefined();
+
+    expect(requests).toEqual([
+      { url: "https://share.example.com/shares/mine/share-1/revoke", method: "POST" },
+      { url: "https://share.example.com/shares/mine/share-1", method: "DELETE" },
+    ]);
+  });
+
+  it("shareConversation 走设备鉴权提交准备与确认", async () => {
+    useShareEnv();
+    const credentialService = createMemoryCredentialService({
+      "share:device-id": "device-id",
+      "share:device-secret": "device-secret",
+    });
+    const agentService = {
+      conversationRowsRangeV4: vi.fn(async () => ({
+        rows: [
+          {
+            kind: "userText",
+            rowId: 1,
+            turnId: "turn-1",
+            productTurnId: "product-turn-1",
+            text: "hello",
+            createdAt: 1,
+          },
+        ],
+        hasMore: false,
+      })),
+    } as unknown as IRaspberryCodeAgentService;
+    const requests: Array<{ url: string; method: string }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      requests.push({ url, method: init?.method ?? "GET" });
+      if (url === "https://share.example.com/shares/preparations") {
+        return jsonResponse({ code: 0, msg: "ok", data: { preparation_id: "prep-1" } });
+      }
+      if (url === "https://share.example.com/shares/preparations/prep-1/confirm") {
+        return jsonResponse({
+          code: 0,
+          msg: "ok",
+          data: {
+            share_code: "code-1",
+            share_url: "https://share.example.com/share/code-1",
+          },
+        });
+      }
+      throw new Error(`unexpected url: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = createRaspberryCodeSessionService({ agentService, credentialService });
+    await expect(
+      service.shareConversation({
+        workspacePath: "/workspace/app",
+        sessionId: "session-1",
+        title: "Shared",
+      }),
+    ).resolves.toEqual({
+      shareCode: "code-1",
+      shareUrl: "https://share.example.com/share/code-1",
+    });
+
+    expect(requests).toEqual([
+      { url: "https://share.example.com/shares/preparations", method: "POST" },
+      { url: "https://share.example.com/shares/preparations/prep-1/confirm", method: "POST" },
+    ]);
   });
 });

@@ -10,8 +10,9 @@ import {
   type ServiceCollection,
 } from "@raspberrycode/services";
 import {
-  ensureShareDeviceCredentials,
+  markShareAuthError,
   resolveShareServiceConfig,
+  withShareDeviceAuth,
 } from "@raspberrycode/services/node";
 import { createSessionTraceId, type RaspberryCodePromptAttachment } from "@raspberrycode/shared";
 import {
@@ -346,7 +347,11 @@ async function postJson<T>(url: string, token: string, body: unknown): Promise<T
     throw new Error(`relay API returned non-JSON (HTTP ${response.status})`);
   }
   if (!response.ok || parsed.code !== 0 || parsed.data === undefined) {
-    throw new Error(parsed.msg || `relay API failed with HTTP ${response.status}`);
+    // 401 保留在错误上：设备身份可能已被服务端重置/撤销，连接侧据此重新注册。
+    throw markShareAuthError(
+      new Error(parsed.msg || `relay API failed with HTTP ${response.status}`),
+      response.status,
+    );
   }
   return parsed.data;
 }
@@ -461,27 +466,29 @@ export function startRemoteControlRelay(params: {
   async function connect(): Promise<void> {
     if (disposed || kicked) return;
     try {
-      const device = await ensureShareDeviceCredentials({
+      const session = await withShareDeviceAuth({
         credentialService: credentials,
         baseUrl: config.baseUrl,
         registrationToken: config.registrationToken!,
+        run: async (device) => {
+          const registered = await postJson<{ device_sid: string }>(
+            `${config.baseUrl}/api/v1/remote/device`,
+            device.token,
+            { device_mid: device.deviceId },
+          );
+          const issued = await postJson<{ token: string; expires_in: number }>(
+            `${config.baseUrl}/api/v1/remote/token`,
+            device.token,
+            { role: "device", device_sid: registered.device_sid },
+          );
+          return { device, deviceSid: registered.device_sid, issued };
+        },
       });
-      const authToken = `${device.deviceId}.${device.secret}`;
-      const registered = await postJson<{ device_sid: string }>(
-        `${config.baseUrl}/api/v1/remote/device`,
-        authToken,
-        { device_mid: device.deviceId },
-      );
-      deviceSid = registered.device_sid;
-      const issued = await postJson<{ token: string; expires_in: number }>(
-        `${config.baseUrl}/api/v1/remote/token`,
-        authToken,
-        { role: "device", device_sid: deviceSid },
-      );
+      deviceSid = session.deviceSid;
       if (disposed) return;
       const wsUrl = `${config.baseUrl.replace(/^http/u, "ws")}/api/v1/remote/ws2?token=${encodeURIComponent(
-        issued.token,
-      )}&mid=${encodeURIComponent(device.deviceId)}`;
+        session.issued.token,
+      )}&mid=${encodeURIComponent(session.device.deviceId)}`;
       const ws = new WebSocket(wsUrl);
       socket = ws;
       ws.on("open", () => {
