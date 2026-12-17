@@ -51,3 +51,17 @@ export function createBuildTimeConfigDefines(config) {
     __RASPBERRYCODE_SHARE_REGISTRATION_TOKEN__: JSON.stringify(config.shareRegistrationToken),
   };
 }
+
+/**
+ * 校验 host 产物是否带上了构建期分享注册 token。
+ *
+ * 0.3.2 事故：构建机既没有环境变量也没有私有默认配置，define 被折叠成空字符串，
+ * 但发布门禁只扫 out/main，没人发现 host 产物里的远控能力整体不可用。
+ * release-gate 用本函数同时判定「配置非空」与「产物真的带上了该值」。
+ */
+export function checkShareRegistrationTokenInHostBundle(hostBundle, shareRegistrationToken) {
+  const expected = shareRegistrationToken?.trim();
+  if (!expected) return { ok: false, reason: "missing-config" };
+  if (!hostBundle.includes(expected)) return { ok: false, reason: "missing-in-bundle" };
+  return { ok: true, reason: "ok" };
+}

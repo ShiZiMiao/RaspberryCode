@@ -108,3 +108,7 @@ launch-rc.bat
 
 # 打包期生成的 NSIS define（含本机绝对路径），不得入库
 packages/desktop/build/generated/
+
+# 构建期私有默认配置（含分享设备注册 bootstrap token 等），只在本机/内部仓库存在，
+# 不随开源仓库分发；缺失时对应能力按关闭处理，见 docs/desktop/build-time-optional-capabilities.md。
+config/private/

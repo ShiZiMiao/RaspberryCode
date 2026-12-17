@@ -264,6 +264,52 @@ if (!existsSync(unpackedAsar)) {
         })
         .join("\n");
 
+      // 分享/远程控制依赖构建期注入的设备注册 token。
+      //
+      // 事故：0.3.2 安装包点「远程控制」报 remote control is not configured。
+      // 根因是构建机既没有 RASPBERRYCODE_SHARE_REGISTRATION_TOKEN 环境变量、也没有
+      // config/private/build-defaults.json，define 被折叠成空字符串；
+      // token 只被 session 服务与 relay 消费，落在 out/host，而旧门禁只扫 out/main，
+      // 于是「远程控制在发布版整体不可用」没有任何自动检查能发现。
+      // 这里同时核对「构建期配置非空」与「host 产物真的带上了该值」，兼防旧 out/ 与漏注入。
+      try {
+        const { checkShareRegistrationTokenInHostBundle, resolveBuildTimeConfig } = await import(
+          "./build-time-config.mjs"
+        );
+        const { shareRegistrationToken } = await resolveBuildTimeConfig(process.env);
+        const hostBundleFiles = entries.filter((p) =>
+          /(^|[\\/])out[\\/]host[\\/][^\\/]+\.js$/.test(p),
+        );
+        const hostBundle = hostBundleFiles
+          .map((p) => {
+            try {
+              return asar.extractFile(unpackedAsar, p.replace(/^[\\/]+/, "")).toString();
+            } catch {
+              return "";
+            }
+          })
+          .join("\n");
+        const shareTokenCheck = checkShareRegistrationTokenInHostBundle(
+          hostBundle,
+          shareRegistrationToken,
+        );
+        if (shareTokenCheck.reason === "missing-config") {
+          fail(
+            "构建期分享注册 token 为空：产物里的分享/远程控制会报 remote control is not configured。" +
+              "构建前须设置 RASPBERRYCODE_SHARE_REGISTRATION_TOKEN 或 config/private/build-defaults.json",
+          );
+        } else if (shareTokenCheck.reason === "missing-in-bundle") {
+          fail(
+            "host 产物未包含构建期分享注册 token —— 很可能用了旧 out/ 或构建时没注入；" +
+              "请重跑 pnpm --dir packages/desktop run build 后再打包",
+          );
+        } else {
+          ok("host 产物含分享注册 token");
+        }
+      } catch (error) {
+        fail(`分享注册 token 核验失败：${error.message}`);
+      }
+
       // 这些标记代表近期修复真的在包里。新增重要修复时在此登记，
       // 防止「改了源码但产物没重编」这类问题再次静默通过。
       const requiredMarkers = [
