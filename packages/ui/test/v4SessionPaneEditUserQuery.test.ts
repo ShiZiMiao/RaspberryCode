@@ -14,6 +14,7 @@ import { SessionPane } from "@/v4/SessionPane.js";
 import { RaspberryCodeIntlProvider } from "@/i18n/IntlProvider.js";
 
 const {
+  draftConfigRefMock,
   fileChangesMock,
   fileRewindPreviewMock,
   headerProps,
@@ -22,6 +23,7 @@ const {
   sendCommandMock,
   timelineProps,
 } = vi.hoisted(() => ({
+  draftConfigRefMock: { current: {} as Record<string, unknown> },
   fileChangesMock: vi.fn(),
   fileRewindPreviewMock: vi.fn(),
   headerProps: [] as Array<{
@@ -109,6 +111,12 @@ vi.mock("@/v4/BotGroupDeliveryAction.js", () => ({
   ConnectedBotGroupDeliveryAction: () => null,
 }));
 
+// 修复原因：SessionPane 新增闲时重启入口后，真实 hook 会经 useWorkspaceServices 读取
+// TabStore；本文件只验证 row command 载荷，不引入 TabStoreProvider。
+vi.mock("@/app-shell/useWorkspaceSessionReload.js", () => ({
+  useSessionRuntimeRestart: () => ({ restart: vi.fn(), pending: false }),
+}));
+
 vi.mock("@/hooks/useSettingService.js", () => ({
   useSettings: () => ({
     error: null,
@@ -151,7 +159,7 @@ vi.mock("@/v4/composer/useDraftConfigControl.js", () => ({
   useDraftConfigControl: () => ({
     modelSelectionRead: { state: { status: "loading" }, reload: vi.fn() },
     captureAcceptedModelSelection: () => vi.fn(),
-    draftConfigRef: { current: {} },
+    draftConfigRef: draftConfigRefMock,
     draftConfigSeedSignal: 0,
     handleDraftSelectModel: vi.fn(),
     handleDraftSelectThought: vi.fn(),
@@ -281,6 +289,8 @@ function installMinimalDom() {
       ownerDocument: documentMock,
       parentNode: null,
     }),
+    // IntlProvider 在 effect 里写 document.documentElement.lang；极简 DOM 必须提供该节点。
+    documentElement: { lang: "" },
     nodeType: 9,
     removeEventListener: () => {},
   } as unknown as Document;
@@ -378,6 +388,7 @@ function makeEmptyFileChanges(): V4ConversationFileChangesResult {
 }
 
 afterEach(() => {
+  draftConfigRefMock.current = {};
   fileChangesMock.mockReset();
   fileRewindPreviewMock.mockReset();
   sendCommandMock.mockClear();
@@ -943,6 +954,84 @@ describe("SessionPane user query editing", () => {
     await act(async () => {
       root.unmount();
     });
+  });
+
+  it("retryTurn 携带 Composer 当前 mode/Plan，避免回放原输入旧模式", async () => {
+    draftConfigRefMock.current = { mode: "yolo", planEnabled: false };
+    projectionState.current = {
+      status: "live",
+      snapshot: makeSnapshot(),
+      subscriptionId: "sub-1",
+      lastError: null,
+      optimisticCommands: [],
+      loadingOlder: false,
+    };
+    const root: Root = createRoot(installMinimalDom());
+    await act(async () => {
+      root.render(
+        createElement(
+          RaspberryCodeIntlProvider,
+          { initialLocale: "zh-CN" },
+          createElement(SessionPane, {
+            paneId: "workspace-main",
+            sessionId: "session-1",
+            workspacePath: "/workspace",
+          }),
+        ),
+      );
+      await flushMicrotasks();
+    });
+
+    const target = { rowId: 42, entityId: "message-assistant-42" };
+    await act(async () => {
+      timelineProps.at(-1)?.onRetry?.(target);
+      await flushMicrotasks();
+    });
+
+    const retryEnvelope = sendCommandMock.mock.calls
+      .map(([envelope]) => envelope)
+      .find((envelope) => envelope.type === "retryTurn");
+    expect(retryEnvelope?.payload).toEqual({ target, mode: "yolo", planEnabled: false });
+    await act(async () => root.unmount());
+  });
+
+  it("Composer 草稿缺少有效 mode 时 retryTurn 只带 target", async () => {
+    draftConfigRefMock.current = {};
+    projectionState.current = {
+      status: "live",
+      snapshot: makeSnapshot(),
+      subscriptionId: "sub-1",
+      lastError: null,
+      optimisticCommands: [],
+      loadingOlder: false,
+    };
+    const root: Root = createRoot(installMinimalDom());
+    await act(async () => {
+      root.render(
+        createElement(
+          RaspberryCodeIntlProvider,
+          { initialLocale: "zh-CN" },
+          createElement(SessionPane, {
+            paneId: "workspace-main",
+            sessionId: "session-1",
+            workspacePath: "/workspace",
+          }),
+        ),
+      );
+      await flushMicrotasks();
+    });
+
+    const target = { rowId: 42, entityId: "message-assistant-42" };
+    await act(async () => {
+      timelineProps.at(-1)?.onRetry?.(target);
+      await flushMicrotasks();
+    });
+
+    const retryEnvelope = sendCommandMock.mock.calls
+      .map(([envelope]) => envelope)
+      .find((envelope) => envelope.type === "retryTurn");
+    expect(retryEnvelope?.payload).toEqual({ target });
+    await act(async () => root.unmount());
   });
 
   it("duplicate fork ACK 导航既有 child，失败 ACK 即使带 result 也不导航", async () => {

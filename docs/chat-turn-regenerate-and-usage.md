@@ -23,12 +23,15 @@
 
 点击 → `runUserAction({featureId: "conversation.history.branch", action: "retry"})` → 宿主 `handleRetry` → `retryTurn` CAS 命令 → CLI rewind 截断 + 按 canonical `ConversationInputIntent` 重发。
 
+重试是**新的提交**：`mode` 与 Plan 属于会话当前设置，随命令携带 Composer 当前值（`retryTurn.mode` / `retryTurn.planEnabled`），缺省取会话当前值；不得回放原输入的旧模式。根因：原输入在 build 下提交、用户随后在审批框切到完全访问，重试回放 build 会把会话静默降级，子代理重新弹权限窗。文本、附件、模型 Selection 与 provenance 仍按 canonical intent 重放。
+
 埋点不新造 feature：`conversation.history.branch` 已含 `retry` 词，与 `fork`/`edit` 同一域。
 
 ### 不变量
 
 - `canRetry` 与命令层解析必须共用同一份权威：UI 不得按 rows 位置或文案自行判断。
 - 命令被拒绝时不改 UI 状态（没有乐观态需要回滚）。
+- 重试不得改变会话的权限模式与 Plan 状态：命令携带的 mode/Plan 与当前值一致时是 no-op，不一致时以 Composer 当前选择为准。
 
 ## 2. 本轮用量（turn usage）
 

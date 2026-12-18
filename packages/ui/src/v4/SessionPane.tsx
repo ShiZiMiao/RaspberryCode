@@ -3418,16 +3418,24 @@ export function SessionPane({
       if (!sessionId || current === null) {
         throw new Error("retryTurn 缺少当前 session 投影");
       }
+      // 重试是新的提交：携带 Composer 当前 mode/Plan，避免 CLI 回放原输入的旧模式
+      // 把会话静默降级（例如原输入在 build 下提交、用户随后切到完全访问）。
+      const draft = draftConfigRef.current;
+      const mode = submissionModeSchema.safeParse(draft.mode);
       // retryTurn 是 CAS 命令：baseRevision 取当前投影 revision。
       return dispatchCommand(
         "retryTurn",
-        { target },
+        {
+          target,
+          ...(mode.success ? { mode: mode.data } : {}),
+          ...(draft.planEnabled !== undefined ? { planEnabled: draft.planEnabled } : {}),
+        },
         sessionId,
         current.revision,
         current.logEpoch,
       );
     },
-    [dispatchCommand, sessionId],
+    [dispatchCommand, draftConfigRef, sessionId],
   );
 
   const handleRetry = useCallback(

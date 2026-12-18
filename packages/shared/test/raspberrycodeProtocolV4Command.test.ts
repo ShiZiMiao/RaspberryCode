@@ -279,6 +279,48 @@ describe("raspberrycode-protocol-v4 command", () => {
   });
 
 
+  // retryTurn 是新的提交：mode/Plan 随命令携带 Composer 当前值；缺省保持旧发送端兼容。
+  it("parses retryTurn with optional mode/planEnabled and rejects invalid mode", () => {
+    const base = {
+      commandId: "cmd-retry-1",
+      clientId: "client-1",
+      sessionId: "s-1",
+      baseRevision: 7,
+      baseLogEpoch: "epoch-7",
+      type: "retryTurn",
+      issuedAt: 1000,
+    };
+    const withMode = parseCommandEnvelope({
+      ...base,
+      payload: {
+        target: { rowId: 12, entityId: "message-assistant-12" },
+        mode: "yolo",
+        planEnabled: false,
+      },
+    });
+    expect(withMode.ok).toBe(true);
+    if (withMode.ok) {
+      expect(withMode.envelope.payload).toMatchObject({ mode: "yolo", planEnabled: false });
+    }
+
+    // 旧发送端只带 target：缺省合法，CLI 取会话当前值。
+    expect(
+      parseCommandEnvelope({
+        ...base,
+        payload: { target: { rowId: 12, entityId: "message-assistant-12" } },
+      }).ok,
+    ).toBe(true);
+
+    // auto 不是用户可提交模式（与 sendText 同一值域）。
+    expect(
+      parseCommandEnvelope({
+        ...base,
+        payload: { target: { rowId: 12, entityId: "message-assistant-12" }, mode: "auto" },
+      }).ok,
+    ).toBe(false);
+  });
+
+
   // revertUserQuery = 只回退不重发的 row-targeting CAS 命令。
   // 载荷只带 target：回填材料由 renderer 用该行投影提供（见 docs/conversation-revert-user-message.md）。
   it("parses revertUserQuery as a row-targeting CAS command", () => {

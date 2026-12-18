@@ -43,6 +43,7 @@ function makeApp(overrides: Record<string, unknown> = {}) {
     steerTurn: vi.fn().mockResolvedValue({}),
     readTarget: vi.fn().mockResolvedValue(null),
     updateTargetStatus: vi.fn().mockResolvedValue(null),
+    getMode: vi.fn().mockReturnValue("build"),
     ...overrides,
     runtime: {
       rewindConversationToMessage: vi.fn().mockResolvedValue({
@@ -283,6 +284,78 @@ describe("v4 原生 editUserQuery", () => {
     )?.[1];
     expect(editLogFields).not.toHaveProperty("newText");
     expect(editLogFields).not.toHaveProperty("text");
+  });
+
+  it("editUserQuery 携带 Composer 当前 mode/Plan 时优先于原 intent", async () => {
+    const app = makeApp();
+    const record = makeRecord({ app });
+    const host = makeHost(record, {
+      getTurnRewindAnchor: () => "msg-user",
+      resolveRowActionTarget: () => ({
+        ok: true,
+        action: "editUserQuery",
+        row: {} as never,
+        editTarget: {
+          entityId: "msg-user",
+          productTurnId: "turn-product",
+          transcriptMessageId: "msg-user",
+          coveredByStableCompact: false,
+          intent: { kind: "sendText", text: "original", mode: "build", planEnabled: false },
+        },
+      }),
+    });
+
+    await new V4CommandExecutor(host).execute(
+      envelope("editUserQuery", {
+        target: { rowId: 7, entityId: "msg-user" },
+        newText: "edited",
+        mode: "yolo",
+        planEnabled: false,
+      }),
+    );
+    await settle();
+
+    expect(app.sendInput).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        intent: expect.objectContaining({ mode: "yolo", planEnabled: false }),
+      }),
+    );
+  });
+
+  it("editUserQuery 缺省 mode/Plan 时沿用原 intent（编辑态载入原配置）", async () => {
+    const app = makeApp();
+    const record = makeRecord({ app });
+    const host = makeHost(record, {
+      getTurnRewindAnchor: () => "msg-user",
+      resolveRowActionTarget: () => ({
+        ok: true,
+        action: "editUserQuery",
+        row: {} as never,
+        editTarget: {
+          entityId: "msg-user",
+          productTurnId: "turn-product",
+          transcriptMessageId: "msg-user",
+          coveredByStableCompact: false,
+          intent: { kind: "sendText", text: "original", mode: "edit", planEnabled: true },
+        },
+      }),
+    });
+
+    await new V4CommandExecutor(host).execute(
+      envelope("editUserQuery", {
+        target: { rowId: 7, entityId: "msg-user" },
+        newText: "edited",
+      }),
+    );
+    await settle();
+
+    expect(app.sendInput).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        intent: expect.objectContaining({ mode: "edit", planEnabled: true }),
+      }),
+    );
   });
 
   it("编辑预检通过后 Registry 变化仍提交 replacement input", async () => {
@@ -726,13 +799,195 @@ describe("v4 原生 retryTurn", () => {
             modelId: "original-model",
             options: { reasoningLevel: "high" },
           },
-          mode: "edit",
+          // 修复原因：重试是新的提交，mode 取会话当前值（build），不回放原输入的 edit；
+          // 回放旧模式会把会话静默降级（原输入 build、用户随后切完全访问时子代理重新弹权限窗）。
+          mode: "build",
           provenance: {
             sourceCommandId: "cmd-original",
             queueItemId: "queue-original",
             clientId: "client-original",
           },
         }),
+      }),
+    );
+  });
+
+  it("retryTurn 携带 Composer 当前 mode/Plan 时优先于会话当前值", async () => {
+    const app = makeApp({ getMode: vi.fn().mockReturnValue("build") });
+    const record = makeRecord({ app });
+    const host = makeHost(record, {
+      resolveRowActionTarget: () => ({
+        ok: true,
+        action: "retryTurn",
+        row: {} as never,
+        messageId: "msg-assistant",
+        editTarget: {
+          entityId: "msg-user",
+          productTurnId: "turn-product",
+          transcriptMessageId: "msg-user",
+          coveredByStableCompact: false,
+          intent: {
+            kind: "sendText",
+            text: "original canonical text",
+            mode: "build",
+            planEnabled: false,
+          },
+        },
+      }),
+    });
+
+    await new V4CommandExecutor(host).execute(
+      envelope("retryTurn", {
+        target: { rowId: 5, entityId: "msg-assistant" },
+        mode: "yolo",
+        planEnabled: false,
+      }),
+    );
+    await settle();
+
+    expect(app.sendInput).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        intent: expect.objectContaining({ mode: "yolo", planEnabled: false }),
+      }),
+    );
+  });
+
+  it("retryTurn 缺省 mode 时取会话当前值，不回放原输入旧模式", async () => {
+    const app = makeApp({ getMode: vi.fn().mockReturnValue("yolo") });
+    const record = makeRecord({ app });
+    const host = makeHost(record, {
+      resolveRowActionTarget: () => ({
+        ok: true,
+        action: "retryTurn",
+        row: {} as never,
+        messageId: "msg-assistant",
+        editTarget: {
+          entityId: "msg-user",
+          productTurnId: "turn-product",
+          transcriptMessageId: "msg-user",
+          coveredByStableCompact: false,
+          intent: {
+            kind: "sendText",
+            text: "original canonical text",
+            mode: "build",
+            planEnabled: false,
+          },
+        },
+      }),
+    });
+
+    await new V4CommandExecutor(host).execute(
+      envelope("retryTurn", { target: { rowId: 5, entityId: "msg-assistant" } }),
+    );
+    await settle();
+
+    expect(app.sendInput).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        intent: expect.objectContaining({ mode: "yolo" }),
+      }),
+    );
+  });
+
+  it("retryTurn 只携带 planEnabled 时保留会话 mode", async () => {
+    const app = makeApp({ getMode: vi.fn().mockReturnValue("yolo") });
+    const record = makeRecord({ app });
+    const host = makeHost(record, {
+      resolveRowActionTarget: () => ({
+        ok: true,
+        action: "retryTurn",
+        row: {} as never,
+        messageId: "msg-assistant",
+        editTarget: {
+          entityId: "msg-user",
+          productTurnId: "turn-product",
+          transcriptMessageId: "msg-user",
+          coveredByStableCompact: false,
+          intent: { kind: "sendText", text: "original canonical text", mode: "build" },
+        },
+      }),
+    });
+
+    await new V4CommandExecutor(host).execute(
+      envelope("retryTurn", {
+        target: { rowId: 5, entityId: "msg-assistant" },
+        planEnabled: true,
+      }),
+    );
+    await settle();
+
+    expect(app.sendInput).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        intent: expect.objectContaining({ mode: "yolo", planEnabled: true }),
+      }),
+    );
+  });
+
+  it("retryTurn 缺省 Plan 时取会话当前 Plan 状态", async () => {
+    const app = makeApp({
+      getMode: vi.fn().mockReturnValue("build"),
+      runtime: { getPlanEnabled: vi.fn().mockReturnValue(true) },
+    });
+    const record = makeRecord({ app });
+    const host = makeHost(record, {
+      resolveRowActionTarget: () => ({
+        ok: true,
+        action: "retryTurn",
+        row: {} as never,
+        messageId: "msg-assistant",
+        editTarget: {
+          entityId: "msg-user",
+          productTurnId: "turn-product",
+          transcriptMessageId: "msg-user",
+          coveredByStableCompact: false,
+          intent: { kind: "sendText", text: "original canonical text", planEnabled: false },
+        },
+      }),
+    });
+
+    await new V4CommandExecutor(host).execute(
+      envelope("retryTurn", { target: { rowId: 5, entityId: "msg-assistant" } }),
+    );
+    await settle();
+
+    expect(app.sendInput).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        intent: expect.objectContaining({ mode: "build", planEnabled: true }),
+      }),
+    );
+  });
+
+  it("retryTurn 会话模式为 auto 时按 build 提交", async () => {
+    const app = makeApp({ getMode: vi.fn().mockReturnValue("auto") });
+    const record = makeRecord({ app });
+    const host = makeHost(record, {
+      resolveRowActionTarget: () => ({
+        ok: true,
+        action: "retryTurn",
+        row: {} as never,
+        messageId: "msg-assistant",
+        editTarget: {
+          entityId: "msg-user",
+          productTurnId: "turn-product",
+          transcriptMessageId: "msg-user",
+          coveredByStableCompact: false,
+          intent: { kind: "sendText", text: "original canonical text" },
+        },
+      }),
+    });
+
+    await new V4CommandExecutor(host).execute(
+      envelope("retryTurn", { target: { rowId: 5, entityId: "msg-assistant" } }),
+    );
+    await settle();
+
+    expect(app.sendInput).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        intent: expect.objectContaining({ mode: "build" }),
       }),
     );
   });

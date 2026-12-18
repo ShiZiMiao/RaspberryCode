@@ -231,7 +231,13 @@ export const commandPayloadSchemas = {
       planEnabled: z.boolean().optional(),
     })
     .superRefine(requireModelSelectionForExecution),
-  retryTurn: z.object({ target: conversationRowTargetSchema }),
+  retryTurn: z.object({
+    target: conversationRowTargetSchema,
+    // 重试是新的提交：mode 与 Plan 属于会话当前设置，随命令携带 Composer 当前值。
+    // 旧发送端缺省时 CLI 取会话当前值，不能回放原输入的旧模式（会把会话静默降级）。
+    mode: submissionModeSchema.optional(),
+    planEnabled: z.boolean().optional(),
+  }),
   // 只回退不重发：截断该轮之后的对话并按 checkpoint 恢复该轮文件改动，
   // 由 renderer 把该条消息的可见正文回填输入框（不自动发送）。
   // 与 editUserQuery(workspaceMode=rewind) 共用文件事务，唯一差异是不启动新一轮。
