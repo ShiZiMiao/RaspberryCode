@@ -3289,6 +3289,7 @@ terminal projection、统一 overflow detector 和完整 sibling tool batch 不�
 | OTB10 | covered      | OTB preflight + runtime unit  | preflight 请求仍超窗时不做 reduction retry；既有 reactive compact 使用21K summary，随后主请求恢复 baseline64K                                                                                                           |
 | OTB11 | covered      | OTBS + OTB preflight          | formal smoke 从空 Session 连续发送固定 seed 的混合长度消息；验证 64K/48K 下 baseline→至少两轮单调 cap→30K threshold Auto Compact→pending message 继续→按压缩后适配前完整消息精确重算 cap                                |
 | OTB12 | covered      | OTBS + OTB preflight          | 同一 formal smoke 使用另一固定 seed 验证 200K/128K：71K 后连续单调 cap，尾段以约34.3K、33.1K 两个请求逼近 33K cap 边界，下一轮跨过166K threshold 后直接 Auto Compact；summary=21K，pending message 继续且主请求恢复128K |
+| OTB13 | covered      | OTB preflight + settings E2E  | 64K/48K 模型下 seed 全局 tokens=20K 与按模型 percent=50%；断言 `compact.auto.started` 日志 threshold=20K/32K、thresholdSource=global/model、thresholdMode=tokens/percent |
 
 OTB formal case 采用 OpenAI-compatible `fast-text` fixture。每个主请求使用唯一 marker 定位
 `model-io-*.jsonl` 中成功的 `main_turn`；`bodySource="ai_sdk_options"` 的失败 fallback 不计入
@@ -3319,6 +3320,13 @@ conversation E2E glob；Docker preset 仍需单独通过 replay-isolated 准入�
 `[{ type: "text", text, blockIndex }]` 数组，旧断言只接受字符串而在重算 cap 前失败。spec 改为按
 CLI `estimateMessageTokens` 的规则取 text/reasoning 正文（空行连接，不计块序号），OTB11/OTB12
 均通过 `desktop-e2e-20261109-034548-880`。
+
+OTB13 使用 `otb-preflight-smoke-64k-48k`（64K context + 48K maxOutputTokens），通过
+`seedSettings` 写入 `compactThreshold` 后新建会话：全局 `{ mode: "tokens", tokens: 20_000 }`
+断言 threshold=20K、source=global、mode=tokens；按模型覆盖 `{ mode: "percent", percent: 50 }`
+断言 threshold=32K、source=model、mode=percent。每个会话先发一条小消息建立 assistant 历史，
+再发大消息跨过阈值触发 Auto Compact（单条 user 消息会被 `hasEnoughMessagesToCompact` 跳过）。
+该 case 验证设置文件 → Host runtime preferences → CLI Runtime 的完整链路，不重复 OTB11/OTB12 的 cap 序列。
 
 ## OTC. Output-limit Continue 覆盖口径
 

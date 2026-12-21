@@ -4047,7 +4047,7 @@ describe("Explore subagent", () => {
         querySource: "subagent",
       },
       {
-        maxOutputTokens: 20_000,
+        maxOutputTokens: 21_000,
         querySource: "compact",
       },
       {
@@ -4059,7 +4059,7 @@ describe("Explore subagent", () => {
         querySource: "subagent",
       },
       {
-        maxOutputTokens: 20_000,
+        maxOutputTokens: 21_000,
         querySource: "compact",
       },
     ]);
@@ -4094,6 +4094,93 @@ describe("Explore subagent", () => {
       maxOutputTokens: 32_000,
       outputReserveTokens: 21_000,
       threshold: 94_000,
+    });
+  });
+
+  it("inherits parent compact threshold settings in child runtime", async () => {
+    const sessionId = createSessionId("runtime-subagent-compact-threshold");
+    const debug = vi.fn();
+    const logger = {
+      child: () => logger,
+      debug,
+      error: vi.fn(),
+      info: vi.fn(),
+      warn: vi.fn(),
+    };
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      {
+        mode: "build",
+        modelSelection: {
+          providerId: createModelProviderId("provider-main"),
+          modelId: createModelId("main-model"),
+        },
+        compact: {
+          thresholdSettings: { default: { mode: "tokens", tokens: 50_000 } },
+        },
+        subagents: {
+          outputRootDir: await mkdtemp(join(tmpdir(), "raspberrycode-subagent-compact-threshold-")),
+          profiles: [
+            {
+              name: "threshold-reviewer",
+              description: "Review with inherited threshold",
+              source: "user",
+              systemPrompt: "Review carefully.",
+              tools: ["Read"],
+            },
+          ],
+        },
+        workingDirectory: "/workspace/project",
+      },
+      {
+        eventStore: createTestSessionEventStore(),
+        logger,
+        modelFactory: createTestModelFactory({
+          maxOutputTokens: 64_000,
+          properties: { contextWindow: 128_000 },
+          async generateText() {
+            return {
+              finishReason: "stop",
+              providerMetadata: undefined,
+              text: "child turn complete",
+              usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+            };
+          },
+        } as never),
+        sessionStore: createRecordingSubagentSessionStore(),
+      },
+    );
+    const subagentPort = (runtime as any).subagentPort;
+    const result = await subagentPort.run({
+      agentType: "threshold-reviewer",
+      description: "Review threshold",
+      parentToolCallId: "call_subagent_threshold",
+      prompt: "Review the change.",
+      sessionId,
+      trace: {
+        traceId: createTraceId("trace-subagent-threshold"),
+        sessionId,
+        turnId: createTurnId("turn-subagent-threshold"),
+      },
+      turnId: createTurnId("turn-subagent-threshold"),
+      workingDirectory: "/workspace/project",
+      workspaceRoot: "/workspace/project",
+    });
+    expect(result.status).toBe("completed");
+    const childTask = await subagentPort.getTask(result.agentId);
+    const childSessionId = childTask?.childSessionId;
+    expect(childSessionId).toBeTruthy();
+    const childAutoCompactLog = debug.mock.calls
+      .map((call) => call[1])
+      .find(
+        (context) =>
+          context?.event === "compact.auto.skipped" && context?.sessionId === childSessionId,
+      );
+    expect(childAutoCompactLog).toMatchObject({
+      contextWindow: 128_000,
+      threshold: 50_000,
+      thresholdMode: "tokens",
+      thresholdSource: "global",
     });
   });
 

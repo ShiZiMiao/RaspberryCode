@@ -1,8 +1,24 @@
 import { DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY as DEFAULT_BUDGET_STRATEGY } from "@raspberrycode/shared";
 import { traceContextToLogContext } from "../deps.js";
-import type { TraceContext } from "../deps.js";
+import type { Model, TraceContext } from "../deps.js";
+import type { AutoCompactPolicyConfig } from "../../compact/policy.js";
 
 const DEFAULT_NORMAL_REQUEST_MAX_OUTPUT_TOKENS = 32_000;
+
+export function buildAutoCompactPolicyConfig(input: {
+  compact?: AutoCompactPolicyConfig;
+  model: Pick<Model, "properties" | "optionSpecs">;
+  modelContextBudgetStrategy?: "legacy" | "preflight-v1";
+}): AutoCompactPolicyConfig {
+  return {
+    contextWindow: input.model.properties.contextWindow,
+    ...input.compact,
+    maxOutputTokens: resolveNormalRequestMaxOutputTokens({
+      modelMaxOutputTokens: input.model.optionSpecs.maxOutputTokens.max,
+    }),
+    modelContextBudgetStrategy: input.modelContextBudgetStrategy,
+  };
+}
 
 export function resolveNormalRequestMaxOutputTokens(input: {
   modelMaxOutputTokens: number | undefined;

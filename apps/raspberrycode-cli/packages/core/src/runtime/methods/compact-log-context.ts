@@ -16,7 +16,9 @@ export function autoCompactDecisionLogContext(decision: AutoCompactDecision) {
     providerIncrementalTokenCount: decision.providerIncrementalTokenCount,
     providerOutputTokens: decision.providerOutputTokens,
     threshold: decision.threshold,
+    thresholdMode: decision.thresholdMode,
     thresholdPercent: decision.thresholdPercent,
+    thresholdSource: decision.thresholdSource,
     tokenCount: decision.tokenCount,
     tokenSource: decision.tokenSource,
   };

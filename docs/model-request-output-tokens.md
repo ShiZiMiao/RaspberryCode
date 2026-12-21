@@ -59,7 +59,7 @@ client/configs -> 套餐/页面/实际闲时工具创建（不参与预算或聊
 
 ## Auto Compact 输入窗口
 
-输出 reserve 至少 21K，大窗口按窗口的 8% 预留，且不超过模型输出上限；不再应用 legacy 的 95% threshold：
+输出 reserve 至少 21K，大窗口按窗口的 8% 预留，且不超过模型输出上限；不再应用 legacy 的 95% threshold。当前实现已按此公式执行：
 
 ```ts
 const outputReserve = Math.min(
@@ -85,6 +85,29 @@ Auto Compact 的 token 来源、13K buffer、失败熔断和时间线语义不�
 推理和 `<analysis>` 共用这 20K，摘要常被 `length` 截断，未闭合的 `<summary>` 原样落库。
 现在摘要上限等于 reserve（见“Compact 请求边界”），按窗口比例加大 reserve 才能给大窗口模型
 留出摘要空间，小窗口模型的触发时机和摘要上限基本不变。代价是大窗口模型更早、更频繁地压缩。
+
+## 用户自定义阈值
+
+设置页「行为与工具」提供 `AppSettings.compactThreshold`，支持全局默认与按模型覆盖：
+
+```ts
+type CompactThresholdRule =
+  | { mode: "default" }
+  | { mode: "tokens"; tokens: number }   // 整数，>= 1000
+  | { mode: "percent"; percent: number }; // 整数，1–99
+
+interface CompactThresholdSettings {
+  default?: CompactThresholdRule;
+  byModel?: Array<{ providerId: string; modelId: string; rule: CompactThresholdRule }>;
+}
+```
+
+- 优先级：模型覆盖 > 全局默认 > 内置默认公式。
+- 模型覆盖无效（如 token 超过该模型上下文）时先回退全局设置；全局也无效时回退内置默认。
+- token 模式：`tokens >= 1000 && tokens < contextWindow` 才有效，生效值为 `min(tokens, effectiveContextWindow)`。
+- 百分比模式：按模型原始 `contextWindow` 计算 `floor(contextWindow * percent / 100)`，再封顶到 `effectiveContextWindow`，且不低于 1000。
+- 新建或冷恢复会话时读取；已有会话保持原阈值。子 Agent 继承父会话配置；microcompact 开启时阈值继续由解析后的 full compact 阈值推导。
+- 决策日志新增 `thresholdSource`（`default` / `global` / `model`）与 `thresholdMode`（`default` / `tokens` / `percent`）。
 
 ## 主请求 Preflight Cap
 

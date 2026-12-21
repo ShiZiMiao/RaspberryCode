@@ -48,7 +48,7 @@
 ### 1.4 会话与历史管理
 
 - 消息历史、会话水合与恢复（workspaceSessionRestore）、topic 归档、会话邮箱。
-- 上下文压缩：auto-compact（阈值 + 32K 预留）、microcompact、手动 compact。
+- 上下文压缩：auto-compact（8% 输出预留，至少 21K；支持用户自定义阈值与按模型覆盖）、microcompact、手动 compact。
 - 会话级 fork / compact / rewind；对话回退与文件级撤销 `applyFileRewind`（不截断聊天历史）。
 - **Git checkpoint**：createCheckpoint / diffCheckpoints / restoreBetweenCheckpoints / deleteCheckpoint——编辑回滚与 undo。
 

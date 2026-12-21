@@ -3105,6 +3105,36 @@ const koKR: Record<string, string> = {
   "settings.toolSearch.auto": "자동",
   "settings.toolSearch.local": "로컬",
   "settings.toolSearch.off": "끄기",
+  "settings.compactThreshold.title": "컨텍스트 압축 임계값",
+  "settings.compactThreshold.description":
+    "컨텍스트 자동 압축 시점을 제어합니다. 기본값은 모델 컨텍스트 창에서 계산되며 새 세션 또는 앱 재시작 후 복원된 세션에 적용됩니다.",
+  "settings.compactThreshold.mode": "트리거 모드",
+  "settings.compactThreshold.mode.default": "기본",
+  "settings.compactThreshold.mode.tokens": "고정 토큰 수",
+  "settings.compactThreshold.mode.percent": "컨텍스트 비율",
+  "settings.compactThreshold.tokensLabel": "트리거 임계값(토큰)",
+  "settings.compactThreshold.tokensPlaceholder": "예: 166000",
+  "settings.compactThreshold.percentLabel": "트리거 임계값(%)",
+  "settings.compactThreshold.percentPlaceholder": "예: 80",
+  "settings.compactThreshold.tokensHint":
+    "모델 컨텍스트 창을 초과하면 기본값으로 되돌아갑니다.",
+  "settings.compactThreshold.percentHint":
+    "모델 컨텍스트 창의 비율로 계산하며, 유효 창을 초과하면 유효 창으로 상한을 적용합니다.",
+  "settings.compactThreshold.modelOverrides": "모델별 재정의",
+  "settings.compactThreshold.modelOverridesDescription":
+    "특정 모델에 다른 트리거 임계값을 설정합니다. 재정의가 없는 모델은 전역 설정을 사용합니다.",
+  "settings.compactThreshold.modelOverridesEmpty": "아직 모델별 재정의가 없습니다.",
+  "settings.compactThreshold.addModelOverride": "모델별 재정의 추가",
+  "settings.compactThreshold.followGlobal": "전역 설정 따르기",
+  "settings.compactThreshold.removeOverride": "재정의 제거",
+  "settings.compactThreshold.invalidTokens": "{min} 이상의 정수를 입력하세요.",
+  "settings.compactThreshold.invalidPercent": "1–99 사이의 정수를 입력하세요.",
+  "settings.compactThreshold.tokensExceedContext":
+    "이 모델의 컨텍스트 창({contextWindow})을 초과합니다. 전역 또는 기본값으로 되돌아갑니다.",
+  "settings.compactThreshold.saveError": "컨텍스트 압축 임계값을 저장하지 못했습니다",
+  "settings.compactThreshold.modelUnavailable": "모델을 사용할 수 없음",
+  "settings.compactThreshold.modelsLoading": "모델 목록을 불러오는 중…",
+  "settings.compactThreshold.modelsEmpty": "사용 가능한 모델이 없습니다",
   "settings.nativeSearchEnhancements": "향상된 Find 및 Grep",
   "settings.nativeSearchEnhancementsDescription":
     "새 세션과 앱 재시작 후 복원된 세션에서 향상된 Find 및 Grep을 사용합니다. 활성 세션은 현재 설정을 유지하며, Windows에서는 Find가 변경되지 않습니다.",

@@ -2433,6 +2433,10 @@ exceptions:
     rule: unmanaged-new-file
     paths: [ packages/ui/src/settings/FileTreeHtmlOpenSetting.tsx ]
     reason: The opt-in "open HTML in the built-in browser on click" switch (docs/browser-use/2026-11-03-browser-element-screenshot-and-live-reload-spec.md) is a self-contained settings row rendered by the existing unmanaged BrowserSettingsSection, following the ProactiveSuggestionsSetting pattern; adopting packages/ui/src/settings needs a separate module boundary refactor.
+  - id: compact-threshold-setting-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths: [ packages/ui/src/settings/CompactThresholdSetting.tsx ]
+    reason: 上下文压缩阈值设置行只编排既有 AppSettings 与 ProviderSettingsView，读写事实源在设置服务与 CLI Runtime；沿用 ProactiveSuggestionsSetting/FileTreeHtmlOpenSetting 模式，接管整个 ui 目录不在本次范围内。
   - id: request-verification-config-recovery-presentation
     rule: unmanaged-new-file
     paths:

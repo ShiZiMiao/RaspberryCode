@@ -16,6 +16,7 @@ import type { WorkspaceHookPolicyProvider } from "@raspberrycode/core";
 import {
   raspberrycodeProtocolErrorCodes,
   type AppToolSearchMode,
+  type CompactThresholdSettings,
   type RaspberryCodeAutomationBotDeliveryTarget,
   type RaspberryCodeDeliveryKind,
   type ModelSelection,
@@ -90,6 +91,7 @@ export interface RaspberryCodeProtocolSessionRecord {
   globalMemoryMachineId?: string;
   nativeSearchEnhancementsEnabled: boolean;
   toolSearchMode: AppToolSearchMode;
+  compactThreshold?: CompactThresholdSettings;
   modelContextBudgetStrategy: RaspberryCodeModelContextBudgetStrategy;
   createdAt: number;
   deliveryKind?: RaspberryCodeDeliveryKind;

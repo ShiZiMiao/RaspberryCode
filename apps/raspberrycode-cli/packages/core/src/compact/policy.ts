@@ -1,4 +1,11 @@
-import { DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY as DEFAULT_BUDGET_STRATEGY } from "@raspberrycode/shared";
+import {
+  DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY as DEFAULT_BUDGET_STRATEGY,
+  MAX_COMPACT_THRESHOLD_PERCENT,
+  MIN_COMPACT_THRESHOLD_PERCENT,
+  MIN_COMPACT_THRESHOLD_TOKENS,
+  type CompactThresholdRule,
+  type CompactThresholdSettings,
+} from "@raspberrycode/shared";
 import type { CompactModelMessage } from "./manual.js";
 import { estimateMessageTokens, hasEnoughMessagesToCompact } from "./manual.js";
 import type { LocalMicrocompactPolicyConfig } from "./microcompact.js";
@@ -8,7 +15,8 @@ export const DEFAULT_COMPACT_CONTEXT_WINDOW = 200_000;
 // 否则请求预算和压缩窗口会继续按两套常量计算。
 export const DEFAULT_AUTOCOMPACT_OUTPUT_RESERVE_TOKENS = 32_000;
 export const PREFLIGHT_AUTOCOMPACT_OUTPUT_RESERVE_TOKENS = 21_000;
-export const MAX_OUTPUT_TOKENS_FOR_SUMMARY = 20_000;
+// 大窗口按上下文比例预留摘要输出空间；窗口不超过 262,500 时 8% 不超过 21K。
+export const AUTOCOMPACT_OUTPUT_RESERVE_RATIO = 0.08;
 export const AUTOCOMPACT_BUFFER_TOKENS = 13_000;
 export const DEFAULT_AUTOCOMPACT_THRESHOLD_PERCENT = 100;
 export const MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES = 3;
@@ -23,6 +31,22 @@ export interface AutoCompactPolicyConfig {
   thresholdPercentOverride?: number;
   maxConsecutiveFailures?: number;
   microcompact?: LocalMicrocompactPolicyConfig;
+  /** 用户自定义阈值设置（全局默认 + 按模型覆盖）；未设置时使用内置默认公式。 */
+  thresholdSettings?: CompactThresholdSettings;
+}
+
+export interface CompactThresholdModelIdentity {
+  providerId: string;
+  modelId: string;
+}
+
+export type AutoCompactThresholdSource = "default" | "global" | "model";
+export type AutoCompactThresholdMode = "default" | "tokens" | "percent";
+
+export interface AutoCompactThresholdResolution {
+  threshold: number;
+  source: AutoCompactThresholdSource;
+  mode: AutoCompactThresholdMode;
 }
 
 export type AutoCompactTokenSource = "estimate" | "provider_usage";
@@ -56,6 +80,8 @@ export interface AutoCompactDecision {
   modelContextBudgetStrategy: "legacy" | "preflight-v1";
   outputReserveTokens: number;
   thresholdPercent: number;
+  thresholdSource: AutoCompactThresholdSource;
+  thresholdMode: AutoCompactThresholdMode;
   reason:
     | "disabled"
     | "not_enough_messages"
@@ -73,18 +99,93 @@ export function getEffectiveContextWindowSize(config: AutoCompactPolicyConfig = 
 }
 
 export function getAutoCompactOutputReserveTokens(config: AutoCompactPolicyConfig = {}): number {
-  const maxOutputTokens = positiveInt(config.maxOutputTokens);
-  // 旧 legacy 分支为完整模型输出预留窗口，既过早压缩又要求远端选择；现在统一保留至多 21K。
-  return Math.min(
-    maxOutputTokens ?? DEFAULT_AUTOCOMPACT_OUTPUT_RESERVE_TOKENS,
+  const contextWindow = positiveInt(config.contextWindow) ?? DEFAULT_COMPACT_CONTEXT_WINDOW;
+  const effectiveMaxOutputTokens =
+    positiveInt(config.maxOutputTokens) ?? DEFAULT_AUTOCOMPACT_OUTPUT_RESERVE_TOKENS;
+  // 旧 legacy 分支为完整模型输出预留窗口，既过早压缩又要求远端选择；
+  // 现在至少保留 21K，大窗口按 8% 增加，且不超过模型输出上限。
+  const proportionalReserve = Math.max(
     PREFLIGHT_AUTOCOMPACT_OUTPUT_RESERVE_TOKENS,
+    Math.floor(contextWindow * AUTOCOMPACT_OUTPUT_RESERVE_RATIO),
   );
+  return Math.min(effectiveMaxOutputTokens, proportionalReserve);
 }
 
-export function getAutoCompactThreshold(config: AutoCompactPolicyConfig = {}): number {
+export function resolveAutoCompactThreshold(
+  config: AutoCompactPolicyConfig = {},
+  model?: CompactThresholdModelIdentity,
+): AutoCompactThresholdResolution {
+  const contextWindow = positiveInt(config.contextWindow) ?? DEFAULT_COMPACT_CONTEXT_WINDOW;
   const effectiveContextWindow = getEffectiveContextWindowSize(config);
   const buffer = positiveInt(config.bufferTokens) ?? AUTOCOMPACT_BUFFER_TOKENS;
-  return Math.max(0, effectiveContextWindow - buffer);
+  const defaultThreshold = Math.max(0, effectiveContextWindow - buffer);
+  const settings = config.thresholdSettings;
+
+  if (model && settings?.byModel) {
+    const override = settings.byModel.find(
+      (entry) => entry.providerId === model.providerId && entry.modelId === model.modelId,
+    );
+    if (override) {
+      const custom = resolveCustomAutoCompactThreshold(override.rule, {
+        contextWindow,
+        effectiveContextWindow,
+      });
+      if (custom !== undefined) {
+        return { threshold: custom, source: "model", mode: override.rule.mode };
+      }
+    }
+  }
+
+  if (settings?.default) {
+    const custom = resolveCustomAutoCompactThreshold(settings.default, {
+      contextWindow,
+      effectiveContextWindow,
+    });
+    if (custom !== undefined) {
+      return { threshold: custom, source: "global", mode: settings.default.mode };
+    }
+  }
+
+  return { threshold: defaultThreshold, source: "default", mode: "default" };
+}
+
+export function getAutoCompactThreshold(
+  config: AutoCompactPolicyConfig = {},
+  model?: CompactThresholdModelIdentity,
+): number {
+  return resolveAutoCompactThreshold(config, model).threshold;
+}
+
+function resolveCustomAutoCompactThreshold(
+  rule: CompactThresholdRule | undefined,
+  input: { contextWindow: number; effectiveContextWindow: number },
+): number | undefined {
+  if (!rule || rule.mode === "default") return undefined;
+  if (rule.mode === "tokens") {
+    const tokens = positiveInt(rule.tokens);
+    if (
+      tokens === undefined ||
+      tokens < MIN_COMPACT_THRESHOLD_TOKENS ||
+      tokens >= input.contextWindow
+    ) {
+      return undefined;
+    }
+    return Math.min(tokens, input.effectiveContextWindow);
+  }
+  if (rule.mode === "percent") {
+    const percent = rule.percent;
+    if (
+      !Number.isFinite(percent) ||
+      percent < MIN_COMPACT_THRESHOLD_PERCENT ||
+      percent > MAX_COMPACT_THRESHOLD_PERCENT
+    ) {
+      return undefined;
+    }
+    const raw = Math.floor((input.contextWindow * percent) / 100);
+    const clamped = Math.min(raw, input.effectiveContextWindow);
+    return Math.max(Math.min(MIN_COMPACT_THRESHOLD_TOKENS, input.effectiveContextWindow), clamped);
+  }
+  return undefined;
 }
 
 export function shouldAutoCompact(input: {
@@ -92,12 +193,14 @@ export function shouldAutoCompact(input: {
   config?: AutoCompactPolicyConfig;
   consecutiveFailures?: number;
   tokenOverride?: AutoCompactTokenOverride;
+  model?: CompactThresholdModelIdentity;
 }): AutoCompactDecision {
   const config = input.config ?? {};
   const contextWindow = positiveInt(config.contextWindow) ?? DEFAULT_COMPACT_CONTEXT_WINDOW;
   const effectiveContextWindow = getEffectiveContextWindowSize(config);
   const outputReserveTokens = Math.min(getAutoCompactOutputReserveTokens(config), contextWindow);
-  const threshold = getAutoCompactThreshold(config);
+  const thresholdResolution = resolveAutoCompactThreshold(config, input.model);
+  const threshold = thresholdResolution.threshold;
   const thresholdPercent = DEFAULT_AUTOCOMPACT_THRESHOLD_PERCENT;
   const estimatedTokenCount = estimateMessageTokens(input.messages);
   const tokenCount = input.tokenOverride?.tokenCount ?? estimatedTokenCount;
@@ -117,6 +220,8 @@ export function shouldAutoCompact(input: {
     providerOutputTokens: input.tokenOverride?.outputTokens,
     threshold,
     thresholdPercent,
+    thresholdSource: thresholdResolution.source,
+    thresholdMode: thresholdResolution.mode,
     tokenCount,
     tokenSource,
   } satisfies Omit<AutoCompactDecision, "reason" | "shouldCompact">;

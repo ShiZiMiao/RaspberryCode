@@ -33,7 +33,7 @@ hook results
 
 | 名称 | 初始值 | 用途 |
 | --- | ---: | --- |
-| summary output reserve | `min(modelMaxOutputTokens, 32_000)` | 给 summary 输出和后续请求留空间；没有模型输出上限时默认按 32k 预留。 |
+| summary output reserve | `min(effectiveMaxOutputTokens, max(21_000, floor(contextWindow * 0.08)))` | 给 summary 输出和后续请求留空间；summary 上限等于该 reserve，不再使用独立 20K 上限。 |
 | auto compact buffer | `13_000` | 自动 compact 不等到满窗才触发。 |
 | warning/error buffer | `20_000` | UI/SDK 的 context warning。 |
 | manual compact buffer | `3_000` | 自动 compact 关闭时的阻塞保护。 |
@@ -151,10 +151,13 @@ Core 不直接读写文件、不读 `process.env`、不直接调用 provider SDK
 策略：
 
 ```text
-effectiveWindow = contextWindowForModel - min(modelMaxOutputTokens, 32_000)
+outputReserve = min(effectiveMaxOutputTokens, max(21_000, floor(contextWindowForModel * 0.08)))
+effectiveWindow = contextWindowForModel - outputReserve
 autoThreshold = effectiveWindow - 13_000
 shouldCompact = activeTokenEstimate >= autoThreshold
 ```
+
+用户可在设置页配置 `AppSettings.compactThreshold`（全局默认 + 可选按模型覆盖），支持固定 token 与上下文百分比两种模式；优先级为模型覆盖 > 全局默认 > 内置默认，无效值按同一顺序回退。新建或冷恢复会话时读取，已有会话保持原阈值。
 
 跳过条件：
 

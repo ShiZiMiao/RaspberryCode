@@ -25,6 +25,7 @@ import {
   raspberrycodeWorkspaceCancelGenerateTextResultSchema,
   raspberrycodeWorkspacePresentationSchema,
   raspberrycodeWorkspaceUpdateInteractionPreferencesResultSchema,
+  type CompactThresholdSettings,
   type RaspberryCodeProtocolMessage,
   type RaspberryCodeProtocolNotification,
 } from "@raspberrycode/shared";
@@ -3602,6 +3603,7 @@ describe("RaspberryCodeProtocolAgentServer", () => {
     let toolSearchMode: "off" | "local" = "off";
     let memoryEnabled = false;
     let modelContextBudgetStrategy: "legacy" | "preflight-v1" = "legacy";
+    let compactThreshold: { default?: { mode: "percent"; percent: number } } | undefined;
     const server = new RaspberryCodeProtocolAgentServer({
       createRaspberryCodeApp: (options) => {
         createdAppOptions.push(options);
@@ -3615,6 +3617,7 @@ describe("RaspberryCodeProtocolAgentServer", () => {
       toolSearchMode,
       memoryEnabled,
       modelContextBudgetStrategy,
+      ...(compactThreshold ? { compactThreshold } : {}),
     }));
 
     const disabled = raspberrycodeSessionStateSnapshotSchema.parse(
@@ -3628,6 +3631,7 @@ describe("RaspberryCodeProtocolAgentServer", () => {
     toolSearchMode = "local";
     memoryEnabled = true;
     modelContextBudgetStrategy = "preflight-v1";
+    compactThreshold = { default: { mode: "percent", percent: 80 } };
     await requestResult(server, {
       id: 2,
       method: raspberrycodeProtocolMethods.sessionResume,
@@ -3648,8 +3652,12 @@ describe("RaspberryCodeProtocolAgentServer", () => {
     expect(createdAppOptions[0]?.runtimeConfig?.nativeSearchEnhancementsEnabled).toBe(false);
     expect(createdAppOptions[0]?.runtimeConfig?.memory?.enabled).toBe(false);
     expect(createdAppOptions[0]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
+    expect(createdAppOptions[0]?.runtimeConfig?.compact).toBeUndefined();
     expect(createdAppOptions[1]?.runtimeConfig?.nativeSearchEnhancementsEnabled).toBe(true);
     expect(createdAppOptions[1]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
+    expect(createdAppOptions[1]?.runtimeConfig?.compact).toEqual({
+      thresholdSettings: { default: { mode: "percent", percent: 80 } },
+    });
     // 开启 Settings 只解除总开关，不覆盖底层 features.memory/use 配置。
     expect(createdAppOptions[1]?.runtimeConfig?.memory?.enabled).toBeUndefined();
   });
@@ -7808,6 +7816,7 @@ function attachSessionRuntimePreferencesResponder(
   resolvePreferences: (scope: "runtime-materialization" | "user-execution") => {
     nativeSearchEnhancementsEnabled: boolean;
     toolSearchMode?: "auto" | "local" | "off";
+    compactThreshold?: CompactThresholdSettings;
     memoryEnabled?: boolean;
     subagentRuntimeConfigEnabled?: boolean;
     modelContextBudgetStrategy?: "legacy" | "preflight-v1";

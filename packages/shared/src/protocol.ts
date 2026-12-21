@@ -5,7 +5,7 @@ import type { RaspberryCodeProvider } from "./raspberrycode-task-types-core.js";
 import type { WorkspacePurpose } from "./workspacePurpose.js";
 import type { DynamicWorkflowMode } from "./dynamic-workflow-feature.js";
 import type { EmbeddedBrowserViewportPreference } from "./browser-use/command-metadata.js";
-import type { AppToolSearchMode } from "./app-runtime-preferences.js";
+import type { AppToolSearchMode, CompactThresholdSettings } from "./app-runtime-preferences.js";
 
 // ── Domain types ──
 
@@ -424,6 +424,8 @@ export interface AppSettings {
   nativeSearchEnhancementsEnabled?: boolean;
   /** 新建或冷恢复时读取；已有 Runtime 保持原策略。 */
   toolSearchMode?: AppToolSearchMode;
+  /** 上下文压缩阈值；未设置时使用内置默认公式。新建或冷恢复会话时读取。 */
+  compactThreshold?: CompactThresholdSettings;
   /** 新建或冷恢复 Session 是否启用 Memory；默认开启。 */
   memoryEnabled?: boolean;
   /** 新建或冷恢复 Session 是否启用 Global Memory；默认关闭。 */

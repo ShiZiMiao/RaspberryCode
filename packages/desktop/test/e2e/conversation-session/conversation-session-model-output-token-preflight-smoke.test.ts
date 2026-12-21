@@ -1,7 +1,12 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ESTIMATED_TOKEN_CHAR_DIVISOR } from "@raspberrycode/shared";
-import { clearAppData, getE2EAppDataPaths } from "#e2e/helpers/desktop-app";
+import {
+  clearAppData,
+  getE2EAppDataPaths,
+  readSettings,
+  seedSettings,
+} from "#e2e/helpers/desktop-app";
 import { selectUpstreamProviderModelById } from "#e2e/helpers/upstream-provider";
 import { waitForSelectedModel } from "#e2e/helpers/model-provider-restart";
 import type {
@@ -11,6 +16,7 @@ import type {
 import {
   prepareV4ConversationE2E,
   sendV4Prompt,
+  startNewV4Draft,
   waitForV4AssistantMessageContaining,
   waitForV4Pane,
 } from "#e2e/helpers/v4-conversation";
@@ -92,6 +98,85 @@ describe("模型上下文预算混合长度 smoke E2E", () => {
       await runSmokeScenario(scenario);
     });
   }
+
+  it("OTB13: 用户自定义阈值（全局 tokens 与按模型 percent）在新建会话生效", async function () {
+    this.timeout(360_000);
+    const modelId = "otb-preflight-smoke-64k-48k";
+    const runId = Date.now();
+
+    // 运行时偏好只在新建/冷恢复会话时读取；必须先写设置，再让准备步骤创建草稿会话。
+    await seedSettings({
+      compactThreshold: { default: { mode: "tokens", tokens: 20_000 } },
+    });
+    expect((await readSettings()).compactThreshold).toEqual({
+      default: { mode: "tokens", tokens: 20_000 },
+    });
+    await prepareV4ConversationE2E({ skipProvider: true });
+    await startNewV4Draft();
+    await selectModel(modelId);
+    // 首轮小消息建立 assistant 历史，否则 hasEnoughMessagesToCompact 会跳过压缩。
+    const globalWarmupMarker = `E2E_OTB13_WARMUP_GLOBAL_${runId}`;
+    const globalWarmupResponse = "otb13-global-warmup-ok";
+    await sendV4Prompt(
+      buildExactLengthPrompt(globalWarmupMarker, globalWarmupResponse, 1_000, 0x0b13_0000, 1),
+    );
+    await waitForCompletedAssistant(globalWarmupResponse, "OTB13 global warmup");
+    const globalMarker = `E2E_OTB13_GLOBAL_${runId}`;
+    const globalResponse = "otb13-global-ok";
+    await sendV4Prompt(
+      buildExactLengthPrompt(globalMarker, globalResponse, 66_000, 0x0b13_0001, 2),
+    );
+    const globalSessionId = await waitForCompletedAssistant(globalResponse, "OTB13 global");
+    const globalDecision = await waitForNewAutoCompactContext({
+      afterCount: 0,
+      event: "compact.auto.started",
+      sessionId: globalSessionId,
+    });
+    expect(globalDecision).toMatchObject({
+      contextWindow: 64_000,
+      threshold: 20_000,
+      thresholdMode: "tokens",
+      thresholdSource: "global",
+    });
+
+    await seedSettings({
+      compactThreshold: {
+        default: { mode: "tokens", tokens: 20_000 },
+        byModel: [
+          {
+            providerId: PROVIDER_ID,
+            modelId,
+            rule: { mode: "percent", percent: 50 },
+          },
+        ],
+      },
+    });
+    await startNewV4Draft();
+    await selectModel(modelId);
+    const modelWarmupMarker = `E2E_OTB13_WARMUP_MODEL_${runId}`;
+    const modelWarmupResponse = "otb13-model-warmup-ok";
+    await sendV4Prompt(
+      buildExactLengthPrompt(modelWarmupMarker, modelWarmupResponse, 1_000, 0x0b13_0003, 1),
+    );
+    await waitForCompletedAssistant(modelWarmupResponse, "OTB13 model warmup");
+    const modelMarker = `E2E_OTB13_MODEL_${runId}`;
+    const modelResponse = "otb13-model-ok";
+    await sendV4Prompt(
+      buildExactLengthPrompt(modelMarker, modelResponse, 105_000, 0x0b13_0002, 2),
+    );
+    const modelSessionId = await waitForCompletedAssistant(modelResponse, "OTB13 model");
+    const modelDecision = await waitForNewAutoCompactContext({
+      afterCount: 0,
+      event: "compact.auto.started",
+      sessionId: modelSessionId,
+    });
+    expect(modelDecision).toMatchObject({
+      contextWindow: 64_000,
+      threshold: 32_000,
+      thresholdMode: "percent",
+      thresholdSource: "model",
+    });
+  });
 });
 
 async function runSmokeScenario(scenario: SmokeScenario): Promise<void> {

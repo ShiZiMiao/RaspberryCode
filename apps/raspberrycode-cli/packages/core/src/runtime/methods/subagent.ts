@@ -294,6 +294,7 @@ export function createDefaultSubagentPort(
             // finally 清理，快照不会成为可恢复的 session 配置。
             modelSelection: cloneModelSelection(childSelection),
             modelContextBudgetStrategy: this.config.modelContextBudgetStrategy,
+            compact: this.config.compact,
             workingDirectory: request.workingDirectory,
             // Bash cd 只改变执行 cwd；若丢失绑定身份，child 会落到另一个 workspace，重启后无法打开。
             workspacePath: this.config.workspacePath ?? request.workspaceRoot,

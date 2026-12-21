@@ -16,14 +16,15 @@ export {
 } from "./manual.js";
 export {
   AUTOCOMPACT_BUFFER_TOKENS,
+  AUTOCOMPACT_OUTPUT_RESERVE_RATIO,
   DEFAULT_AUTOCOMPACT_THRESHOLD_PERCENT,
   DEFAULT_AUTOCOMPACT_OUTPUT_RESERVE_TOKENS,
   DEFAULT_COMPACT_CONTEXT_WINDOW,
   MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES,
-  MAX_OUTPUT_TOKENS_FOR_SUMMARY,
   getAutoCompactOutputReserveTokens,
   getAutoCompactThreshold,
   getEffectiveContextWindowSize,
+  resolveAutoCompactThreshold,
   shouldAutoCompact,
 } from "./policy.js";
 export {
@@ -43,6 +44,12 @@ export type {
   TokenUsageLike,
 } from "./manual.js";
 export type { AutoCompactDecision, AutoCompactPolicyConfig } from "./policy.js";
+export type {
+  AutoCompactThresholdMode,
+  AutoCompactThresholdResolution,
+  AutoCompactThresholdSource,
+  CompactThresholdModelIdentity,
+} from "./policy.js";
 export type { AutoCompactTokenOverride, AutoCompactTokenSource } from "./policy.js";
 export type {
   LocalMicrocompactBoundaryPayload,

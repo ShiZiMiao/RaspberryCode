@@ -291,22 +291,29 @@ export {
   COMPACT_PROMPT_TOO_LONG_USER_MESSAGE,
   DEFAULT_COMPACT_CONTEXT_WINDOW,
   MAX_COMPACT_PROMPT_TOO_LONG_RETRIES,
-  MAX_OUTPUT_TOKENS_FOR_SUMMARY,
   buildCompactPrompt,
   buildCompactSummaryMessage,
   buildManualCompactBoundary,
   createCompactBoundaryId,
   estimateMessageTokens,
   formatCompactSummary,
+  getAutoCompactOutputReserveTokens,
   getAutoCompactThreshold,
   getMessagesToSummarize,
   getUsageTotalTokens,
   hasEnoughMessagesToCompact,
   maybeLocalMicrocompactMessages,
+  resolveAutoCompactThreshold,
   shouldAutoCompact,
   buildDefaultMicrocompactThreshold,
 } from "../compact/index.js";
 export type { AutoCompactPolicyConfig } from "../compact/index.js";
+export type {
+  AutoCompactThresholdMode,
+  AutoCompactThresholdResolution,
+  AutoCompactThresholdSource,
+  CompactThresholdModelIdentity,
+} from "../compact/index.js";
 export type { AutoCompactTokenOverride } from "../compact/index.js";
 export type { LocalMicrocompactPolicyConfig } from "../compact/index.js";
 export {

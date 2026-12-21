@@ -3169,6 +3169,36 @@ const ruRU: Record<string, string> = {
   "settings.toolSearch.auto": "Авто",
   "settings.toolSearch.local": "Локальный",
   "settings.toolSearch.off": "Выкл.",
+  "settings.compactThreshold.title": "Порог сжатия контекста",
+  "settings.compactThreshold.description":
+    "Управляет моментом автоматического сжатия контекста. По умолчанию рассчитывается по окну контекста модели; применяется к новым сеансам и сеансам, восстановленным после перезапуска.",
+  "settings.compactThreshold.mode": "Режим срабатывания",
+  "settings.compactThreshold.mode.default": "По умолчанию",
+  "settings.compactThreshold.mode.tokens": "Фиксированное число токенов",
+  "settings.compactThreshold.mode.percent": "Процент контекста",
+  "settings.compactThreshold.tokensLabel": "Порог срабатывания (токены)",
+  "settings.compactThreshold.tokensPlaceholder": "например, 166000",
+  "settings.compactThreshold.percentLabel": "Порог срабатывания (%)",
+  "settings.compactThreshold.percentPlaceholder": "например, 80",
+  "settings.compactThreshold.tokensHint":
+    "Если значение превышает окно контекста модели, используется значение по умолчанию.",
+  "settings.compactThreshold.percentHint":
+    "Рассчитывается как процент от окна контекста модели; при превышении эффективного окна ограничивается им.",
+  "settings.compactThreshold.modelOverrides": "Переопределения для моделей",
+  "settings.compactThreshold.modelOverridesDescription":
+    "Задайте отдельный порог срабатывания для конкретных моделей; модели без переопределения используют глобальную настройку.",
+  "settings.compactThreshold.modelOverridesEmpty": "Переопределений для моделей пока нет.",
+  "settings.compactThreshold.addModelOverride": "Добавить переопределение модели",
+  "settings.compactThreshold.followGlobal": "Как в глобальных настройках",
+  "settings.compactThreshold.removeOverride": "Удалить переопределение",
+  "settings.compactThreshold.invalidTokens": "Введите целое число не меньше {min}.",
+  "settings.compactThreshold.invalidPercent": "Введите целое число от 1 до 99.",
+  "settings.compactThreshold.tokensExceedContext":
+    "Превышает окно контекста этой модели ({contextWindow}); используется глобальное или значение по умолчанию.",
+  "settings.compactThreshold.saveError": "Не удалось сохранить порог сжатия контекста",
+  "settings.compactThreshold.modelUnavailable": "Модель недоступна",
+  "settings.compactThreshold.modelsLoading": "Загрузка списка моделей…",
+  "settings.compactThreshold.modelsEmpty": "Нет доступных моделей",
   "settings.nativeSearchEnhancements": "Улучшенные Find и Grep",
   "settings.nativeSearchEnhancementsDescription":
     "Использовать улучшенные Find и Grep в новых сеансах и сеансах, восстановленных после перезапуска. Активные сеансы сохраняют текущую настройку; в Windows Find не меняется.",

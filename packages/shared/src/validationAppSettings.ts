@@ -1,6 +1,6 @@
 /* oxlint-disable eslint(max-lines) -- AppSettings schema 聚合历史迁移、默认值和 patch 校验，拆分会削弱设置迁移的单一入口。 */
 import { z } from "zod";
-import { appToolSearchModeSchema } from "./app-runtime-preferences.js";
+import { appToolSearchModeSchema, compactThresholdSettingsSchema } from "./app-runtime-preferences.js";
 import type { AppSettings } from "./protocol.js";
 import { SUPPORTED_LOCALES } from "./protocol.js";
 import { REMOTE_ASSET_INSTALL_MODES } from "./remoteAssetInstallMode.js";
@@ -590,6 +590,7 @@ const appSettingsObjectSchema = z.object({
   providerFamilyConnectionSelections: providerFamilyConnectionSelectionSettingsSchema.default({}),
   nativeSearchEnhancementsEnabled: z.boolean().default(true),
   toolSearchMode: appToolSearchModeSchema.default("off"),
+  compactThreshold: compactThresholdSettingsSchema.optional(),
   /** 已完成过引导：用于老用户免等待记录判定的 UI 放行，不再借用职业字段。 */
   onboardingCompleted: z.boolean().default(false),
   proactiveSuggestionsEnabled: z.boolean().optional(),
@@ -732,6 +733,7 @@ export const appSettingsPatchSchema = z.object({
   providerFamilyConnectionSelections: providerFamilyConnectionSelectionSettingsSchema.optional(),
   nativeSearchEnhancementsEnabled: z.boolean().optional(),
   toolSearchMode: appToolSearchModeSchema.optional(),
+  compactThreshold: compactThresholdSettingsSchema.optional(),
   onboardingCompleted: z.boolean().optional(),
   proactiveSuggestionsEnabled: z.boolean().optional(),
   pluginAutoRecommendationEnabled: z.boolean().optional(),

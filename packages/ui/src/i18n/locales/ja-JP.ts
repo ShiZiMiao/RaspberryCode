@@ -3187,6 +3187,36 @@ const jaJP: Record<string, string> = {
   "settings.toolSearch.auto": "自動",
   "settings.toolSearch.local": "ローカル",
   "settings.toolSearch.off": "オフ",
+  "settings.compactThreshold.title": "コンテキスト圧縮しきい値",
+  "settings.compactThreshold.description":
+    "コンテキストを自動圧縮するタイミングを制御します。既定ではモデルのコンテキストウィンドウから計算され、新しいセッションまたは再起動後に復元されたセッションで有効になります。",
+  "settings.compactThreshold.mode": "トリガーモード",
+  "settings.compactThreshold.mode.default": "既定",
+  "settings.compactThreshold.mode.tokens": "固定トークン数",
+  "settings.compactThreshold.mode.percent": "コンテキストの割合",
+  "settings.compactThreshold.tokensLabel": "トリガーしきい値（トークン）",
+  "settings.compactThreshold.tokensPlaceholder": "例: 166000",
+  "settings.compactThreshold.percentLabel": "トリガーしきい値（%）",
+  "settings.compactThreshold.percentPlaceholder": "例: 80",
+  "settings.compactThreshold.tokensHint":
+    "モデルのコンテキストウィンドウを超える場合は既定値に戻ります。",
+  "settings.compactThreshold.percentHint":
+    "モデルのコンテキストウィンドウに対する割合で計算し、有効ウィンドウを超える場合は有効ウィンドウで上限を設定します。",
+  "settings.compactThreshold.modelOverrides": "モデル別の上書き",
+  "settings.compactThreshold.modelOverridesDescription":
+    "特定のモデルに異なるトリガーしきい値を設定します。上書きのないモデルはグローバル設定を使用します。",
+  "settings.compactThreshold.modelOverridesEmpty": "モデル別の上書きはまだありません。",
+  "settings.compactThreshold.addModelOverride": "モデル別の上書きを追加",
+  "settings.compactThreshold.followGlobal": "グローバルに従う",
+  "settings.compactThreshold.removeOverride": "上書きを削除",
+  "settings.compactThreshold.invalidTokens": "{min} 以上の整数を入力してください。",
+  "settings.compactThreshold.invalidPercent": "1〜99 の整数を入力してください。",
+  "settings.compactThreshold.tokensExceedContext":
+    "このモデルのコンテキストウィンドウ（{contextWindow}）を超えています。グローバルまたは既定値に戻ります。",
+  "settings.compactThreshold.saveError": "コンテキスト圧縮しきい値を保存できませんでした",
+  "settings.compactThreshold.modelUnavailable": "モデルを利用できません",
+  "settings.compactThreshold.modelsLoading": "モデルを読み込み中…",
+  "settings.compactThreshold.modelsEmpty": "利用可能なモデルがありません",
   "settings.nativeSearchEnhancements": "Find と Grep の強化",
   "settings.nativeSearchEnhancementsDescription":
     "新しいセッションとアプリ再起動後に復元されたセッションで、強化版の Find と Grep を使用します。実行中のセッションは現在の設定を維持します。Windows では Find は変更されません。",

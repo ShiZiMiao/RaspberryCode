@@ -920,6 +920,7 @@ provider-visible 请求代表；Anthropic/Responses 字段映射继续由 adapte
 | OTB10 | 与 OTB09 相同，但 preflight 后的 provider 请求仍返回既有 context overflow                                                                                                                           | 当前 model step 进入错误恢复                                                                         | preflightFailureUsesReactiveCompact      | 不发送第二次 reduction 请求；执行既有 reactive compact，summary=21K，compact 后主请求重新使用 baseline 64K                                                                                                                                            | accepted |
 | OTB11 | 默认 `preflight-v1`，context=64K、baseline=48K；同一 Session 由固定 seed 生成不同长度的普通文本消息                                                                                                 | 用户从空 Session 连续真实发送消息，逐步用尽 effective input budget                                   | preflightCapSurvivesMixedTurnLengths     | 低 usage 时发送 48K；剩余窗口小于 48K 后至少连续两轮按 `64K - estimated usage - 1K` 单调缩小；达到 30K Auto Compact threshold 时先用 21K summary 压缩，再继续原 pending message，主请求重新按压缩后 usage 计算且不沿用旧 cap                          | accepted |
 | OTB12 | 默认 `preflight-v1`，context=200K、baseline=128K；使用另一固定 seed 生成混合长度普通文本消息                                                                                                        | 用户从空 Session 连续真实发送消息，跨过 71K cap 起点并以少量细粒度消息逼近 effective input threshold | preflightCapScalesToLargeOutputBudget    | 低 usage 时发送 128K；71K 后按 `200K - estimated usage - 1K` 连续单调缩小，尾段依次覆盖约 34.3K 与 33.1K cap；下一轮达到 166K Auto Compact threshold 时不得再发更小主请求，而应使用 21K summary 压缩，随后继续原 pending message 并恢复 128K baseline | accepted |
+| OTB13 | 默认 `preflight-v1`，context=64K、baseline=48K；设置 `compactThreshold` 全局 tokens=20K 或按模型 percent=50%                                                                                          | 新建会话并发送约 20K–32K tokens 的固定长度消息                                                       | userCompactThreshold                     | `compact.auto.started` 日志 threshold=20K/32K、thresholdSource=global/model、thresholdMode=tokens/percent；压缩后继续原 pending message                                                                                                               | accepted |
 
 剪枝：OTB04/OTB05 的来源优先级由 config/catalog integration tests 证明，不重复增加相同
 16K/64K provider wire E2E；Subagent 使用 core/bootstrap 请求捕获测试证明实际 child model 的
@@ -955,6 +956,13 @@ OTB11/OTB12 的本轮文本增量统一按共享 `ESTIMATED_TOKEN_CHAR_DIVISOR =
 （token 预算提醒默认关闭，同轮没有提醒行），向上取整。固定 seed
 仍只负责生成确定性长度；估算常量迁移时允许机械校准长度区间，以保持既有 cap 序列和 Compact
 阈值两侧的测试设计不变。
+
+OTB13 使用 `otb-preflight-smoke-64k-48k`（64K context + 48K maxOutputTokens），通过
+`seedSettings` 写入 `compactThreshold` 后新建会话：全局 `{ mode: "tokens", tokens: 20_000 }`
+断言 threshold=20K、source=global、mode=tokens；按模型覆盖 `{ mode: "percent", percent: 50 }`
+断言 threshold=32K、source=model、mode=percent。每个会话先发一条小消息建立 assistant 历史，
+再发大消息跨过阈值触发 Auto Compact（单条 user 消息会被 `hasEnoughMessagesToCompact` 跳过）。
+该 case 验证设置文件 → Host runtime preferences → CLI Runtime 的完整链路，不重复 OTB11/OTB12 的 cap 序列。
 
 ## OTC. Output-limit Continue
 

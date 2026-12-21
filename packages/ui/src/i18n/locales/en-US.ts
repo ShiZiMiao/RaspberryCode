@@ -3913,6 +3913,36 @@ const enUS: Record<string, string> = {
   "settings.toolSearch.auto": "Auto",
   "settings.toolSearch.local": "Local",
   "settings.toolSearch.off": "Off",
+  "settings.compactThreshold.title": "Context compaction threshold",
+  "settings.compactThreshold.description":
+    "Controls when context is automatically compacted. By default it is calculated from the model context window; applies to new or cold-resumed sessions.",
+  "settings.compactThreshold.mode": "Trigger mode",
+  "settings.compactThreshold.mode.default": "Default",
+  "settings.compactThreshold.mode.tokens": "Fixed token count",
+  "settings.compactThreshold.mode.percent": "Context percentage",
+  "settings.compactThreshold.tokensLabel": "Trigger threshold (tokens)",
+  "settings.compactThreshold.tokensPlaceholder": "e.g. 166000",
+  "settings.compactThreshold.percentLabel": "Trigger threshold (%)",
+  "settings.compactThreshold.percentPlaceholder": "e.g. 80",
+  "settings.compactThreshold.tokensHint":
+    "Falls back to the default when the value exceeds the model context window.",
+  "settings.compactThreshold.percentHint":
+    "Calculated from the model context window; capped at the effective window when it exceeds it.",
+  "settings.compactThreshold.modelOverrides": "Per-model overrides",
+  "settings.compactThreshold.modelOverridesDescription":
+    "Set a different trigger threshold for specific models; models without an override use the global setting.",
+  "settings.compactThreshold.modelOverridesEmpty": "No model overrides yet.",
+  "settings.compactThreshold.addModelOverride": "Add model override",
+  "settings.compactThreshold.followGlobal": "Follow global",
+  "settings.compactThreshold.removeOverride": "Remove override",
+  "settings.compactThreshold.invalidTokens": "Enter an integer of at least {min}.",
+  "settings.compactThreshold.invalidPercent": "Enter an integer from 1 to 99.",
+  "settings.compactThreshold.tokensExceedContext":
+    "Exceeds this model's context window ({contextWindow}); falls back to the global or default value.",
+  "settings.compactThreshold.saveError": "Could not save the context compaction threshold",
+  "settings.compactThreshold.modelUnavailable": "Model unavailable",
+  "settings.compactThreshold.modelsLoading": "Loading models…",
+  "settings.compactThreshold.modelsEmpty": "No models available",
   "settings.nativeSearchEnhancements": "Enhanced Find and Grep",
   "settings.nativeSearchEnhancementsDescription":
     "Use enhanced Find and Grep in new sessions and sessions restored after an app restart. Active sessions keep their current setting; Find remains unchanged on Windows.",

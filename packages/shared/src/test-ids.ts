@@ -435,6 +435,22 @@ export const TID_SETTINGS_AGENT_ALWAYS_BACKGROUND_SWITCH =
   "settings-agent-always-background-switch";
 /** 行为与工具中的 Agent 回复语言输入框 */
 export const TID_SETTINGS_REPLY_LANGUAGE_INPUT = "settings-reply-language-input";
+/** 行为与工具中的上下文压缩阈值模式选择 */
+export const TID_SETTINGS_COMPACT_THRESHOLD_MODE_SELECT = "settings-compact-threshold-mode-select";
+/** 行为与工具中的上下文压缩阈值数值输入 */
+export const TID_SETTINGS_COMPACT_THRESHOLD_VALUE_INPUT = "settings-compact-threshold-value-input";
+/** 上下文压缩阈值按模型覆盖的添加模型选择 */
+export const TID_SETTINGS_COMPACT_THRESHOLD_ADD_MODEL_SELECT =
+  "settings-compact-threshold-add-model-select";
+/** 上下文压缩阈值按模型覆盖的模式选择 */
+export const TID_SETTINGS_COMPACT_THRESHOLD_MODEL_MODE_SELECT =
+  "settings-compact-threshold-model-mode-select";
+/** 上下文压缩阈值按模型覆盖的数值输入 */
+export const TID_SETTINGS_COMPACT_THRESHOLD_MODEL_VALUE_INPUT =
+  "settings-compact-threshold-model-value-input";
+/** 上下文压缩阈值按模型覆盖的移除按钮 */
+export const TID_SETTINGS_COMPACT_THRESHOLD_MODEL_REMOVE =
+  "settings-compact-threshold-model-remove";
 /** 常规设置中的数据存储路径只读输入框 */
 export const TID_SETTINGS_DATA_BASE_DIR_INPUT = "settings-data-base-dir-input";
 /** 常规设置中的数据存储路径目录选择按钮 */

@@ -80,6 +80,9 @@ export function createRemoteGlobalMemorySyncController(options: {
             globalMemoryMachineId: await resolveMachineId(),
             nativeSearchEnhancementsEnabled: settings.nativeSearchEnhancementsEnabled !== false,
             toolSearchMode: settings.toolSearchMode ?? "off",
+            ...(settings.compactThreshold
+              ? { compactThreshold: settings.compactThreshold }
+              : {}),
             askUserQuestionAutoResolutionEnabled:
               settings.askUserQuestionAutoResolutionEnabled !== false,
             totalTokensReminderEnabled: settings.totalTokensReminderEnabled === true,

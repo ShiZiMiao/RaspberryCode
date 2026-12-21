@@ -1,4 +1,5 @@
 import type { ModelToolContract } from "@raspberrycode/contracts";
+import { DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY } from "@raspberrycode/shared";
 import { buildToolSearchAnnouncement } from "../../tool/search/exposure.js";
 import {
   prepareRuntimeProviderRequest,
@@ -12,7 +13,6 @@ import {
   CompactReason,
   CompactTrigger,
   CompactTimelineStatus,
-  MAX_OUTPUT_TOKENS_FOR_SUMMARY,
   SessionEventType,
   createChildTraceContext,
   isCoreError,
@@ -23,9 +23,10 @@ import {
   buildCompactSummaryMessage,
   buildManualCompactBoundary,
   createCompactBoundaryId,
+  getAutoCompactOutputReserveTokens,
   getUsageTotalTokens,
 } from "../deps.js";
-import type { SessionEvent, TraceContext } from "../deps.js";
+import type { AutoCompactPolicyConfig, SessionEvent, TraceContext } from "../deps.js";
 import {
   defaultCompactPhaseForTrigger,
   defaultCompactReasonForTrigger,
@@ -78,7 +79,7 @@ import {
   persistCompactTimelineEvent,
 } from "./compact-active-helpers.js";
 import { runCompactSummaryModelRequest } from "./compact-summary-model-request.js";
-import { resolveNormalRequestMaxOutputTokens } from "./model-token-limits.js";
+import { buildAutoCompactPolicyConfig } from "./model-token-limits.js";
 import { recordModelUsageFact } from "./usage-observability.js";
 import { resetProjectMemoryRecall } from "../helpers/project-memory-recall.js";
 import { createRuntimeModel } from "./runtime-model.js";
@@ -407,7 +408,10 @@ async function compactActiveConversationImpl(
         events.push(modelRequestEvent);
         const modelStartedAt = Date.now();
         const networkEventStartIndex = events.length;
-        const compactSummaryMaxOutputTokens = capCompactSummaryMaxOutputTokens(compactModel);
+        const compactSummaryMaxOutputTokens = capCompactSummaryMaxOutputTokens(
+          compactModel,
+          this.config.compact,
+        );
         const compactModelRequest = {
           abortSignal: options.abortSignal,
           maxOutputTokens: compactSummaryMaxOutputTokens,
@@ -806,13 +810,15 @@ function selectInitialCompactEntriesForActiveConversation(input: {
   );
 }
 
-function capCompactSummaryMaxOutputTokens(model: Model): number {
-  // Compact 是独立执行链，在这里显式选择模型上限与 summary 20K 上限中的较小值。
-  const desired = Math.min(
-    resolveNormalRequestMaxOutputTokens({
-      modelMaxOutputTokens: model.optionSpecs.maxOutputTokens.max,
-    }),
-    MAX_OUTPUT_TOKENS_FOR_SUMMARY,
-  );
-  return Math.min(desired, model.optionSpecs.maxOutputTokens.max);
+function capCompactSummaryMaxOutputTokens(
+  model: Model,
+  compactConfig: AutoCompactPolicyConfig | undefined,
+): number {
+  // 摘要上限直接使用 Auto Compact 的输出 reserve，不再保留独立 20K 上限。
+  const policyConfig = buildAutoCompactPolicyConfig({
+    compact: compactConfig,
+    model,
+    modelContextBudgetStrategy: DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
+  });
+  return getAutoCompactOutputReserveTokens(policyConfig);
 }

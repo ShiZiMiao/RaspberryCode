@@ -12,6 +12,7 @@ import {
 } from "react";
 import type {
   AppSettings,
+  CompactThresholdSettings,
   DesktopCloseToTrayCapability,
   IntegratedTerminalShellOption,
   IntegratedTerminalShellSelection,
@@ -68,6 +69,7 @@ import { BrowserSettingsSection } from "@/settings/BrowserSettingsSection.js";
 import { ComputerUseSection } from "@/settings/ComputerUseSection.js";
 import { ShortcutSettingsSection } from "@/settings/ShortcutSettingsSection.js";
 import { MigrationSection } from "@/settings/MigrationSection.js";
+import { CompactThresholdSetting } from "@/settings/CompactThresholdSetting.js";
 import { SETTINGS_FRAME_CONTENT_CLASSNAME } from "@/settings/SettingsPageParts.js";
 import {
   SettingsBreadcrumbProvider,
@@ -640,6 +642,18 @@ export function SettingsPage({
         trigger: "select",
         operation: () => updateSharedSettings({ toolSearchMode: mode }),
         completed: { resultSource: "shared_settings", valueAfter: mode },
+      });
+    },
+    [updateSharedSettings],
+  );
+  const handleCompactThresholdChange = useCallback(
+    async (next: CompactThresholdSettings) => {
+      await runSettingsActionAsync({
+        featureId: "settings.conversation",
+        action: "change_compact_threshold",
+        trigger: "select",
+        operation: () => updateSharedSettings({ compactThreshold: next }),
+        completed: { resultSource: "shared_settings" },
       });
     },
     [updateSharedSettings],
@@ -1516,43 +1530,52 @@ export function SettingsPage({
                                 }
                               />
                             ) : activeSection === "agentBehavior" ? (
-                              <AgentBehaviorSectionContent
-                                toolSearchMode={toolSearchMode}
-                                onToolSearchModeChange={handleToolSearchModeChange}
-                                nativeSearchEnhancementsEnabled={nativeSearchEnhancementsEnabled}
-                                onNativeSearchEnhancementsEnabledChange={
-                                  handleNativeSearchEnhancementsEnabledChange
-                                }
-                                totalTokensReminderEnabled={totalTokensReminderEnabled}
-                                onTotalTokensReminderEnabledChange={
-                                  handleTotalTokensReminderEnabledChange
-                                }
-                                agentAlwaysBackgroundEnabled={agentAlwaysBackgroundEnabled}
-                                onAgentAlwaysBackgroundEnabledChange={
-                                  handleAgentAlwaysBackgroundEnabledChange
-                                }
-                                messageStreamShowReasoning={messageStreamShowReasoning}
-                                messageStreamShowTodos={messageStreamShowTodos}
-                                raspberrycodeInteractionBehavior={raspberrycodeInteractionBehavior}
-                                askUserQuestionAutoResolutionEnabled={
-                                  askUserQuestionAutoResolutionEnabled
-                                }
-                                modelIoFullRetentionEnabled={modelIoFullRetentionEnabled}
-                                replyLanguage={replyLanguage}
-                                onMessageStreamShowReasoningChange={
-                                  handleMessageStreamShowReasoningChange
-                                }
-                                onMessageStreamShowTodosChange={handleMessageStreamShowTodosChange}
-                                onRaspberryCodeInteractionBehaviorChange={
-                                  handleRaspberryCodeInteractionBehaviorChange
-                                }
-                                onAskUserQuestionAutoResolutionEnabledChange={
-                                  handleAskUserQuestionAutoResolutionEnabledChange
-                                }
-                                onModelIoFullRetentionEnabledChange={
-                                  handleModelIoFullRetentionEnabledChange
-                                }
-                              />
+                              <div className="space-y-4">
+                                <AgentBehaviorSectionContent
+                                  toolSearchMode={toolSearchMode}
+                                  onToolSearchModeChange={handleToolSearchModeChange}
+                                  nativeSearchEnhancementsEnabled={nativeSearchEnhancementsEnabled}
+                                  onNativeSearchEnhancementsEnabledChange={
+                                    handleNativeSearchEnhancementsEnabledChange
+                                  }
+                                  totalTokensReminderEnabled={totalTokensReminderEnabled}
+                                  onTotalTokensReminderEnabledChange={
+                                    handleTotalTokensReminderEnabledChange
+                                  }
+                                  agentAlwaysBackgroundEnabled={agentAlwaysBackgroundEnabled}
+                                  onAgentAlwaysBackgroundEnabledChange={
+                                    handleAgentAlwaysBackgroundEnabledChange
+                                  }
+                                  messageStreamShowReasoning={messageStreamShowReasoning}
+                                  messageStreamShowTodos={messageStreamShowTodos}
+                                  raspberrycodeInteractionBehavior={raspberrycodeInteractionBehavior}
+                                  askUserQuestionAutoResolutionEnabled={
+                                    askUserQuestionAutoResolutionEnabled
+                                  }
+                                  modelIoFullRetentionEnabled={modelIoFullRetentionEnabled}
+                                  replyLanguage={replyLanguage}
+                                  onMessageStreamShowReasoningChange={
+                                    handleMessageStreamShowReasoningChange
+                                  }
+                                  onMessageStreamShowTodosChange={handleMessageStreamShowTodosChange}
+                                  onRaspberryCodeInteractionBehaviorChange={
+                                    handleRaspberryCodeInteractionBehaviorChange
+                                  }
+                                  onAskUserQuestionAutoResolutionEnabledChange={
+                                    handleAskUserQuestionAutoResolutionEnabledChange
+                                  }
+                                  onModelIoFullRetentionEnabledChange={
+                                    handleModelIoFullRetentionEnabledChange
+                                  }
+                                />
+                                <CompactThresholdSetting
+                                  value={sharedSettings?.compactThreshold}
+                                  onChange={handleCompactThresholdChange}
+                                  providerSettingsService={
+                                    localHostServices.providerSettingsService
+                                  }
+                                />
+                              </div>
                             ) : activeSection === "dataSync" ? (
                               isDesktop ? (
                                 <DataSyncSection

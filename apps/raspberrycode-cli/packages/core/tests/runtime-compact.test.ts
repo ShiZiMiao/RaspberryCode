@@ -627,7 +627,7 @@ describe("AgentRuntime manual compact", () => {
     await runtime.executeTurn("second compact thinking setup");
     await runtime.executeTurn("/compact");
 
-    expect(requests.find((request) => request.isCompact)?.maxOutputTokens).toBe(20_000);
+    expect(requests.find((request) => request.isCompact)?.maxOutputTokens).toBe(21_000);
   });
 
   it("runs compact stream-first, links the non-stream fallback, and keeps the stream hidden", async () => {
@@ -2831,7 +2831,7 @@ describe("AgentRuntime manual compact", () => {
     },
     {
       caseId: "OTB03",
-      expectedSummaryMaxOutputTokens: 20_000,
+      expectedSummaryMaxOutputTokens: 21_000,
       modelMaxOutputTokens: 64_000,
     },
   ])(
@@ -2880,6 +2880,127 @@ describe("AgentRuntime manual compact", () => {
       expect(maxOutputTokens).toEqual([expectedSummaryMaxOutputTokens]);
     },
   );
+
+  it("uses 8% reserve for 1M context models in auto compact and summary output", async () => {
+    const sessionId = createSessionId("runtime-compact-1m-reserve");
+    const debug = vi.fn();
+    const logger = {
+      child: () => logger,
+      debug,
+      error: vi.fn(),
+      info: vi.fn(),
+      warn: vi.fn(),
+    };
+    const maxOutputTokens: Array<number | undefined> = [];
+    let normalResponseCount = 0;
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      {
+        systemPrompt: "You are a 1M compact test agent.",
+      },
+      {
+        eventStore: createTestSessionEventStore(),
+        logger,
+        modelFactory: createTestModelFactory({
+          maxOutputTokens: 128_000,
+          properties: { contextWindow: 1_000_000 },
+          async generateText(request) {
+            const lastContent = providerContentToText(request.messages.at(-1)?.content);
+            if (lastContent.includes("create a detailed summary")) {
+              maxOutputTokens.push(request.options?.maxOutputTokens);
+              return {
+                finishReason: "stop",
+                text: "<summary>1M summary.</summary>",
+                usage: { inputTokens: 20, outputTokens: 5, totalTokens: 25 },
+              };
+            }
+            normalResponseCount++;
+            return {
+              finishReason: "stop",
+              text: `normal response ${normalResponseCount}`,
+              usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+            };
+          },
+        }),
+      },
+    );
+
+    await runtime.executeTurn("first 1M setup");
+    await runtime.executeTurn("second 1M setup");
+    await runtime.executeTurn("/compact");
+
+    expect(maxOutputTokens).toEqual([80_000]);
+    const autoCompactLog = debug.mock.calls
+      .map((call) => call[1])
+      .find((context) => context?.event === "compact.auto.skipped");
+    expect(autoCompactLog).toMatchObject({
+      contextWindow: 1_000_000,
+      effectiveContextWindow: 920_000,
+      outputReserveTokens: 80_000,
+      threshold: 907_000,
+    });
+  });
+
+  it("applies user compact threshold settings and reports their source", async () => {
+    const sessionId = createSessionId("runtime-compact-user-threshold");
+    const info = vi.fn();
+    const logger = {
+      child: () => logger,
+      debug: vi.fn(),
+      error: vi.fn(),
+      info,
+      warn: vi.fn(),
+    };
+    let mainRequestCount = 0;
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      {
+        compact: {
+          thresholdSettings: { default: { mode: "tokens", tokens: 100_000 } },
+        },
+        systemPrompt: "You are a user threshold test agent.",
+      },
+      {
+        eventStore: createTestSessionEventStore(),
+        logger,
+        modelFactory: createTestModelFactory({
+          maxOutputTokens: 128_000,
+          async generateText(request) {
+            const lastContent = providerContentToText(request.messages.at(-1)?.content);
+            if (lastContent.includes("create a detailed summary")) {
+              return {
+                finishReason: "stop",
+                text: "<summary>User threshold summary.</summary>",
+                usage: { inputTokens: 20, outputTokens: 5, totalTokens: 25 },
+              };
+            }
+            mainRequestCount++;
+            return {
+              finishReason: "stop",
+              text: `response-${mainRequestCount}`,
+              usage:
+                mainRequestCount === 1
+                  ? { inputTokens: 100_001, outputTokens: 1, totalTokens: 100_002 }
+                  : { inputTokens: 2, outputTokens: 1, totalTokens: 3 },
+            };
+          },
+        }),
+      },
+    );
+
+    await runtime.executeTurn("seed provider usage");
+    await runtime.executeTurn("trigger user threshold compact");
+
+    const decisionLog = info.mock.calls
+      .map((call) => call[1])
+      .find((context) => context?.event === "compact.auto.started");
+    expect(decisionLog).toMatchObject({
+      contextWindow: 200_000,
+      threshold: 100_000,
+      thresholdMode: "tokens",
+      thresholdSource: "global",
+    });
+  });
 
   it("retries compact summaries with older rounds dropped when the compact prompt is too long", async () => {
     const sessionId = createSessionId("runtime-compact-ptl-retry");
@@ -4251,6 +4372,82 @@ describe("AgentRuntime manual compact", () => {
     });
     expect(microcompactLog).toMatchObject({
       thresholdTokens: 84_600,
+    });
+  });
+
+  it("derives microcompact threshold from the resolved custom compact threshold", async () => {
+    const debug = vi.fn();
+    const logger = {
+      child: () => logger,
+      debug,
+      error: vi.fn(),
+      info: vi.fn(),
+      warn: vi.fn(),
+    };
+    const modelSelection = createTestModelSelection("test/microcompact-custom-threshold-model");
+    const model: Model = {
+      providerId: modelSelection.providerId,
+      modelId: modelSelection.modelId,
+      properties: {
+        contextWindow: 128_000,
+        ...createTestModelFormatProperties(),
+        supportsMidConversationSystem: false,
+        supportsNativeWebSearch: false,
+        supportsJsonSchemaOutput: true,
+        supportsToolCall: true,
+      },
+      optionSpecs: {
+        maxOutputTokens: { max: 64_000 },
+      },
+      options: { maxOutputTokens: 64_000 },
+      bind() {
+        return this;
+      },
+      async generateText(): Promise<ModelResult> {
+        return {
+          finishReason: "stop",
+          model: { providerId: this.providerId, modelId: this.modelId },
+          text: "done",
+          usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+        };
+      },
+      streamText() {
+        throw new Error("not used");
+      },
+    };
+    const runtime = createTestAgentRuntime(
+      createSessionId("runtime-microcompact-custom-threshold"),
+      {
+        compact: {
+          thresholdSettings: { default: { mode: "tokens", tokens: 50_000 } },
+          microcompact: { enabled: true },
+        },
+        modelSelection: createTestModelSelection(modelSelection),
+        modelContextBudgetStrategy: "preflight-v1",
+      },
+      {
+        eventStore: createTestSessionEventStore(),
+        logger,
+        modelFactory: () => model,
+      },
+    );
+
+    await runtime.executeTurn("small request");
+
+    const microcompactLog = debug.mock.calls
+      .map((call) => call[1])
+      .find((context) => context?.event === "compact.micro.skipped");
+    const autoCompactLog = debug.mock.calls
+      .map((call) => call[1])
+      .find((context) => context?.event === "compact.auto.skipped");
+    expect(autoCompactLog).toMatchObject({
+      threshold: 50_000,
+      thresholdMode: "tokens",
+      thresholdSource: "global",
+    });
+    // microcompact 阈值跟随解析后的 full compact 阈值：min(floor(50K * 0.9), 50K - 2K) = 45K。
+    expect(microcompactLog).toMatchObject({
+      thresholdTokens: 45_000,
     });
   });
 

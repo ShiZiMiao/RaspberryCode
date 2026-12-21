@@ -7,6 +7,7 @@ import {
 } from "../deps.js";
 import type {
   AutoCompactPolicyConfig,
+  CompactThresholdModelIdentity,
   LocalMicrocompactPolicyConfig,
   Model,
   SessionEvent,
@@ -15,7 +16,7 @@ import type {
 import { maybeLocalMicrocompactRuntimeEntries, throwIfTurnAborted } from "../helpers/index.js";
 import { shouldUseMidConversationSystem } from "../helpers/runtime-provider-request-messages.js";
 import type { AgentRuntimeInternal } from "../internal.js";
-import { resolveNormalRequestMaxOutputTokens } from "./model-token-limits.js";
+import { buildAutoCompactPolicyConfig } from "./model-token-limits.js";
 import type { TurnRequestState } from "./turn-loop-state.js";
 import {
   filterOutputTokenContinuationEntries,
@@ -37,15 +38,15 @@ export async function microcompactIfNeeded(
   if (this.config.compact?.enabled === false) return;
   throwIfTurnAborted(abortSignal);
 
-  const autoConfig: AutoCompactPolicyConfig = {
-    contextWindow: context.model.properties.contextWindow,
-    ...this.config.compact,
-    maxOutputTokens: resolveNormalRequestMaxOutputTokens({
-      modelMaxOutputTokens: context.model.optionSpecs.maxOutputTokens.max,
-    }),
+  const autoConfig: AutoCompactPolicyConfig = buildAutoCompactPolicyConfig({
+    compact: this.config.compact,
+    model: context.model,
     modelContextBudgetStrategy: this.config.modelContextBudgetStrategy,
-  };
-  const microcompactConfig = resolveLocalMicrocompactConfig(autoConfig);
+  });
+  const microcompactConfig = resolveLocalMicrocompactConfig(autoConfig, {
+    providerId: context.model.providerId,
+    modelId: context.model.modelId,
+  });
   const useMidConversationSystem = shouldUseMidConversationSystem(this.config, context.model);
   const result = maybeLocalMicrocompactRuntimeEntries({
     config: microcompactConfig,
@@ -103,8 +104,9 @@ export async function microcompactIfNeeded(
 
 function resolveLocalMicrocompactConfig(
   config: AutoCompactPolicyConfig,
+  model: CompactThresholdModelIdentity,
 ): LocalMicrocompactPolicyConfig {
-  const fullCompactThreshold = getAutoCompactThreshold(config);
+  const fullCompactThreshold = getAutoCompactThreshold(config, model);
   return {
     ...config.microcompact,
     enabled: config.microcompact?.enabled === true,

@@ -5,6 +5,7 @@ import {
   getAutoCompactOutputReserveTokens,
   getAutoCompactThreshold,
   getEffectiveContextWindowSize,
+  resolveAutoCompactThreshold,
   shouldAutoCompact,
 } from "../src/compact/index.js";
 import {
@@ -229,6 +230,139 @@ describe("auto compact policy", () => {
       reason: "above_threshold",
       shouldCompact: true,
       tokenCount: 171_000,
+    });
+  });
+
+  it("scales output reserve to 8% for large context windows", () => {
+    expect(
+      getAutoCompactOutputReserveTokens({ contextWindow: 500_000, maxOutputTokens: 128_000 }),
+    ).toBe(40_000);
+    expect(
+      getAutoCompactThreshold({ contextWindow: 500_000, maxOutputTokens: 128_000 }),
+    ).toBe(447_000);
+    expect(
+      getAutoCompactOutputReserveTokens({ contextWindow: 1_000_000, maxOutputTokens: 128_000 }),
+    ).toBe(80_000);
+    expect(
+      getAutoCompactThreshold({ contextWindow: 1_000_000, maxOutputTokens: 128_000 }),
+    ).toBe(907_000);
+  });
+
+  it("resolves user threshold rules with model override and fallback", () => {
+    const baseConfig = {
+      contextWindow: 200_000,
+      maxOutputTokens: 128_000,
+    };
+    const model = { providerId: "test", modelId: "model" };
+
+    expect(
+      resolveAutoCompactThreshold(
+        {
+          ...baseConfig,
+          thresholdSettings: { default: { mode: "tokens", tokens: 100_000 } },
+        },
+        model,
+      ),
+    ).toEqual({ threshold: 100_000, source: "global", mode: "tokens" });
+
+    expect(
+      resolveAutoCompactThreshold(
+        {
+          ...baseConfig,
+          thresholdSettings: {
+            default: { mode: "tokens", tokens: 100_000 },
+            byModel: [
+              {
+                providerId: "test",
+                modelId: "model",
+                rule: { mode: "percent", percent: 50 },
+              },
+            ],
+          },
+        },
+        model,
+      ),
+    ).toEqual({ threshold: 100_000, source: "model", mode: "percent" });
+
+    // 模型覆盖 token 超过上下文时回退全局设置。
+    expect(
+      resolveAutoCompactThreshold(
+        {
+          ...baseConfig,
+          thresholdSettings: {
+            default: { mode: "tokens", tokens: 100_000 },
+            byModel: [
+              {
+                providerId: "test",
+                modelId: "model",
+                rule: { mode: "tokens", tokens: 300_000 },
+              },
+            ],
+          },
+        },
+        model,
+      ),
+    ).toEqual({ threshold: 100_000, source: "global", mode: "tokens" });
+
+    // 全局也无效时回退内置默认。
+    expect(
+      resolveAutoCompactThreshold(
+        {
+          ...baseConfig,
+          thresholdSettings: { default: { mode: "tokens", tokens: 300_000 } },
+        },
+        model,
+      ),
+    ).toEqual({ threshold: 166_000, source: "default", mode: "default" });
+
+    // 百分比按原始上下文窗口计算，并封顶到有效窗口。
+    expect(
+      resolveAutoCompactThreshold(
+        {
+          ...baseConfig,
+          thresholdSettings: { default: { mode: "percent", percent: 90 } },
+        },
+        model,
+      ),
+    ).toEqual({ threshold: 179_000, source: "global", mode: "percent" });
+
+    // 过小的 token 值无效，回退默认。
+    expect(
+      resolveAutoCompactThreshold(
+        {
+          ...baseConfig,
+          thresholdSettings: { default: { mode: "tokens", tokens: 500 } },
+        },
+        model,
+      ),
+    ).toEqual({ threshold: 166_000, source: "default", mode: "default" });
+  });
+
+  it("reports threshold source and mode in auto compact decisions", () => {
+    const decision = shouldAutoCompact({
+      config: {
+        contextWindow: 200_000,
+        maxOutputTokens: 128_000,
+        thresholdSettings: {
+          byModel: [
+            {
+              providerId: "test",
+              modelId: "model",
+              rule: { mode: "percent", percent: 50 },
+            },
+          ],
+        },
+      },
+      messages: ENOUGH_MESSAGES,
+      model: { providerId: "test", modelId: "model" },
+      tokenOverride: { source: "provider_usage", tokenCount: 100_000 },
+    });
+
+    expect(decision).toMatchObject({
+      threshold: 100_000,
+      thresholdMode: "percent",
+      thresholdSource: "model",
+      shouldCompact: true,
     });
   });
 });

@@ -204,10 +204,11 @@ RaspberryCode 自有配置和环境变量必须使用 `RASPBERRYCODE_` 前缀。
 建议配置项：
 
 - `autoCompactEnabled`：是否启用自动 compact。
-- `compact.maxSummaryOutputTokens`：summary 输出预算。
+- `compact.maxSummaryOutputTokens`：summary 输出预算（当前等于 Auto Compact 输出 reserve）。
 - `compact.bufferTokens`：自动 compact 触发 buffer。
 - `compact.maxConsecutiveFailures`：自动 compact 失败熔断次数。
 - `compact.preserveRecentTokens`：session memory compact 或 partial compact 的最近上下文保留量。
+- `compact.thresholdSettings`：用户自定义阈值（全局默认 + 按模型覆盖，支持固定 token 与百分比）；AppSettings 对应字段为 `compactThreshold`。
 
 调试和运维 override 不声明环境变量入口，优先使用 config file、CLI/session override 或测试注入。新增 `RASPBERRYCODE_` 环境变量必须先补齐 spec，明确用途、优先级、错误行为和测试覆盖。
 

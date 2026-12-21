@@ -119,10 +119,12 @@ CLI pending interaction
 | SAB02 | 从新分类修改控件后真实落盘；离开、重开及刷新后恢复值和分类                 | covered，pending review                         |
 | SAB03 | 1200px 桌面与 390px Web 布局、深浅主题、中英文可读且控件不横向溢出         | covered，pending review；平台模拟不等同手机实机 |
 | SAB04 | 回复语言：回车与失焦保存、Esc 恢复、去空格、清空删除字段；重开与刷新后保持 | covered，2026-11-11 人工 review 后转正          |
+| SAB05 | 上下文压缩阈值全局设置：切换百分比并保存，重开后恢复模式与值               | covered，2026-12-21 Windows Electron 通过       |
+| SAB06 | 上下文压缩阈值按模型覆盖：添加模型、修改百分比并移除，设置文件同步落盘     | covered，2026-12-21 Windows Electron 通过       |
 
 回复语言（2026-11-11 追加）不走设置服务的保存回调：值由 Main 持有，设置页经 `platform.setReplyLanguage` 写入；读取仍用设置服务快照（Main 写盘后广播 `settings-changed` 刷新）。Web 远控没有这个平台方法，显示本机提示。SAB01 的项目清单与 SAB03 的布局截图都加入这一行。
 
-自动化：`packages/desktop/test/e2e/settings/agent/settings-agent-behavior.test.ts`（SAB01–SAB03）与 `packages/desktop/test/e2e/settings/agent/settings-agent-behavior-reply-language.test.ts`（SAB04），均已转正。既有工具搜索、增强搜索、提问自动继续、动态工作流、插件自动推荐和交互行为用例同步迁移入口。
+自动化：`packages/desktop/test/e2e/settings/agent/settings-agent-behavior.test.ts`（SAB01–SAB03、SAB05–SAB06）与 `packages/desktop/test/e2e/settings/agent/settings-agent-behavior-reply-language.test.ts`（SAB04），均已转正。既有工具搜索、增强搜索、提问自动继续、动态工作流、插件自动推荐和交互行为用例同步迁移入口。
 
 本轮 SAB01–SAB03 在 macOS Electron 通过（3/3），证据：`packages/desktop/.e2e-artifacts/desktop-e2e-20261106114045260-p41350-19f4f24cf5ed027c`。包含中英文、Zai Light / Zai Dark、1200px 桌面和 390px Web CSS 条件模拟；没有运行 Windows/Linux 原生端或手机实机。
 

@@ -127,6 +127,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
+    id: "settings.compactThreshold",
+    section: "agentBehavior",
+    description: "settings.compactThreshold.description",
+    visibility: "all",
+  },
+  {
     id: "settings.nativeSearchEnhancements",
     section: "agentBehavior",
     description: "settings.nativeSearchEnhancementsDescription",

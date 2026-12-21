@@ -54,6 +54,7 @@ import {
 import {
   subagentRuntimeConfigSchema,
   DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
+  type CompactThresholdSettings,
   RASPBERRYCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
   raspberrycodeProtocolErrorCodes,
   raspberrycodeProtocolMethods,
@@ -182,6 +183,7 @@ interface SessionStartupPreferences {
   modelContextBudgetStrategy: RaspberryCodeModelContextBudgetStrategy;
   nativeSearchEnhancementsEnabled: boolean;
   toolSearchMode: AppToolSearchMode;
+  compactThreshold?: CompactThresholdSettings;
   resolveInitialBashShellSelection: () => Promise<ExecutionShellSelection | undefined>;
 }
 
@@ -3452,6 +3454,7 @@ async function resolveSessionStartupPreferences(
       modelContextBudgetStrategy: DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
       nativeSearchEnhancementsEnabled: source.parent.nativeSearchEnhancementsEnabled,
       toolSearchMode: source.parent.toolSearchMode,
+      compactThreshold: source.parent.compactThreshold,
       resolveInitialBashShellSelection: async () => inheritedShellSelection,
     };
   }
@@ -3477,6 +3480,7 @@ async function resolveSessionStartupPreferences(
     modelContextBudgetStrategy: DEFAULT_RASPBERRYCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     nativeSearchEnhancementsEnabled: runtimePreferences.nativeSearchEnhancementsEnabled,
     toolSearchMode: runtimePreferences.toolSearchMode,
+    compactThreshold: runtimePreferences.compactThreshold,
     resolveInitialBashShellSelection: async () => {
       const executionPreferences = await requestSessionRuntimePreferences(
         context,
@@ -3592,6 +3596,9 @@ async function createRecord(
       toolDisallowlist: resolveSessionToolDenylist(params, workspace),
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
       toolSearch: { mode: startupPreferences.toolSearchMode },
+      ...(startupPreferences.compactThreshold
+        ? { compact: { thresholdSettings: startupPreferences.compactThreshold } }
+        : {}),
       modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
       // Memory Settings 是现有 CLI features.memory/use 之外的总开关。只在关闭时
       // 写入 override，避免开启值反向覆盖用户已有的 CLI 禁用配置。
@@ -3689,6 +3696,7 @@ async function createRecord(
     modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
     nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
     toolSearchMode: startupPreferences.toolSearchMode,
+    compactThreshold: startupPreferences.compactThreshold,
     ...(parentSessionId ? { parentSessionId } : {}),
     persistence: "persistence" in params ? (params.persistence ?? "immediate") : "immediate",
     protocolEventSequences: new Map(),
