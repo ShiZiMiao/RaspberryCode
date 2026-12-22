@@ -23,7 +23,7 @@ export const RASPBERRYCODE_DWF_CHILD_COMMAND = "__raspberrycode-dwf-child";
 
 /**
  * 产品自有官方市场：只有 RaspberryCode 官方市场算 official。
- * Claude 与 ZCode 是默认启用的第三方市场，不参与 official 分类。
+ * Claude 与上游市场是默认启用的第三方市场，不参与 official 分类。
  */
 export function isOfficialMarketplaceId(id: string): boolean {
   return id === RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE;
@@ -31,7 +31,7 @@ export function isOfficialMarketplaceId(id: string): boolean {
 
 /**
  * 默认市场 id 保留：防止用户用同名 id 冒充默认来源。
- * 与 official 分类分开，Claude / ZCode 仍受保留 id 保护。
+ * 与 official 分类分开，Claude / 上游市场仍受保留 id 保护。
  */
 export function isReservedMarketplaceId(id: string): boolean {
   return (

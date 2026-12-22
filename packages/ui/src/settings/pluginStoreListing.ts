@@ -220,7 +220,7 @@ export interface StoreCategoryGroup {
 export type PluginStoreSegment = "official" | "community";
 
 /**
- * 官方分段只放产品自有官方市场；其余（Claude、ZCode、用户添加的市场）都归社区。
+ * 官方分段只放产品自有官方市场；其余（Claude、上游市场、用户添加的市场）都归社区。
  * 社区内部再按市场 tab 过滤，不再使用 publisherType 拆分。
  */
 export function resolvePluginStoreSegment(item: StorePluginItem): PluginStoreSegment {

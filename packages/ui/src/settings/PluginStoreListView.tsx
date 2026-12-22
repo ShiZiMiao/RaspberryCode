@@ -74,7 +74,7 @@ export function PluginStoreListView({
     () => items.filter((item) => resolvePluginStoreSegment(item) === segment),
     [items, segment],
   );
-  // 社区分段的市场 tab：只列第三方市场，默认源（ZCode / Claude）在前，自定义源按刷新时间排序。
+  // 社区分段的市场 tab：只列第三方市场，默认源（上游市场 / Claude）在前，自定义源按刷新时间排序。
   // inline 与来源已移除的孤立安装没有 marketplace 记录，用条目里的 marketplace 补一个合成 tab。
   const communityMarketplaces = useMemo(() => {
     const personal = marketplaces.filter(

@@ -259,7 +259,7 @@ function countVisibleMarketplacePlugins(
   plugins: readonly { listing?: { requiresPaidPlan?: boolean }; name: string }[] | undefined,
 ): number | undefined {
   if (!plugins) return undefined;
-  // 编程套餐插件依赖 ZCode 账号 JWT / ToolHub，RaspberryCode 无法提供对应鉴权与额度，
+  // 编程套餐插件依赖上游账号 JWT / ToolHub，RaspberryCode 无法提供对应鉴权与额度，
   // 不进入可安装目录，也不计入市场插件数。
   const visible = plugins.filter((entry) => entry.listing?.requiresPaidPlan !== true);
   if (marketplaceId !== RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE) return visible.length;
@@ -270,7 +270,7 @@ function countVisibleMarketplacePlugins(
 
 /**
  * 编程套餐插件在 RaspberryCode 中不可用：目录条目声明 `requiresPaidPlan: true` 时，
- * 其 MCP 配置依赖 ZCode 账号 JWT 与 `${ZCODE_BASE_URL}` ToolHub 网关，当前运行时既没有
+ * 其 MCP 配置依赖上游账号 JWT 与上游 ToolHub 网关，当前运行时既没有
  * 登录链也不识别 `zcode_official` 鉴权。未安装条目不进入可安装目录；已安装条目保留，
  * 避免用户无法在管理视图里找到并卸载它。
  */

@@ -63,6 +63,18 @@ const p0ExemptPaths = [
   // 资源托管例外：预装工具归档恢复使用上游 CDN（用户确认，2026-11-29）。
   // 域名中的 zcode 是上游资源路径，不是产品自称；该 CDN 仅托管预装工具归档。
   /^packages\/desktop\/src\/preinstalled-tools\/catalog\.ts$/u,
+  // 第三方市场例外：ZCode 官方市场是默认启用的第三方插件市场（与 Claude 市场同级），
+  // 其品牌名、市场 id、清单目录名 `.zcode-plugin` 与 CDN 地址是外部协议/数据事实，不是产品自称。
+  /^packages\/shared\/src\/plugin-marketplaces\.ts$/u,
+  /^packages\/ui\/src\/i18n\/locales\/(?:en-US|ja-JP|ko-KR|ru-RU|zh-CN)\.ts$/u,
+  /^packages\/ui\/src\/settings\/AddMarketplaceSourceDialog\.tsx$/u,
+  /^packages\/ui\/src\/settings\/pluginSourceLabel\.ts$/u,
+  /^packages\/ui\/test\/browser\/manual-review\/pending\/plugin-marketplace-risk\.test\.mjs$/u,
+  /^packages\/ui\/test\/pluginStoreListing\.test\.ts$/u,
+  /^apps\/raspberrycode-cli\/packages\/adapters\/src\/plugins\/(?:index|marketplace|zip-source)\.ts$/u,
+  /^apps\/raspberrycode-cli\/packages\/adapters\/src\/skills\/index\.ts$/u,
+  /^apps\/raspberrycode-cli\/packages\/adapters\/tests\/plugins\.test\.ts$/u,
+  /^apps\/raspberrycode-cli\/packages\/bootstrap\/tests\/plugins\.test\.ts$/u,
 ];
 
 // P1 白名单：wire 协议事实与平铺数据声明（specs/provider-neutrality.md 规则 1/6/7 的例外与数据面）。
@@ -126,6 +138,15 @@ const artifactLegalFiles =
 const modelIdData = /charglm|codegeex-4|emohaa/iu;
 // 厂商 logo 资产清单（平铺随包，与源码层 provider-icons 白名单同口径）。
 const providerAssetData = /model-provider-logo-sources\.json$/iu;
+
+// 第三方市场例外：ZCode 官方市场的品牌名、市场 id、清单目录名与 CDN 地址是外部数据事实，
+// 不是产品自称。产物层只放行这些已知 token，其余 zcode 仍判违规。
+const zcodeMarketplaceTokens =
+  /zcode-plugins-official|cdn-zcode\.z\.ai\/zcode\/official-plugin\/marketplace\.json|\.zcode-plugin|plugin-store-add-source-zcode|zcodeSource|ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_(?:ID|SOURCE)|ZCode/gu;
+
+function isZcodeMarketplaceOnly(text, pattern) {
+  return !pattern.test(text.replace(zcodeMarketplaceTokens, ""));
+}
 
 // ---------- 遍历 ----------
 function* walk(dir, relBase = "") {
@@ -228,7 +249,9 @@ for (const root of scanRoots) {
         ? `apps/raspberrycode-cli/${agentPkgRel}`
         : rel;
       const isArtifactCopyExempt =
-        isArtifactCopy && p0ExemptPaths.some((re) => re.test(artifactCopySourceRel));
+        isArtifactCopy &&
+        (p0ExemptPaths.some((re) => re.test(artifactCopySourceRel)) ||
+          isZcodeMarketplaceOnly(text, productSelfName));
       if (isP0Exempt || isArtifactCopyExempt) {
         exemptShown.push({ rel, count: p0Lines.length, kind: isP0Exempt ? "P0-exempt" : "P0-exempt(产物副本)" });
       } else p0Hits.push({ rel, hits: p0Lines });
@@ -255,10 +278,12 @@ const artifactExempt = [];
  * 否则站点的 `.__zcode/` 保留名（外部服务端约定）会被重复计为产物 P0。
  * 与源码扫描分支保持同一判定口径。
  */
-function artifactP0Exempt(rel) {
+function artifactP0Exempt(rel, asText) {
   const pkgRel = rel.replace(/^.*?\/(?:bundled-agents\/[^/]+\/agent|resources\/agent)\//u, "");
-  if (pkgRel === rel) return false;
-  return p0ExemptPaths.some((re) => re.test(`apps/raspberrycode-cli/${pkgRel}`));
+  if (pkgRel !== rel && p0ExemptPaths.some((re) => re.test(`apps/raspberrycode-cli/${pkgRel}`))) {
+    return true;
+  }
+  return typeof asText === "string" && isZcodeMarketplaceOnly(asText, binaryArtifactP0);
 }
 
 for (const root of artifactRoots) {
@@ -284,7 +309,7 @@ for (const root of artifactRoots) {
       const p1 = asText.match(binaryArtifactP1);
       if (p0) {
         if (legal) artifactExempt.push({ rel, note: "法务声明" });
-        else if (artifactP0Exempt(rel)) artifactExempt.push({ rel, note: "P0-exempt(产物副本)" });
+        else if (artifactP0Exempt(rel, asText)) artifactExempt.push({ rel, note: "P0-exempt(产物副本)" });
         else {
           const idx = asText.indexOf(p0[0]);
           artifactP0Hits.push({ hits: [{ line: 0, text: p0[0] + " @ " + asText.slice(Math.max(0, idx - 30), idx + 50).replace(/[^\x20-\x7e]/g, ".") }], rel });
