@@ -891,7 +891,7 @@ interface RowBase {
 }
 interface RowActions {
   canFork?: true; // resolveStableForkTarget 可唯一解析的稳定最终 assistant；不含 session 锁（availability.fork）
-  canEdit?: true; // 仅最后一轮 realUser userInput row（latestQueryEditOnly / editUserOnly）
+  canEdit?: true; // 任意 realUser userInput row（editUserOnly；历史消息级联截断后续消息）
   canRetry?: true; // 仅最后一轮 assistantText row（latestAssistantRetryOnly）
   canRewindFiles?: true; // turnHeader 已结束且文件变化未撤销；不含 session 锁（availability.rewindFiles）；与 conversation rewind 正交
   editDisposition?: "rewind" | "fork"; // legacy decode only；新 projection 不再下发，edit 始终原 session rewind

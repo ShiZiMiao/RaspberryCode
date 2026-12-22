@@ -954,6 +954,8 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
   const [revertError, setRevertError] = useState<string | null>(null);
   // 打开弹窗那一刻的草稿事实：之后用户在弹窗背后继续输入不必再刷新这句提示。
   const [revertDiscardsDraft, setRevertDiscardsDraft] = useState(false);
+  // 打开弹窗那一刻的后续消息数：非最后一条时提示会级联撤销。
+  const [revertSubsequentCount, setRevertSubsequentCount] = useState(0);
   const editSessionKey = context.sessionId
     ? composerEditSessionKey(
         context.workspaceIdentity?.trim() || context.workspacePath,
@@ -1031,13 +1033,15 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
   // 打开前先拉一次文件预览：用户要在弹窗里看清「哪些文件会恢复、哪些恢复不了」才能决定。
   // 预览失败/超时不阻止确认：命令侧本来就会在提交前重新预检并 fail closed，
   // 预览只是告知。把预览做成硬前置会让一个只读查询的抖动直接锁死回退入口。
+  const { previewFileRewind, hasComposerDraft, countSubsequentUserMessages } = context;
   const handleOpenRevert = useCallback(() => {
     if (!onRevert || !row.entityId) return;
     setRevertError(null);
     setRevertPreview(null);
-    setRevertDiscardsDraft(context.hasComposerDraft?.() === true);
+    setRevertDiscardsDraft(hasComposerDraft?.() === true);
+    setRevertSubsequentCount(countSubsequentUserMessages?.(row.rowId) ?? 0);
     setRevertOpen(true);
-    const preview = context.previewFileRewind;
+    const preview = previewFileRewind;
     if (!preview) {
       setRevertPreviewLoading(false);
       return;
@@ -1071,7 +1075,15 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
         setRevertError(intl.formatMessage({ id: "chat.message.revert.previewUnavailable" }));
       })
       .finally(finish);
-  }, [context.previewFileRewind, context.hasComposerDraft, onRevert, row.entityId, row.rowId]);
+  }, [
+    previewFileRewind,
+    hasComposerDraft,
+    countSubsequentUserMessages,
+    intl,
+    onRevert,
+    row.entityId,
+    row.rowId,
+  ]);
 
   const handleConfirmRevert = useCallback(() => {
     if (!onRevert || !row.entityId) return;
@@ -1289,6 +1301,7 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
         onApply={handleConfirmRevert}
         revertContents={{
           discardsExistingDraft: revertDiscardsDraft,
+          subsequentMessageCount: revertSubsequentCount,
           // 预览已知且确实没有任何文件改动 → 只回退对话，隐藏文件区块与「恢复 N 个文件」标题。
           noFileChanges:
             revertPreview !== null &&

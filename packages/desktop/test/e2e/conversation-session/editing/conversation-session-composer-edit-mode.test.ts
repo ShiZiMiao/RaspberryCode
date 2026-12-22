@@ -4,7 +4,7 @@
 //    提交成功保留提交的模型与 mode、Plan 回到草稿值；
 // 2) 原消息位置显示「正在下方编辑」，点击只聚焦 composer，不滚动；Esc 不取消编辑态；
 // 3) 编辑态能力与普通 composer 完全一致：新增附件、工具栏配置随 editUserQuery 提交；
-// 4) 目标失效只依据投影 canEdit：队列续跑后发送走普通 sendText；
+// 4) 历史消息编辑态保持可编辑：队列续跑后提交前二次确认，确认后级联撤销后续消息；
 // 5) 切换 task 保持编辑态，刷新只恢复原草稿；切换编辑目标时有改动先确认。
 import { TID_V4_EDIT, testId } from "@raspberrycode/shared/test-ids";
 import {
@@ -29,11 +29,13 @@ import {
   clickV4ComposerEditCancel,
   clickV4UserRowEditHint,
   confirmV4ComposerEditSwitch,
+  confirmV4EditHistoricalConfirm,
   getV4ComposerEditState,
   getV4QueueItemEditLock,
   waitForV4QueueItemEditLock,
   getV4UserRowEditHint,
   hasV4ComposerEditSwitchDialog,
+  hasV4EditHistoricalConfirmDialog,
   openLatestV4UserQueryEditInComposer,
   openV4QueueItemEditInComposer,
   waitForV4ComposerEditClosed,
@@ -226,7 +228,7 @@ describe("D21–D28 composer 编辑态：编辑 latest user query", () => {
     await waitForV4TimelineContaining("CEM_NEXT_REPLY", 45000);
   });
 
-  it("D23：编辑中队列续跑使原消息不再是最后一条 → 失效态发送作为普通新消息", async () => {
+  it("D23：编辑中队列续跑后仍可编辑历史消息 → 提交前二次确认 → 级联撤销后续消息", async () => {
     await prepareV4ConversationE2E();
     await startNewV4Draft();
     await sendV4Prompt("E2E_CEM_SLOW_D22 慢慢回答");
@@ -239,34 +241,38 @@ describe("D21–D28 composer 编辑态：编辑 latest user query", () => {
     const rowId = await openLatestV4UserQueryEditInComposer();
     await waitForV4ComposerText("E2E_CEM_SLOW_D22 慢慢回答", "编辑态没有载入 running 中的原消息");
 
-    // 当前轮结束后队列续跑，产生新的 real-user 输入，原 row canEdit=false。
+    // 当前轮结束后队列续跑，产生新的 real-user 输入；历史消息仍保持可编辑。
     await releaseControlledReplay("cem-slow-d22");
     await waitForV4TimelineContaining("CEM_D22_QUEUED_REPLY", 45000);
-    const invalid = await waitForV4ComposerEditState(
+    await waitForV4ComposerEditState(
       (state) =>
         state?.kind === "userQuery" &&
         state.targetId === rowId &&
-        state.state === "invalid" &&
-        state.invalidReason === "notLatest",
-      "原消息不再是最后一条后，编辑态没有进入失效态",
+        state.state === "editing",
+      "队列续跑后历史消息编辑态不应失效",
       30000,
     );
-    expect(invalid?.hasCancel).toBe(true);
 
-    // 失效态发送走普通 sendText：原消息与新消息都保留。
-    await setV4ComposerText("E2E_CEM_AS_NEW 作为新消息发送");
+    // 提交历史消息编辑：先弹级联撤销二次确认，确认后才发送 editUserQuery。
+    await setV4ComposerText("E2E_CEM_EDITED 历史编辑");
     await clickV4Send();
-    await waitForV4TimelineContaining("CEM_AS_NEW_REPLY", 45000);
+    await browser.waitUntil(() => hasV4EditHistoricalConfirmDialog(), {
+      timeout: 15000,
+      timeoutMsg: "编辑历史消息提交前没有弹出级联撤销二次确认",
+    });
+    await confirmV4EditHistoricalConfirm();
+    await waitForV4TimelineContaining("CEM_EDITED_REPLY", 45000);
     const snapshot = await waitForV4Pane(
-      (s) => !s.canStop && s.timelineText.includes("CEM_AS_NEW_REPLY"),
-      "失效态发送的新消息没有完成",
+      (s) => !s.canStop && s.timelineText.includes("CEM_EDITED_REPLY"),
+      "历史消息编辑重跑没有完成",
       45000,
     );
-    expect(snapshot.timelineText).toContain("E2E_CEM_SLOW_D22 慢慢回答");
-    expect(snapshot.timelineText).toContain("E2E_CEM_QUEUED_D22 排队的问题");
-    expect(snapshot.timelineText).toContain("E2E_CEM_AS_NEW 作为新消息发送");
-    await waitForV4ComposerEditClosed("失效态普通发送成功后没有退出编辑态", 30000);
-    await waitForV4ComposerText(DRAFT_TEXT, "失效态普通发送成功后没有恢复原草稿", 15000);
+    // 级联撤销：目标消息之后的原消息与回复都从时间线消失。
+    expect(snapshot.timelineText).not.toContain("E2E_CEM_SLOW_D22 慢慢回答");
+    expect(snapshot.timelineText).not.toContain("E2E_CEM_QUEUED_D22 排队的问题");
+    expect(snapshot.timelineText).toContain("E2E_CEM_EDITED 历史编辑");
+    await waitForV4ComposerEditClosed("历史消息编辑提交成功后没有退出编辑态", 30000);
+    await waitForV4ComposerText(DRAFT_TEXT, "历史消息编辑提交成功后没有恢复原草稿", 15000);
   });
 
   it("D25：切换编辑目标：未改动直接切换（先释放旧锁），已改动先确认；暂存的始终是原草稿", async () => {

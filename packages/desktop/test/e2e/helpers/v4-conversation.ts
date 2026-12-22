@@ -1575,6 +1575,23 @@ export async function clickLatestV4Revert(): Promise<string> {
   return rowId;
 }
 
+/** 点击最早一条 user 行的「回退」按钮（历史消息级联回退），返回该行 rowId。 */
+export async function clickFirstV4Revert(): Promise<string> {
+  const rowId = await browser.execute((revertPrefix) => {
+    const pattern = new RegExp(`^${revertPrefix}-(\\d+)$`);
+    const candidates = Array.from(document.querySelectorAll<HTMLElement>("[data-testid]")).filter(
+      (candidate) => pattern.test(candidate.dataset.testid ?? ""),
+    );
+    const target = candidates[0];
+    if (!target) return null;
+    target.click();
+    return pattern.exec(target.dataset.testid ?? "")?.[1] ?? null;
+  }, TID_V4_REVERT);
+  if (!rowId) throw new Error("v4 回退按钮不存在，无法点击");
+  await waitForV4RevertConfirmDialog();
+  return rowId;
+}
+
 export async function waitForV4RevertConfirmDialog(timeout = 30000) {
   await browser.waitUntil(
     async () =>

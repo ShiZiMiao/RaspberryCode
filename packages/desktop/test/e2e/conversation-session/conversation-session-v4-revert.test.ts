@@ -8,6 +8,7 @@ import { countUpstreamRequestsContaining } from "../helpers/conversation-session
 import {
   approveV4Permission,
   cancelV4Revert,
+  clickFirstV4Revert,
   clickLatestV4Revert,
   confirmV4Revert,
   getV4PaneSnapshot,
@@ -141,6 +142,43 @@ describe("PV4-31/PV4-32 user message revert", () => {
     );
     expect(await readFile(FILE_PATH, "utf8")).toBe("revert-after\n");
     expect((await getV4PaneSnapshot()).timelineText).toContain("V4_REVERT_CANCEL_REPLY");
+  });
+
+  it("PV4-34 历史消息回退：弹窗提示级联撤销，确认后后续消息一并消失", async function () {
+    this.timeout(180000);
+    await prepareRevertCase();
+    const firstMarker = "E2E_V4_REVERT_HISTORY_ONE";
+    const secondMarker = "E2E_V4_REVERT_HISTORY_TWO";
+
+    await sendV4Prompt(`${firstMarker} 第一条历史消息`);
+    await waitForV4TimelineContaining("V4_REVERT_HISTORY_ONE_REPLY", 90000);
+    await sendV4Prompt(`${secondMarker} 第二条历史消息`);
+    await waitForV4TimelineContaining("V4_REVERT_HISTORY_TWO_REPLY", 90000);
+
+    await waitForV4Revert();
+    await clickFirstV4Revert();
+    const dialogText = await readV4RevertDialogText();
+    expect(dialogText).toContain("1");
+    expect(dialogText).not.toMatch(/guard\.|proto\.|fault\.|actionUnavailable|staleTarget/);
+    await confirmV4Revert();
+
+    const revertAck = await waitForLatestV4CommandAck("revertUserQuery", 60000);
+    expect(revertAck.status).toBe("accepted");
+
+    await browser.waitUntil(
+      async () => {
+        const snapshot = await getV4PaneSnapshot();
+        return (
+          !snapshot.timelineText.includes("V4_REVERT_HISTORY_ONE_REPLY") &&
+          !snapshot.timelineText.includes("V4_REVERT_HISTORY_TWO_REPLY")
+        );
+      },
+      { timeout: 60000, timeoutMsg: "历史回退后后续消息或旧回复仍在时间线里" },
+    );
+    await browser.waitUntil(
+      async () => (await readV4ComposerText()).includes(firstMarker),
+      { timeout: 30000, timeoutMsg: "历史回退后输入框没有回填第一条消息文本" },
+    );
   });
 });
 

@@ -241,10 +241,12 @@ async function previewConversationFileRewind(
   record: RaspberryCodeProtocolSessionRecord,
   messageIds: readonly string[],
   targetTurnId?: TurnId | null,
+  cascadeFromMessageId?: string,
 ): Promise<V4ConversationFileRewindPreviewResult> {
   return record.app.runtime.previewWorkspaceFileRewind({
     targetMessageIds: messageIds as MessageId[],
     ...(targetTurnId ? { targetTurnId } : {}),
+    ...(cascadeFromMessageId ? { cascadeFromMessageId: cascadeFromMessageId as MessageId } : {}),
   });
 }
 
@@ -1033,8 +1035,8 @@ export function createConversationV4Gateway(
     },
     isLatestRetryAssistantRow: (sessionId, rowId) =>
       context.v4Gateway?.isLatestRetryAssistantRow(sessionId, rowId) ?? null,
-    isLatestEditableUserRow: (sessionId, rowId) =>
-      context.v4Gateway?.isLatestEditableUserRow(sessionId, rowId) ?? null,
+    isEditableUserRow: (sessionId, rowId) =>
+      context.v4Gateway?.isEditableUserRow(sessionId, rowId) ?? null,
     getTurnIdForRow: (sessionId, rowId) =>
       context.v4Gateway?.getTurnIdForRow(sessionId, rowId) ?? null,
     // restoreWarning 时序自愈探针：App 的模型视图直接来自进程 Registry。
@@ -1279,7 +1281,7 @@ export function createConversationV4Gateway(
         (message) => String(message.info.id) === editTarget.transcriptMessageId,
       );
       if (targetMessage?.info.role !== "user") {
-        throw new Error("guard.latestQueryEditOnly");
+        throw new Error("guard.actionUnavailable");
       }
       const modelSelection = derivedSessionModelSelection(
         targetMessage.info.modelSelection,
@@ -1873,12 +1875,23 @@ export function createConversationV4Gateway(
       }
       return record.app.readDynamicWorkflowRunNodeResult(input);
     },
-    previewConversationFileRewind: async (sessionId, _targetRowId, messageIds, targetTurnId) => {
+    previewConversationFileRewind: async (
+      sessionId,
+      _targetRowId,
+      messageIds,
+      targetTurnId,
+      cascadeFromMessageId,
+    ) => {
       const record = context.sessions.get(sessionId);
       if (!record) {
         throw new Error(`fault.fileRewindPreview.sessionNotFound: ${sessionId}`);
       }
-      return previewConversationFileRewind(record, messageIds, targetTurnId);
+      return previewConversationFileRewind(
+        record,
+        messageIds,
+        targetTurnId,
+        cascadeFromMessageId,
+      );
     },
     // 冷订阅不再在 eventStore / transcript 之间 XOR。message/part
     // 是已完成正文权威，session_entry 只补 legacy goal，内存事件只补

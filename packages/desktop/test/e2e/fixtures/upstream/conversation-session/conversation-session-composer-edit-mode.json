@@ -167,7 +167,7 @@
         "kind": "main",
         "timingPolicy": "fast-text",
         "source": "synthetic",
-        "syntheticReason": "续跑让原 row canEdit=false，验证编辑态失效。"
+        "syntheticReason": "续跑产生新的 real-user 输入，验证历史消息编辑态保持可编辑并触发级联确认。"
       },
       "match": {
         "method": "POST",

@@ -126,6 +126,10 @@ interface ConversationTurnGroupProps {
   topClearedByTimeline?: boolean;
   /** 下一步输入预测：仅末轮由 Timeline 注入，其余轮为 null。 */
   nextInputPrediction?: NextInputPredictionConfig | null;
+  /** 本轮及之后是否还有未回退的文件改动（历史消息「对话 + 文件重置」级联可用性）。 */
+  hasAnyFileChangesFromTurn?: boolean;
+  /** 本轮及之后是否存在可安全回退的文件改动。 */
+  hasRewindableFilesFromTurn?: boolean;
 }
 
 interface CronAutomationTurnCard {
@@ -1165,6 +1169,8 @@ function ConversationTurnGroupImpl({
   onRevert,
   topClearedByTimeline = false,
   nextInputPrediction = null,
+  hasAnyFileChangesFromTurn,
+  hasRewindableFilesFromTurn,
 }: ConversationTurnGroupProps) {
   const isOfficeMode = useIsOfficeMode();
   const visibleUserRows = useMemo(() => unit.visibleUserInputs, [unit.visibleUserInputs]);
@@ -1295,14 +1301,31 @@ function ConversationTurnGroupImpl({
     workflowTurnDigests.length > 0;
   const editWorkspaceRewindAvailability = useMemo<EditWorkspaceRewindAvailability>(() => {
     const fileChanges = unit.header?.fileChanges;
-    if (!fileChanges || fileChanges.files <= 0) return { enabled: false, reason: "noFiles" };
-    if (fileChanges.state === "reverted") return { enabled: false, reason: "reverted" };
+    // 历史消息的「对话 + 文件重置」会级联恢复后续轮次，可用性按本轮及之后汇总；
+    // 未注入汇总值时退回单轮判断（测试与旧调用方）。
+    const hasAny =
+      hasAnyFileChangesFromTurn ??
+      Boolean(fileChanges && fileChanges.files > 0 && fileChanges.state !== "reverted");
+    const hasRewindable =
+      hasRewindableFilesFromTurn ??
+      Boolean(
+        fileChanges &&
+          fileChanges.files > 0 &&
+          fileChanges.state !== "reverted" &&
+          unit.header?.actions?.canRewindFiles === true,
+      );
     if (unit.isRunning) return { enabled: false, reason: "running" };
-    if (unit.header?.actions?.canRewindFiles !== true) {
-      return { enabled: false, reason: "unavailable" };
-    }
-    return { enabled: true, reason: "available" };
-  }, [unit.header?.actions?.canRewindFiles, unit.header?.fileChanges, unit.isRunning]);
+    if (hasRewindable) return { enabled: true, reason: "available" };
+    if (hasAny) return { enabled: false, reason: "unavailable" };
+    if (fileChanges?.state === "reverted") return { enabled: false, reason: "reverted" };
+    return { enabled: false, reason: "noFiles" };
+  }, [
+    hasAnyFileChangesFromTurn,
+    hasRewindableFilesFromTurn,
+    unit.header?.actions?.canRewindFiles,
+    unit.header?.fileChanges,
+    unit.isRunning,
+  ]);
 
   // workflow 通知卡开头的轮去掉轮顶 padding：卡片只贴上一轮 pb-5 的常规流内间距。
   const startsWithWorkflowNotificationCard =

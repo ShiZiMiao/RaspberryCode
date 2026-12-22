@@ -12,4 +12,8 @@ export {
 } from "./store.js";
 export { ComposerEditBar } from "./ComposerEditBar.js";
 export { useComposerEditMode } from "./useComposerEditMode.js";
+export {
+  confirmHistoricalUserQueryEdit,
+  countSubsequentRealUserRows,
+} from "./historicalEditConfirm.js";
 export { useQueueConfigApplyPrompt, planQueueConfigApply } from "./queueConfigApply.js";

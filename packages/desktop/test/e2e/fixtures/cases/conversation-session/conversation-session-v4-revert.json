@@ -77,6 +77,22 @@
       "source": "synthetic",
       "timingPolicy": "fast-text",
       "syntheticReason": "作为「取消后时间线不变」的可见证据。"
+    },
+    {
+      "id": "v4-revert-history-one",
+      "description": "PV4-34 历史回退第一条消息的回复。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "提供被回退的历史消息及其旧回复。"
+    },
+    {
+      "id": "v4-revert-history-two",
+      "description": "PV4-34 历史回退第二条消息的回复（回退第一条时一并撤销）。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "证明回退历史消息会级联撤销后续消息。"
     }
   ]
 }

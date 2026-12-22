@@ -804,6 +804,10 @@ export const TID_V4_REVERT_CONFIRM_DIALOG = "v4-revert-confirm-dialog";
 export const TID_V4_REVERT_CONFIRM = "v4-revert-confirm";
 /** v4 回退确认弹窗的取消按钮 */
 export const TID_V4_REVERT_CANCEL = "v4-revert-cancel";
+/** v4 回退确认弹窗中「后续消息也会被撤销」的级联提示 */
+export const TID_V4_REVERT_CASCADE_WARNING = "v4-revert-cascade-warning";
+/** v4 编辑历史消息前的级联撤销二次确认弹窗（复用 ConfirmDialog） */
+export const TID_V4_EDIT_HISTORICAL_CONFIRM_DIALOG = "v4-edit-historical-confirm-dialog";
 export const TID_V4_EDIT_REWIND_WORKSPACE = "v4-edit-rewind-workspace";
 /** v4 edit 文件冲突弹窗 */
 export const TID_V4_EDIT_WORKSPACE_CONFLICT_DIALOG = "v4-edit-workspace-conflict-dialog";
@@ -813,7 +817,7 @@ export const TID_V4_EDIT_WORKSPACE_CONFLICT_CONVERSATION_ONLY =
 /**
  * v4 composer 编辑态状态条。属性：data-edit-target-kind（userQuery|queueItem）、
  * data-edit-target-id（rowId|queueItemId）、data-edit-state（editing|invalid）、
- * data-edit-invalid-reason（notLatest|queueItemRemoved|editLockLost）
+ * data-edit-invalid-reason（targetUnavailable|queueItemRemoved|editLockLost）
  */
 export const TID_V4_COMPOSER_EDIT_BAR = "v4-composer-edit-bar";
 /** v4 composer 编辑态「取消」按钮 */

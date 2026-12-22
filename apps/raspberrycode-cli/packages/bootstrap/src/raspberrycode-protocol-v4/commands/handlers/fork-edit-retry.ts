@@ -69,13 +69,13 @@ export class V4ForkTargetGuardError extends Error {
   }
 }
 
-/** latestQueryEditOnly：旧 row / 非 realUser row / 无投影均直接拒绝，不 stop 当前 turn。 */
-export class V4EditTargetNotLatestError extends Error {
-  readonly reasonCode = "guard.latestQueryEditOnly";
+/** 旧 row / 非 realUser row / 无投影均直接拒绝，不 stop 当前 turn。 */
+export class V4EditTargetUnavailableError extends Error {
+  readonly reasonCode = "guard.actionUnavailable";
 
   constructor(targetRowId: number) {
-    super(`editUserQuery targetRowId ${targetRowId} 不是最后一轮 real user query`);
-    this.name = "V4EditTargetNotLatestError";
+    super(`editUserQuery targetRowId ${targetRowId} 无法解析为可编辑的 real user query`);
+    this.name = "V4EditTargetUnavailableError";
   }
 }
 
@@ -136,7 +136,7 @@ async function editUserQuery(
     "editUserQuery",
   );
   if (!resolution?.ok || !resolution.editTarget) {
-    throw new V4EditTargetNotLatestError(payload.target.rowId);
+    throw new V4EditTargetUnavailableError(payload.target.rowId);
   }
   const editTarget = resolution.editTarget;
   const attachmentRefs = payload.attachments ?? stableAttachmentRefs(editTarget);
@@ -182,6 +182,8 @@ async function editUserQuery(
     const fileOptions = {
       targetMessageIds: turnMessageIds as MessageId[],
       targetTurnId: resolution.row.turnId as TurnId,
+      // 编辑历史消息时，后续轮的文件改动也属于被截断的分支，必须一并恢复。
+      cascadeFromMessageId: editTarget.transcriptMessageId as MessageId,
       traceContext: record.traceContext,
     };
     const preview = await record.app.runtime.previewWorkspaceFileRewind(fileOptions);
@@ -397,13 +399,13 @@ async function forkAssistant(
 
 const REVERT_USER_QUERY_COMPLETED_EVENT = "conversation.command.revert_user_query.completed";
 
-/** 与 editUserQuery 共用 latestQueryEditOnly 语义：回退只允许指向最后一条 real user query。 */
-export class V4RevertTargetNotLatestError extends Error {
-  readonly reasonCode = "guard.latestQueryEditOnly";
+/** 与 editUserQuery 共用可编辑目标解析：无法解析为 real user query 时拒绝。 */
+export class V4RevertTargetUnavailableError extends Error {
+  readonly reasonCode = "guard.actionUnavailable";
 
   constructor(targetRowId: number) {
-    super(`revertUserQuery targetRowId ${targetRowId} 不是最后一轮 real user query`);
-    this.name = "V4RevertTargetNotLatestError";
+    super(`revertUserQuery targetRowId ${targetRowId} 无法解析为可回退的 real user query`);
+    this.name = "V4RevertTargetUnavailableError";
   }
 }
 
@@ -427,7 +429,7 @@ async function revertUserQuery(
     "revertUserQuery",
   );
   if (!resolution?.ok || !resolution.editTarget) {
-    throw new V4RevertTargetNotLatestError(payload.target.rowId);
+    throw new V4RevertTargetUnavailableError(payload.target.rowId);
   }
   const editTarget = resolution.editTarget;
   // 运行中的轮必须先停：rewind 与旧模型请求并发会让 branch cut 与新事件交错，
@@ -448,6 +450,8 @@ async function revertUserQuery(
   const fileOptions = {
     targetMessageIds: turnMessageIds as MessageId[],
     targetTurnId: resolution.row.turnId as TurnId,
+    // 回退历史消息时，后续轮的文件改动也属于被截断的分支，必须一并恢复。
+    cascadeFromMessageId: editTarget.transcriptMessageId as MessageId,
     traceContext: record.traceContext,
   };
   const preview = await record.app.runtime.previewWorkspaceFileRewind(fileOptions);

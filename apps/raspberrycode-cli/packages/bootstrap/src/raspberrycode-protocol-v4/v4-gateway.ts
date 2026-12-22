@@ -398,6 +398,7 @@ export interface V4GatewayHost {
     targetRowId: number,
     messageIds: string[],
     targetTurnId: TurnId | null,
+    cascadeFromMessageId?: string,
   ): Promise<V4ConversationFileRewindPreviewResult>;
   /**
    * workflow run 的事件日志分页（详情页审计面）。缺席 = 该会话 runtime 没有这个能力
@@ -2119,6 +2120,7 @@ export class ConversationV4Gateway {
       params.target.rowId,
       messageIds,
       targetTurnId,
+      resolution.cascadeFromMessageId,
     );
   }
 
@@ -2854,9 +2856,9 @@ export class ConversationV4Gateway {
     return this.publishers.get(sessionId)?.isLatestRetryAssistantRow(rowId) ?? null;
   }
 
-  /** latestQueryEditOnly：edit 目标必须是当前投影里的最后一条 realUser userInput row。 */
-  isLatestEditableUserRow(sessionId: string, rowId: number): boolean | null {
-    return this.publishers.get(sessionId)?.isLatestEditableUserRow(rowId) ?? null;
+  /** edit 目标必须是当前投影里可编辑的 realUser userInput row。 */
+  isEditableUserRow(sessionId: string, rowId: number): boolean | null {
+    return this.publishers.get(sessionId)?.isEditableUserRow(rowId) ?? null;
   }
 
   /** rowId → product turnId（editUserQuery 无 assistant anchor 时回查 user messageId）。 */

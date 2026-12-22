@@ -230,7 +230,7 @@ assert:
 | pausedQueueResumeDrainsFifo | 暂停队列的“继续”是 CLI 权威恢复命令：只设置 `autoDrain=true`；随后仍受 session ready 与 `target absent/complete` guard 约束。无未完成 target 时空闲态立即从队首启动、忙碌态先武装并在当前 active work 收口后启动；target 非 complete 时只武装不消费。满足 guard 后按 FIFO 自动消费到空，Stop/compact 失败等中断重新回到 `autoDrain=false` |
 | queueContentIndependence | queue 消息是未来用户意图，不绑定某一段历史上下文；edit 历史 query、compact、fork 都不改写 queue 内容 |
 | queuedEditFreezesItemInPlace | 第一方 UI 编辑 queue item 时先 `lockQueueItemEdit(editorId)` 冻结该项；只有 accepted 后才在发起端原 session/workspace composer 进入编辑态。冻结项原位保留 ID/位置/kind，自动 promotion 到冻结队首即暂停，冻结项拒绝 send-now/delete/reorder；提交用 `editQueueItem(editorId)` 原地替换文本、附件与配置并解锁，取消或任意端「解除」用 `releaseQueueItemEdit`；不使用超时释放 |
-| composerEditModeStashesDraft | 编辑 latest real-user query 或 queue item 都复用底部 composer 编辑态：进入前暂存原草稿，编辑内容不写持久化草稿；取消、提交成功或失效后普通发送成功都恢复原草稿；目标失效只依据投影（`canEdit`、queue item 与 `editLock`），失效后发送走普通 `inputRouting` |
+| composerEditModeStashesDraft | 编辑任意 real-user query 或 queue item 都复用底部 composer 编辑态：进入前暂存原草稿，编辑内容不写持久化草稿；取消、提交成功或失效后普通发送成功都恢复原草稿；目标失效只依据投影（`canEdit`、queue item 与 `editLock`），失效后发送走普通 `inputRouting`；编辑历史消息提交前二次确认级联撤销 |
 | compactingAcceptsFutureInput | compacting 时普通消息和 `/goal xxx` 追加 queue |
 | duplicateCompactRejected | 同一 session 已有 running 或 queued compact 时再次 compact 必须 reject，不重复入队 |
 | compactCanBeStopped | compacting 时允许停止；compact timeline 标记 interrupted，session 回到 `completed(interrupted)` |
@@ -485,7 +485,7 @@ pending registry 只覆盖权威投递未知窗口：queue/guided projection、r
 只能 edit user query。assistant 和 tool 不能 edit。
 
 第一方 UI 的 user query edit 复用底部 composer 编辑态（[Composer 编辑态](ui/composer-edit-mode.md)），不再使用行内编辑器。
-编辑期间目标 row 的 `actions.canEdit` 变为 false（例如队列续跑产生新的 real-user 输入）时，编辑态失效，
+编辑期间目标 row 的 `actions.canEdit` 变为 false（例如目标行被其他端回退移除、compact 活跃）时，编辑态失效，
 发送改为普通新消息并走正常 `inputRouting`。
 
 edit 的附件是 canonical input intent 的一部分。第一方 UI 的编辑态完全复用 composer：可删除既有

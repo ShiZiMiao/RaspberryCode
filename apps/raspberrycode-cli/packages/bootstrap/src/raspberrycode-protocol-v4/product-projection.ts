@@ -364,6 +364,8 @@ export type ConversationRowTargetResolution =
       editTarget?: ConversationEditTarget;
       messageId?: string;
       messageIds?: string[];
+      /** user 行回退预览：从该 user message 起级联到 active branch 末尾。 */
+      cascadeFromMessageId?: string;
     }
   | {
       ok: false;
@@ -471,7 +473,6 @@ export class ProductProjection {
   // canonical command target 只按稳定实体身份寻址；rowId 仅是本次 materialization 的
   // transient lookup，刷新/replay 后变化也不会改变 target identity。
   private editTargetByEntityId = new Map<string, ConversationEditTarget>();
-  private currentEditableEntityId: string | null = null;
   private stableCompactCoverageBoundaryRowId: number | null = null;
   private turnHeaderRowIdByTurnId = new Map<string, number>();
   private compactMarkerRowIdByOperationId = new Map<string, number>();
@@ -787,13 +788,12 @@ export class ProductProjection {
   }
 
   resolveEditTarget(rowId: number): ConversationEditTarget | null {
-    if (!this.isLatestEditableUserRow(rowId)) return null;
+    if (!this.isEditableUserRow(rowId)) return null;
     const entityId = this.entityIdByRowId.get(rowId);
     return entityId ? this.resolveEditTargetByEntityId(entityId) : null;
   }
 
   resolveEditTargetByEntityId(entityId: string): ConversationEditTarget | null {
-    if (entityId !== this.currentEditableEntityId) return null;
     const target = this.editTargetByEntityId.get(entityId);
     return target ? { ...target, intent: { ...target.intent } } : null;
   }
@@ -813,7 +813,7 @@ export class ProductProjection {
     }
     if (action === "editUserQuery" || action === "revertUserQuery") {
       const editTarget = this.resolveEditTargetByEntityId(target.entityId);
-      // 两个动作共用 latestQueryEditOnly 与同一份 editTarget，但能力位各自独立：
+      // 两个动作共用同一份 editTarget，但能力位各自独立：
       // canRevert 缺席时 resolver 必须拒绝 revertUserQuery，不能借用 canEdit。
       const enabled =
         action === "editUserQuery"
@@ -887,6 +887,25 @@ export class ProductProjection {
           reasonCode: "guard.actionUnavailable",
         };
       }
+      // 回退确认弹窗的预览从该 user 消息起级联到 active branch 末尾：
+      // 目标轮没有文件改动时也要允许预览，后续轮的文件改动同样会被恢复。
+      if (action === "fileRewindPreview") {
+        const editTarget = this.resolveEditTargetByEntityId(target.entityId);
+        if (!editTarget || row.actions?.canRevert !== true) {
+          return {
+            ok: false,
+            status: "rejected",
+            reasonCode: "guard.actionUnavailable",
+          };
+        }
+        return {
+          ok: true,
+          action,
+          row,
+          editTarget,
+          cascadeFromMessageId: editTarget.transcriptMessageId,
+        };
+      }
       const headerRowId = this.turnHeaderRowIdByTurnId.get(row.turnId);
       const headerRow = headerRowId === undefined ? undefined : this.findRow(headerRowId);
       if (!headerRow || headerRow.kind !== "turnHeader") {
@@ -896,10 +915,7 @@ export class ProductProjection {
           reasonCode: "guard.actionUnavailable",
         };
       }
-      if (
-        (action === "applyFileRewind" || action === "fileRewindPreview") &&
-        (!headerRow.fileChanges || headerRow.actions?.canRewindFiles !== true)
-      ) {
+      if (!headerRow.fileChanges || headerRow.actions?.canRewindFiles !== true) {
         return {
           ok: false,
           status: "rejected",
@@ -1029,8 +1045,8 @@ export class ProductProjection {
     );
   }
 
-  /** latestQueryEditOnly：只有当前投影里的最后一条 realUser userInput row 可 edit。 */
-  isLatestEditableUserRow(rowId: number): boolean {
+  /** 任意 realUser userInput row 只要投影给出 canEdit 且登记了持久 messageId 即可编辑。 */
+  isEditableUserRow(rowId: number): boolean {
     const row = this.findRow(rowId);
     return Boolean(
       row?.kind === "userInput" &&
@@ -1203,7 +1219,6 @@ export class ProductProjection {
     clone.outputContinuationRowIdByMessageId = new Map(this.outputContinuationRowIdByMessageId);
     clone.entityIdByRowId = new Map(this.entityIdByRowId);
     clone.editTargetByEntityId = new Map(this.editTargetByEntityId);
-    clone.currentEditableEntityId = this.currentEditableEntityId;
     clone.stableCompactCoverageBoundaryRowId = this.stableCompactCoverageBoundaryRowId;
     clone.turnHeaderRowIdByTurnId = new Map(this.turnHeaderRowIdByTurnId);
     clone.compactMarkerRowIdByOperationId = new Map(this.compactMarkerRowIdByOperationId);
@@ -1249,7 +1264,6 @@ export class ProductProjection {
     this.outputContinuationRowIdByMessageId = candidate.outputContinuationRowIdByMessageId;
     this.entityIdByRowId = candidate.entityIdByRowId;
     this.editTargetByEntityId = candidate.editTargetByEntityId;
-    this.currentEditableEntityId = candidate.currentEditableEntityId;
     this.stableCompactCoverageBoundaryRowId = candidate.stableCompactCoverageBoundaryRowId;
     this.turnHeaderRowIdByTurnId = candidate.turnHeaderRowIdByTurnId;
     this.compactMarkerRowIdByOperationId = candidate.compactMarkerRowIdByOperationId;
@@ -1295,8 +1309,8 @@ export class ProductProjection {
 
   /**
    * 基于本事件归约后的 prospective rows 原子生成 edit/retry actions。
-   * action=true 必须蕴含命令层同 revision 下能解析出持久 message target；最新目标
-   * 改变时同时 upsert 旧、新两行，客户端不需要按数组位置补推断。
+   * action=true 必须蕴含命令层同 revision 下能解析出持久 message target；所有
+   * realUser 输入都获得 edit/revert 能力，retry 仍只属于最新 assistant。
    */
   private materializeCommandRowActions(reduced: ConversationDelta[]): ConversationDelta[] {
     const prospective = applyConversationDeltas(this.snapshot, reduced);
@@ -1312,22 +1326,13 @@ export class ProductProjection {
     }
     const compactActive = prospective.control.activeWorks.some((work) => work.kind === "compact");
     const completionBlockingActive = prospective.control.activeWorks.length > 0;
-    let latestEditable: ConversationRow | undefined;
     let latestAssistant: AssistantTextRow | undefined;
     for (let index = rows.length - 1; index >= 0; index -= 1) {
       const row = rows[index]!;
-      if (
-        !latestEditable &&
-        !compactActive &&
-        row.kind === "userInput" &&
-        row.origin === "realUser"
-      ) {
-        latestEditable = row;
-      }
-      if (!latestAssistant && row.kind === "assistantText") {
+      if (row.kind === "assistantText") {
         latestAssistant = row;
+        break;
       }
-      if (latestEditable && latestAssistant) break;
     }
     // 旧逻辑只按“最新完整 assistant”挑 retry，background result 的
     // synthetic turn 因此会错误获得入口；若只在 find 条件里过滤 synthetic，又会跳过
@@ -1359,23 +1364,6 @@ export class ProductProjection {
       }
       return latestAssistant;
     })();
-    const latestEditableEntityId =
-      latestEditable === undefined
-        ? null
-        : (this.entityIdByRowId.get(latestEditable.rowId) ?? null);
-    // edit action 与命令 resolver 必须共用 canonical target authority。过去 drain 分支只
-    // 登记 messageId，UI 因而显示 Edit，但提交必被 resolver 以 actionUnavailable 拒绝。
-    const latestEditableRowId =
-      latestEditable &&
-      latestEditableEntityId &&
-      this.messageIdByRowId.has(latestEditable.rowId) &&
-      this.editTargetByEntityId.has(latestEditableEntityId)
-        ? latestEditable.rowId
-        : null;
-    // entity target 历史表会保留旧记录；仅撤销 row action 不足以阻止
-    // entityId 直查绕过 latest-only 语义。当前可编辑 authority 与 actions 在同一次
-    // materialization 中更新，resolver 不再遍历 rows，也不把 rowId 当 canonical key。
-    this.currentEditableEntityId = latestEditableRowId === null ? null : latestEditableEntityId;
     const latestRetryableRowId = latestRetryable?.rowId ?? null;
     const deltas: ConversationDelta[] = [];
 
@@ -1392,10 +1380,20 @@ export class ProductProjection {
         if (canRewindFiles) nextActions.canRewindFiles = true;
         else delete nextActions.canRewindFiles;
       } else if (row.kind === "userInput") {
-        if (row.rowId === latestEditableRowId) {
+        // 所有 realUser 输入都支持编辑与回退；非最后一条会在命令层级联截断后续消息，
+        // UI 负责二次确认。能力位仍要求 canonical target 与持久 messageId 同时在场，
+        // 避免 drain 缺身份时给出必被 resolver 拒绝的按钮。
+        const entityId = this.entityIdByRowId.get(row.rowId);
+        const editable =
+          !compactActive &&
+          row.origin === "realUser" &&
+          entityId !== undefined &&
+          this.messageIdByRowId.has(row.rowId) &&
+          this.editTargetByEntityId.has(entityId);
+        if (editable) {
           nextActions.canEdit = true;
           nextActions.editDisposition = "rewind";
-          // 回退与编辑共享受限范围（只有最新 real user 输入可回退），但能力位独立：
+          // 回退与编辑共用同一可编辑范围，但能力位独立：
           // 回退不重发、副作用不可撤销，不允许借用 canEdit 的语义。
           nextActions.canRevert = true;
         } else {

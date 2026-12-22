@@ -5232,10 +5232,10 @@ const koKR: Record<string, string> = {
   "chat.queue.sendNow": "방향 조정",
   "chat.queue.runNow": "지금 실행",
   "chat.queue.edit": "편집",
-  "chat.composerEdit.editingUserQuery": "마지막 메시지 편집 중",
+  "chat.composerEdit.editingUserQuery": "이 메시지 편집 중",
   "chat.composerEdit.editingQueueItem": "대기 중인 메시지 편집 중",
-  "chat.composerEdit.invalid.notLatest":
-    "이 메시지는 더 이상 마지막 메시지가 아닙니다. 보내면 새 메시지가 됩니다.",
+  "chat.composerEdit.invalid.targetUnavailable":
+    "이 메시지는 더 이상 편집할 수 없습니다. 보내면 새 메시지가 됩니다.",
   "chat.composerEdit.invalid.queueItemRemoved":
     "대기 중인 메시지가 더 이상 대기열에 없습니다. 보내면 새 메시지가 됩니다.",
   "chat.composerEdit.invalid.editLockLost":

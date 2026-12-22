@@ -18,10 +18,12 @@ import type {
   WorkspaceCheckpointArtifact,
 } from "../deps.js";
 import {
+  activeSuffixMessageIdsForRewind,
   selectCheckpointForRewind,
   selectCheckpointsForMessages,
   throwIfTurnAborted,
 } from "../helpers/index.js";
+import { readActiveMessagesForWorkspaceRewind } from "./rewind-message.js";
 import type {
   WorkspaceFileRewindApplyResult,
   WorkspaceFileRewindIgnoredFile,
@@ -84,6 +86,8 @@ export async function previewWorkspaceFileRewind(
     targetMessageId?: MessageId;
     targetMessageIds?: MessageId[];
     targetTurnId?: TurnId;
+    /** 从该 user message 起级联到 active branch 末尾（历史消息编辑/回退）。 */
+    cascadeFromMessageId?: MessageId;
     traceContext?: TraceContext;
   } = {},
 ): Promise<WorkspaceFileRewindPreview> {
@@ -99,6 +103,8 @@ export async function applyWorkspaceFileRewind(
     targetMessageId?: MessageId;
     targetMessageIds?: MessageId[];
     targetTurnId?: TurnId;
+    /** 从该 user message 起级联到 active branch 末尾（历史消息编辑/回退）。 */
+    cascadeFromMessageId?: MessageId;
     traceContext?: TraceContext;
     /** 组合 rewind 的提交闸：文件全部写成功后、workspace event 发布前提交 branch cut。 */
     commitAfterApply?: () => Promise<void>;
@@ -214,7 +220,8 @@ export async function applyWorkspaceFileRewind(
 
   const firstOperation = plan.operations[0];
   const lastOperation = plan.operations.at(-1);
-  const targetMessageId = options.targetMessageId ?? options.targetMessageIds?.[0];
+  const targetMessageId =
+    options.targetMessageId ?? options.cascadeFromMessageId ?? options.targetMessageIds?.[0];
   const rewindId = `rewind_${crypto.randomUUID()}`;
   const event = this.createEvent(
     SessionEventType.RewindTriggered,
@@ -282,6 +289,7 @@ async function buildWorkspaceFileRewindPlan(
     targetMessageId?: MessageId;
     targetMessageIds?: MessageId[];
     targetTurnId?: TurnId;
+    cascadeFromMessageId?: MessageId;
     traceContext?: TraceContext;
   },
 ): Promise<WorkspaceFileRewindPlan> {
@@ -308,11 +316,21 @@ async function buildWorkspaceFileRewindPlan(
   }
 
   const events = await this.eventStore.getEvents(this.sessionId);
-  const checkpoints = resolveTargetCheckpoints(events, {
-    targetCheckpointId: options.targetCheckpointId,
-    targetMessageId: options.targetMessageId,
-    targetMessageIds: options.targetMessageIds,
-  });
+  // 历史消息编辑/回退：从目标 user message 起取 active branch 后缀，覆盖后续所有轮次的
+  // checkpoint。后缀为空时直接返回空计划，不能回落到 targetTurnId / 最后一个 checkpoint。
+  const checkpoints = options.cascadeFromMessageId
+    ? selectCheckpointsForMessages(
+        events,
+        activeSuffixMessageIdsForRewind(
+          await readActiveMessagesForWorkspaceRewind.call(this),
+          options.cascadeFromMessageId,
+        ),
+      )
+    : resolveTargetCheckpoints(events, {
+        targetCheckpointId: options.targetCheckpointId,
+        targetMessageId: options.targetMessageId,
+        targetMessageIds: options.targetMessageIds,
+      });
   if (checkpoints.length === 0) {
     return {
       canApply: false,

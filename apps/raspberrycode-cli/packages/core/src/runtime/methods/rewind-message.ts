@@ -196,7 +196,7 @@ async function rewindWorkspaceCascadeToMessage(
   });
 }
 
-async function readActiveMessagesForWorkspaceRewind(
+export async function readActiveMessagesForWorkspaceRewind(
   this: AgentRuntimeInternal,
 ): Promise<MessageWithParts[]> {
   if (!this.sessionStore) return [];

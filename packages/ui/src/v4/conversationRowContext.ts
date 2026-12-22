@@ -64,6 +64,11 @@ export interface ConversationRowRenderContext {
    * 只在打开确认弹窗的那一刻取一次真值即可。
    */
   hasComposerDraft?: () => boolean;
+  /**
+   * 统计该 user 行之后还有多少条 realUser 输入。回退确认弹窗据此提示级联撤销；
+   * 用函数而不是 prop，避免新消息到达时整条时间线重渲染。
+   */
+  countSubsequentUserMessages?: (rowId: number) => number;
   /** 当前 session 正在 compact 或 goal verify；专用状态 UI 独占进度反馈。 */
   chatLoadingBlockedByActiveWork?: boolean;
   /** 当前 session 正在等待权限确认或 AskUserQuestion 回答，隐藏底部 ChatLoading。 */

@@ -55,8 +55,8 @@ in-memory eventStore ------------------/     只补 in-flight / ephemeral
 
 2026-07-11 projection closure 裁决补充：message、part、session metadata 与 goal 是
 持久权威；live/cold 统一先生成 canonical facts。`rowId` 降为 display-only，所有可操作
-row 用 `entityId/productTurnId` 寻址。latest real-user input（text/goal）的统一 edit 走 rewind；若已被
-稳定 compact 覆盖则原子 fork child 并导航。primary/continuation/verifier running edit 先过
+row 用 `entityId/productTurnId` 寻址。任意 real-user input（text/goal）的统一 edit 走 rewind；
+历史消息级联截断后续消息，UI 提交前二次确认。primary/continuation/verifier running edit 先过
 stop barrier，active compact 统一锁定 fork/edit/retry/send-now。用户 goal input 必须生成
 canonical visible real-user row、与 text query 共用 `editUserQuery` target 且重发保留
 `sendGoalCommand` intent；`goalSet` lifecycle 本身不产 marker。background model-only wake
@@ -312,13 +312,13 @@ visibility/origin/placement`。cold hydration 手里已有的 `message.info.id` 
   `anchorAssistantMessageId || anchorTurnId || 显式 fallback`，废除 `"turn-unknown"` 黑洞。
 - **多段 assistant**：一个 productTurn 多 segment 全保留；fork 只挂所属 turn 最后完成段；
   retry 只挂全时间线最后一条 assistantText row（resolver 出口保证，UI 不再自行推断）。
-- **edit/retry 意图闭环**：统一 `editUserQuery` 只解析 active branch 的 latest real-user
-  canonical intent（text 或 goal）；未被 compact 覆盖时 rewind，已被 stable compact 覆盖时
-  conversation-only 原子 fork child 并在投影可用后导航。用户 goal input 是普通 real-user row，
+- **edit/retry 意图闭环**：统一 `editUserQuery` 解析 active branch 的任意 real-user
+  canonical intent（text 或 goal）；历史消息级联截断后续消息与文件改动，UI 提交前二次确认。
+  用户 goal input 是普通 real-user row，
   共用稳定 `entityId/productTurnId` action target；重发必须保持 `sendGoalCommand` intent，禁止
   退化成 `sendText`。retry 从 canonical cause 恢复 text/goal kind、attachments、delivery/
   fallback 与来源 cause，禁止从 row 文本重建。primary/goal continuation/goal verifier running
-  edit（包括 latest goal input）统一先过 stop barrier；barrier 失败不得 rewind、不得启动新
+  edit（包括 goal input）统一先过 stop barrier；barrier 失败不得 rewind、不得启动新
   text/goal，保留旧 active work、原输入和 branch。active compact 对 fork/edit/retry/send-now
   保持统一操作锁。
 - **stateOnly 通道**：modelChange 等不渲染 marker 不进 rows.window

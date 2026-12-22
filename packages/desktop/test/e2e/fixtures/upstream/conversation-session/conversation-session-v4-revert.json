@@ -232,6 +232,58 @@
           "text": "V4_REVERT_CANCEL_REPLY"
         }
       }
+    },
+    {
+      "id": "v4-revert-history-one",
+      "description": "PV4-34 历史回退第一条消息的回复。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "提供被回退的历史消息及其旧回复。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_V4_REVERT_HISTORY_ONE"],
+        "bodyExcludes": ["Generate a concise title"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "id": "v4-revert-history-one",
+          "inputTokens": 64,
+          "outputTokens": 8,
+          "text": "V4_REVERT_HISTORY_ONE_REPLY"
+        }
+      }
+    },
+    {
+      "id": "v4-revert-history-two",
+      "description": "PV4-34 历史回退第二条消息的回复（回退第一条时一并撤销）。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "证明回退历史消息会级联撤销后续消息。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_V4_REVERT_HISTORY_TWO"],
+        "bodyExcludes": ["Generate a concise title"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "id": "v4-revert-history-two",
+          "inputTokens": 64,
+          "outputTokens": 8,
+          "text": "V4_REVERT_HISTORY_TWO_REPLY"
+        }
+      }
     }
   ]
 }

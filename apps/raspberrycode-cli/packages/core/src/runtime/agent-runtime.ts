@@ -826,6 +826,7 @@ export interface AgentRuntime {
     targetMessageId?: MessageId;
     targetMessageIds?: MessageId[];
     targetTurnId?: TurnId;
+    cascadeFromMessageId?: MessageId;
     traceContext?: TraceContext;
   }): Promise<WorkspaceFileRewindPreview>;
   applyWorkspaceFileRewind(options?: {
@@ -834,6 +835,7 @@ export interface AgentRuntime {
     targetMessageId?: MessageId;
     targetMessageIds?: MessageId[];
     targetTurnId?: TurnId;
+    cascadeFromMessageId?: MessageId;
     traceContext?: TraceContext;
     commitAfterApply?: () => Promise<void>;
   }): Promise<WorkspaceFileRewindApplyResult>;

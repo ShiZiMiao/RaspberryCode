@@ -179,7 +179,7 @@ describe("CommandInbox ACK 裁决", () => {
         guard: (env) =>
           env.type === "stop"
             ? { verdict: "noop", reasonCode: "proto.alreadyStopping" }
-            : { verdict: "reject", reasonCode: "guard.latestQueryEditOnly" },
+            : { verdict: "reject", reasonCode: "guard.actionUnavailable" },
       }),
     );
     const noop = await inbox.handle(envelope({ type: "stop", payload: {} }));
@@ -192,7 +192,7 @@ describe("CommandInbox ACK 裁决", () => {
     expect(rejected.kind).toBe("ack");
     if (rejected.kind !== "ack") return;
     expect(rejected.ack.status).toBe("rejected");
-    expect(rejected.ack.reasonCode).toBe("guard.latestQueryEditOnly");
+    expect(rejected.ack.reasonCode).toBe("guard.actionUnavailable");
   });
 });
 

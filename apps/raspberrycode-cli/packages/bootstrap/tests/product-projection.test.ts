@@ -6216,7 +6216,7 @@ describe("fork / modelChange marker", () => {
     // turn rewind 仍能找到 assistant anchor，但 exact user target 不存在。
     expect(projection.getTurnRewindAnchor(userRow!.rowId)).toBe("assistant-only-anchor");
     expect(userRow!.actions?.canEdit).not.toBe(true);
-    expect(projection.isLatestEditableUserRow(userRow!.rowId)).toBe(false);
+    expect(projection.isEditableUserRow(userRow!.rowId)).toBe(false);
   });
 
   it("P1：legacy 身份 fallback 必须由 normalizer 留下可观测诊断", () => {
@@ -6303,7 +6303,7 @@ describe("fork / modelChange marker", () => {
     expect(cold.getNormalizationDiagnostics()).toEqual([]);
   });
 
-  it("P2：entity resolver 只允许当前 canEdit 的真实用户实体", () => {
+  it("P2：所有 realUser 行都可编辑/回退，entity resolver 按稳定实体解析", () => {
     const log = new EventLog();
     for (const turnNumber of [1, 2]) {
       const turnId = `turn-${turnNumber}`;
@@ -6332,21 +6332,40 @@ describe("fork / modelChange marker", () => {
     const { projection } = runAll(log.events);
     const userRows = projection.getSnapshot().rows.window.filter((row) => row.kind === "userInput");
 
-    expect(userRows.map((row) => row.actions?.canEdit === true)).toEqual([false, true]);
-    // 回退与编辑共享同一 latest-only 范围：历史行两个能力位都不得出现，
-    // 否则 UI 会给出一个必被命令层拒绝的按钮。
-    expect(userRows.map((row) => row.actions?.canRevert === true)).toEqual([false, true]);
+    expect(userRows.map((row) => row.actions?.canEdit === true)).toEqual([true, true]);
+    expect(userRows.map((row) => row.actions?.canRevert === true)).toEqual([true, true]);
     expect(
       projection.resolveRowActionTarget(
         { rowId: userRows[0]!.rowId, entityId: userRows[0]!.entityId! },
         "revertUserQuery",
       ),
-    ).toEqual({ ok: false, status: "rejected", reasonCode: "guard.actionUnavailable" });
-    expect(projection.resolveEditTargetByEntityId("message-user-1")).toBeNull();
+    ).toMatchObject({ ok: true, action: "revertUserQuery" });
+    expect(
+      projection.resolveRowActionTarget(
+        { rowId: userRows[0]!.rowId, entityId: userRows[0]!.entityId! },
+        "editUserQuery",
+      ),
+    ).toMatchObject({ ok: true, action: "editUserQuery" });
+    expect(projection.resolveEditTargetByEntityId("message-user-1")).toMatchObject({
+      entityId: "message-user-1",
+      productTurnId: "message-user-1",
+      transcriptMessageId: "message-user-1",
+    });
     expect(projection.resolveEditTargetByEntityId("message-user-2")).toMatchObject({
       entityId: "message-user-2",
       productTurnId: "message-user-2",
       transcriptMessageId: "message-user-2",
+    });
+    // 回退确认弹窗预览从目标 user 消息起级联到 active branch 末尾。
+    expect(
+      projection.resolveRowActionTarget(
+        { rowId: userRows[0]!.rowId, entityId: userRows[0]!.entityId! },
+        "fileRewindPreview",
+      ),
+    ).toMatchObject({
+      ok: true,
+      action: "fileRewindPreview",
+      cascadeFromMessageId: "message-user-1",
     });
   });
 
@@ -7799,7 +7818,11 @@ describe("fork / modelChange marker", () => {
   it("O10：ModelComplete.fileChanges 更新 turn header 摘要", () => {
     const log = new EventLog();
     log.push(SessionEventType.SessionCreated, { mode: "default", contextWindow: 200_000 });
-    log.push(SessionEventType.TurnStarted, { turnNumber: 1, input: "改文件" }, { turnId: "t1" });
+    log.push(
+      SessionEventType.TurnStarted,
+      { turnNumber: 1, input: "改文件", messageId: "msg-user-o10" },
+      { turnId: "t1" },
+    );
     log.push(
       SessionEventType.ModelComplete,
       {
@@ -7840,23 +7863,30 @@ describe("fork / modelChange marker", () => {
       ok: true,
     });
 
-    // 「回退」按钮从 user 行发起（用户点的是那条消息），预检/撤销的作用域仍是整轮。
-    // 原实现只认 turnHeader 行，导致弹窗预检被拒并把内部码 guard.actionUnavailable
-    // 直接显示给用户（真实缺陷）。这里锁死：user 行入口必须解析成功，
-    // 且归一后的 row 是同一 turn 的 header。
+    // 「回退」按钮从 user 行发起（用户点的是那条消息）：
+    // - 回退确认弹窗预览从该 user message 起级联到 active branch 末尾；
+    // - 文件摘要撤销仍归一到同一 turn 的 header。
     const userRow = projection
       .getSnapshot()
       .rows.window.find((row) => row.kind === "userInput");
     expect(userRow).toBeDefined();
-    for (const action of ["fileRewindPreview", "applyFileRewind"] as const) {
-      const userResolution = projection.resolveRowActionTarget(
+    expect(
+      projection.resolveRowActionTarget(
         { rowId: userRow!.rowId, entityId: userRow!.entityId! },
-        action,
-      );
-      expect(userResolution, action).toMatchObject({ ok: true, action });
-      expect(userResolution.ok && userResolution.row.kind).toBe("turnHeader");
-      expect(userResolution.ok && userResolution.row.turnId).toBe("t1");
-    }
+        "fileRewindPreview",
+      ),
+    ).toMatchObject({
+      ok: true,
+      action: "fileRewindPreview",
+      cascadeFromMessageId: "msg-user-o10",
+    });
+    const applyResolution = projection.resolveRowActionTarget(
+      { rowId: userRow!.rowId, entityId: userRow!.entityId! },
+      "applyFileRewind",
+    );
+    expect(applyResolution).toMatchObject({ ok: true, action: "applyFileRewind" });
+    expect(applyResolution.ok && applyResolution.row.kind).toBe("turnHeader");
+    expect(applyResolution.ok && applyResolution.row.turnId).toBe(header!.turnId);
 
     projection.applyEvent(
       new EventLog().push(SessionEventType.CompactStarted, {
@@ -8351,7 +8381,7 @@ describe("P2 productTurn 切分（S1/S3/S5）", () => {
       canRevert: true,
       editDisposition: "rewind",
     });
-    // 回退与编辑共用 latest-only 范围，但走各自的 resolver 分支：不能借 canEdit 通过。
+    // 回退与编辑共用同一可编辑范围，但走各自的 resolver 分支：不能借 canEdit 通过。
     expect(
       projection.resolveRowActionTarget(
         { rowId: drainedUser!.rowId, entityId: drainedUser!.entityId },

@@ -8,6 +8,7 @@ import {
   TID_V4_EDIT_IN_COMPOSER_HINT,
   TID_V4_FEEDBACK_DISLIKE,
   TID_V4_FEEDBACK_LIKE,
+  TID_V4_REVERT,
   testId,
 } from "@raspberrycode/shared/test-ids";
 import type { AssistantTextRow, ReasoningRow, UserInputRow } from "@raspberrycode/shared/raspberrycode-protocol-v4";
@@ -1799,6 +1800,41 @@ describe("ConversationRowView user query editing", () => {
 
     expect(onEdit).toHaveBeenCalledWith({ rowId: row.rowId, entityId: row.entityId });
     expect(chatPromptEditorProps).toHaveLength(0);
+
+    await act(async () => root.unmount());
+  });
+
+  it("回退确认弹窗携带后续消息数，用于提示级联撤销", async () => {
+    const row = userInputRow();
+    const container = installMinimalDom();
+    const root: Root = createRoot(container);
+    const onRevert = vi.fn();
+
+    await act(async () => {
+      root.render(
+        createElement(
+          RaspberryCodeIntlProvider,
+          { initialLocale: "zh-CN" },
+          createElement(ConversationRowView, {
+            context: { ...rowContext, countSubsequentUserMessages: () => 2 },
+            onRevert,
+            row,
+          }),
+        ),
+      );
+    });
+
+    const revertAction = messageActionPropsByTestId.get(testId(TID_V4_REVERT, String(row.rowId)));
+    expect(revertAction).toBeDefined();
+    await act(async () => {
+      (revertAction!.onClick as () => void)();
+    });
+
+    expect(fileRewindDialogProps.at(-1)).toMatchObject({
+      open: true,
+      variant: "conversationRevert",
+      revertContents: { subsequentMessageCount: 2 },
+    });
 
     await act(async () => root.unmount());
   });

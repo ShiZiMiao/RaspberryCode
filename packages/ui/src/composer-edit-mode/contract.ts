@@ -18,7 +18,10 @@ export type ComposerEditTarget =
   | { kind: "userQuery"; rowId: number; entityId: string }
   | { kind: "queueItem"; queueItemId: string };
 
-export type ComposerEditInvalidReason = "notLatest" | "queueItemRemoved" | "editLockLost";
+export type ComposerEditInvalidReason =
+  | "targetUnavailable"
+  | "queueItemRemoved"
+  | "editLockLost";
 
 export interface ComposerEditWorkspaceRewind {
   enabled: boolean;

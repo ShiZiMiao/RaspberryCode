@@ -5523,11 +5523,13 @@ const enUS: Record<string, string> = {
   "chat.message.revert.dialog.description":
     "This discards every reply after this message and restores the files it changed. The message text goes back into the composer for editing and is not sent automatically. This cannot be undone.",
   "chat.message.revert.dialog.description.noFiles":
-    "This turn changed no files, so only the conversation is reverted. The message text goes back into the composer for editing and is not sent automatically. This cannot be undone.",
+    "This message and later turns changed no files, so only the conversation is reverted. The message text goes back into the composer for editing and is not sent automatically. This cannot be undone.",
   "chat.message.revert.dialog.discardDraft":
     "The current composer content will be replaced by this message.",
+  "chat.message.revert.dialog.cascadeWarning":
+    "There are {count} more messages after this one. Reverting will also discard them and their file changes.",
   "chat.message.revert.dialog.filesTitle": "Restored to before sending ({count} files)",
-  "chat.message.revert.dialog.filesEmpty": "This turn changed no files",
+  "chat.message.revert.dialog.filesEmpty": "This message and later turns changed no files",
   "chat.message.revert.dialog.confirm": "Revert",
   "chat.message.revert.dialog.blocked":
     "Some files cannot be restored safely, so the revert was cancelled. Resolve them manually first.",
@@ -5589,10 +5591,14 @@ const enUS: Record<string, string> = {
   "chat.queue.sendNow": "Steer",
   "chat.queue.runNow": "Run now",
   "chat.queue.edit": "Edit",
-  "chat.composerEdit.editingUserQuery": "Editing your last message",
+  "chat.composerEdit.editingUserQuery": "Editing this message",
   "chat.composerEdit.editingQueueItem": "Editing a queued message",
-  "chat.composerEdit.invalid.notLatest":
-    "This is no longer the last message. Sending will create a new message.",
+  "chat.composerEdit.invalid.targetUnavailable":
+    "This message can no longer be edited. Sending will create a new message.",
+  "chat.composerEdit.historicalConfirm.title": "Edit this message?",
+  "chat.composerEdit.historicalConfirm.description":
+    "There are {count} more messages after this one. Sending your edit will discard them as well. This cannot be undone.",
+  "chat.composerEdit.historicalConfirm.confirm": "Continue editing",
   "chat.composerEdit.invalid.queueItemRemoved":
     "The queued message is no longer in the queue. Sending will create a new message.",
   "chat.composerEdit.invalid.editLockLost":

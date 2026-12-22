@@ -124,6 +124,7 @@ import { shouldIgnoreEscapeForStopGeneration } from "@/v4/composer/escapeStop.js
 import {
   ComposerEditBar,
   composerEditSessionKey,
+  confirmHistoricalUserQueryEdit,
   getComposerEditSession,
   useComposerEditMode,
   useComposerEditStore,
@@ -815,6 +816,18 @@ export function SessionPane({
   // 稳定引用（依赖为空）：只读 ref，供 rowContext.hasComposerDraft 使用。
   // 定义必须早于 rowContext 的 useMemo，否则会在初始化前被引用。
   const readComposerHasDraft = useCallback(() => composerDraftStateRef.current.hasContent, []);
+  // 稳定引用（依赖为空）：只读 snapshotRef，供回退确认弹窗统计后续消息数。
+  const countSubsequentUserMessages = useCallback((rowId: number) => {
+    const rows = snapshotRef.current?.rows.window ?? [];
+    const index = rows.findIndex((row) => row.rowId === rowId);
+    if (index < 0) return 0;
+    let count = 0;
+    for (let i = index + 1; i < rows.length; i += 1) {
+      const row = rows[i];
+      if (row?.kind === "userInput" && row.origin === "realUser") count += 1;
+    }
+    return count;
+  }, []);
   const timelineScrollToBottomRef = useRef<(() => void) | null>(null);
   const timelineScrollToQueryRef = useRef<
     ((target: { unitIndex: number; rowId: number }) => void) | null
@@ -2179,6 +2192,7 @@ export function SessionPane({
       // 回退确认弹窗要告知「输入框现有内容会被替换」，只在打开那一刻取真值。
       // 必须是稳定引用：内联箭头会让 rowContext 每次渲染都换身份，整条时间线随之重渲染。
       hasComposerDraft: readComposerHasDraft,
+      countSubsequentUserMessages,
       chatLoadingBlockedByActiveWork,
       chatLoadingBlockedByInteraction,
       messageStreamShowReasoning,
@@ -2255,6 +2269,7 @@ export function SessionPane({
       rootSessionId,
       compactForOverlay,
       readComposerHasDraft,
+      countSubsequentUserMessages,
       chatLoadingBlockedByActiveWork,
       chatLoadingBlockedByInteraction,
       messageStreamShowReasoning,
@@ -3107,6 +3122,13 @@ export function SessionPane({
       const attachments = options?.attachments ?? [];
       const editKey = composerEditSessionKey(workspaceKey, sessionId);
       if (editSession.target.kind === "userQuery") {
+        // 编辑历史消息会级联撤销其后的全部消息：提交前二次确认，取消则保留编辑态与内容。
+        const confirmed = await confirmHistoricalUserQueryEdit({
+          snapshot: current,
+          rowId: editSession.target.rowId,
+          intl,
+        });
+        if (!confirmed) return "blocked";
         const result = await handleEdit(
           { rowId: editSession.target.rowId, entityId: editSession.target.entityId },
           text,
@@ -4012,7 +4034,7 @@ export function SessionPane({
   const retryActionsEnabled = runtimeReady && !readOnly && !selectionSideChat && Boolean(sessionId);
   // fork 可用性完全由 row.actions.canFork（CLI stable resolver 投影）裁决；pane 只提供命令回调。
   const forkActionsEnabled = runtimeReady && !readOnly && !selectionSideChat && Boolean(sessionId);
-  // editUserQuery 已由 command 层防御 latest real user query，并在 running
+  // editUserQuery 已由 command 层防御 real user query 目标，并在 running
   // 提交时先 stop barrier 再 rewind/rerun；UI 不应再用 completed gate 把入口整轮隐藏。
   const editActionsEnabled = runtimeReady && !readOnly && !selectionSideChat && Boolean(sessionId);
   const isDraft = sessionId === null;

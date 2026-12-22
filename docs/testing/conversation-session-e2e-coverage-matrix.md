@@ -279,7 +279,7 @@ SSH、Host、Source、Agent、权限工具及 Web 页面均真实运行。
 2026-11-05（当时工作区仍含上述 MCP 热更新改动及其第 4 轮评审修复，随后撤回）macOS 本机运行，负载 13–33。本段起的运行都把 E2E home 放在仓库外（`RASPBERRYCODE_E2E_HOME_DIR=/tmp/<新建空目录>/.e2e-home-mcpw`，运行方法写在用例文件头部注释），避开上文 MCPW08 一步的同步 `fs.watch` 卡住；Native（含 MCPW08）在这种运行方式下 8 次全部通过。修复测试前有两类失败，原因都不在那组改动：
 
 - MCPW01 第 314 行（8 次失败 3 次）：测试看到首请求就要求 slow 进程已写出启动事件。首请求本来就不等 MCP；slow 进程先加载 MCP SDK 与 zod 才写启动事件，空闲时 0.1–0.3 s，高负载下 0.79 s、2.29 s，首请求先发出（`desktop-e2e-20261105095819580-p47126-032d588975d5839a` 早 163 ms、`desktop-e2e-20261105100124344-p59374-f857b6c6964415e6` 早 683 ms）。从连接开始到首请求的间隔与 2026-11-04 相同（约 1.6 s）。现在看到首请求后有界等待启动事件，再断言仍停在门控。MCPW01 失败时不写放行文件，依赖它的 MCPW06、MCPW09 随之失败。
-- MCPW09（整组 3 次全失败）：会话的 MCP 启动连接未结束时，配置变更在工作区信任层的队列里排在启动批次后面（每个 server 最多等 15 s），期间新 server 对模型不可见。`desktop-e2e-20261105102132133-p44915-45ddc399ec796406` 中官方 raspberrycode-site 插件 5.4 s 才连上，会话 B 晚 2.7 s 才开始连接新 server，下一轮搜索没有它。配置推送到各会话本身在 30 ms 内完成。该行为记为 [MCP 配置热更新 01](../issues/mcp-hot-reload/01-config-change-waits-for-startup-batch.md)；MCPW09 测的是共享配置监听，改为等两个会话的启动连接都结束后再改配置。
+- MCPW09（整组 3 次全失败）：会话的 MCP 启动连接未结束时，配置变更在工作区信任层的队列里排在启动批次后面（每个 server 最多等 15 s），期间新 server 对模型不可见。`desktop-e2e-20261105102132133-p44915-45ddc399ec796406` 中官方插件 5.4 s 才连上，会话 B 晚 2.7 s 才开始连接新 server，下一轮搜索没有它。配置推送到各会话本身在 30 ms 内完成。该行为记为 [MCP 配置热更新 01](../issues/mcp-hot-reload/01-config-change-waits-for-startup-batch.md)；MCPW09 测的是共享配置监听，改为等两个会话的启动连接都结束后再改配置。
 
 修复测试后整组（MCPW01、MCPW06、MCPW09、Native）连续 5 次 4/4 通过：`desktop-e2e-20261105111023622-p15461-4a1555054775a3df`、`-111245442-p23835-63243f1b7b356e7c`、`-111441994-p33008-99f03c2aa58987ac`、`-111736396-p42304-c065ec0425153b50`、`-111958536-p50684-9729022a4b325a0e`；其中 3 次 slow 的启动事件晚于首请求（1–484 ms），新等待生效。MCPW10、MCPW11 本轮未运行。
 
@@ -1956,7 +1956,7 @@ setup/action/assert/non-UI evidence 合同；实现时可以用 protocol golden�
 | PV4-24     | partial | mobile remote attached 到已有 shared host；safe/blocked checkpoint                                                                               | 手机组合重置/降级                                            | 同 host runtime 执行，continuous/replayable 终态一致，workspace identity/remote session 不丢                                                                                                                                                                | services shared-host `web-remote-replayable` 命令路由测试已覆盖同 child/identity/payload；仍缺手机 GUI + replayable snapshot E2E                                                                                                                                                                                                                                                                         |
 | PV4-25     | partial | renderer pre-uplink 恢复账本遇到 queue/guided projection、restart-discarded `queue/guide/startNow`、普通 `unknown` 及 Composer-context `unknown` | 应用 snapshot 或 `commands/query`，随后检查恢复提示与 ledger | queue/guided `sourceCommandId` 立即清除；重启后的 queue/guide 静默清账且不显示 UI 错误；只有未进入 transcript 的 `startNow` 保留显式重发；普通与 Composer-context `unknown` 在同 workspace 的真实查询回执到达后均保留线索，等待明确结果、权威投影或既有 TTL | `conversation-session-command-unknown-recovery.test.ts`（PV4-25U pending）+ `conversation-session-queued-command-restart.test.ts`（PV4-25Q pending）+ shared CommandAck schema + bootstrap persistent-command-facts delivery result + UI pending registry/banner focused tests；普通与 Composer 变体已按待确认合同通过 `desktop-e2e-20261029031815891-p71702-75e85a05c517ca39`（1/1，仍 pending-review） |
 
-剪枝：非 latest real-user input（text/goal）统一命中 `latestQueryEditOnly`。用户确认采用扩展正式矩阵：
+剪枝：非 latest real-user input（text/goal）统一命中 `historicalQueryEditCascades`（历史消息可编辑/回退并级联截断，UI 二次确认）。用户确认采用扩展正式矩阵：
 goal、附件、重复 compact、queue、safe/blocked 文件、background generation 和 mobile remote 分别由
 PV4-12/18～24 独立覆盖，但不做这些维度之间的全笛卡尔积；delivery gap/profile 仍由
 PV4-01/02/06 专项覆盖。
@@ -2040,7 +2040,7 @@ case 语义见 catalog `OP` 组（`docs/archive/off-peak-task/spec.md` 为产品
 当前矩阵里已有 121 条 covered accepted case；其中引用 pending legacy 缩写的行不计当前 V4 formal gate。新增 `PV4-06×C07/CE` 与既有 `A09/E06` 的 `RA/AF` 都具备独立 setup/action/assert，但仍位于 manual-review/pending，因此只记 partial，不冒充正式门禁。
 `B08` 的原子 send-now 回滚仍为 partial；`B09` 系列已改为“原位冻结 + composer 编辑态”，`QE`/`GQ`/`QO` 已按新语义重写并通过；冻结续跑与多端边界在 `QF`/`QM`（pending）。`A09/E06` 的 running stable fork 增加了 auto-drain stable target 代表，但尚未覆盖 background/continuation；`E08`、拆出的 `F07` 与 goal queue drain 边界 `H08` 尚无正式 E2E。`E10/FX08` 已由 `FM` 正式 replay 转绿；`G01-G04` 已由 `AC` 的 240/80 低上下文 replay、V4 结构化 compact marker 和请求顺序强断言转为 covered。
 `I67` 已由 `RI` 正式 replay 覆盖 completed→draft→completed session 切换后的真实 provider request 模型隔离；`I68` 已由 `SX` 正式 replay 覆盖 Provider Registry 档位、Subagent 设置落盘、冷启动和父子 raw/model-io 请求隔离。
-`PV4-01..08` 是额外的核心协议闭环 case：`PV4-06` 只新增 cold failed edit 恢复的局部证据，`PV4-08` 已有 stable resolver/core/UI 单测、merged-assistant 正式 E2E 与两条 running pending case；二者都因人审和剩余边界未收口而继续记为 partial。`PV4-09..24` 是本轮已裁决的 projection authority/edit/fork/rewind closure；`PV4-09` 已由 bootstrap 持久化集成测试补齐 goal first/replace 的 live/cold 子集，因此转 partial；`PV4-11/18/19/20/21/23` 已由主目录 isolated replay 与 non-UI 集成证据转为 covered，`PV4-22/24` 具备代表性证据但仍保留上述真实端到端缺口，其余保持 planned。各行均已登记 setup/action/assert/non-UI evidence，且按 `latestQueryEditOnly` 与 canonical 终态不变量剪掉 non-latest/client-mode 重复排列。
+`PV4-01..08` 是额外的核心协议闭环 case：`PV4-06` 只新增 cold failed edit 恢复的局部证据，`PV4-08` 已有 stable resolver/core/UI 单测、merged-assistant 正式 E2E 与两条 running pending case；二者都因人审和剩余边界未收口而继续记为 partial。`PV4-09..24` 是本轮已裁决的 projection authority/edit/fork/rewind closure；`PV4-09` 已由 bootstrap 持久化集成测试补齐 goal first/replace 的 live/cold 子集，因此转 partial；`PV4-11/18/19/20/21/23` 已由主目录 isolated replay 与 non-UI 集成证据转为 covered，`PV4-22/24` 具备代表性证据但仍保留上述真实端到端缺口，其余保持 planned。各行均已登记 setup/action/assert/non-UI evidence，且按 `historicalQueryEditCascades` 与 canonical 终态不变量剪掉 non-latest/client-mode 重复排列。
 新增的 `W01-W06` 与 `Y01/Y02` 分别保留 `MT`、`PMC` 的历史自动化语料，但两者当前都在 pending，不作为现行 formal 证据。`APC01-APC09` 已由 `APC` pending replay 覆盖 desktop local 代表组合并在本地全套转绿；因尚待人工 review/promotion 且 failed/non-latest、Edit、reverted/error、Office/PDF cold resume 与虚拟行重挂仍由 focused tests 或后续窗口 case 补齐，所以统一记为 partial，不计 formal gate。新增的 `TN01-TN04` 是 Conversation Query Navigator UI 派生展示 case，已由正式 `TN` 覆盖；`TN05-TN06` 由 focused UI/runtime 证据守住 realUser 与同 turn steer row 边界。
 这些扩展不计入 A-J 主路径统计。这里的“covered”可包含旧栈历史自动化；只有主目录 V4-compatible spec 才能作为当前 formal gate 证据。新增产品语义时必须先进入 catalog，再回写本矩阵。
 
@@ -3160,7 +3160,7 @@ reserve → stop barrier → start/promote → remove 失败回滚仍由 `PV4-03
 | D08 | covered        | ED     | assistant message 不提供 edit                                                                                                                                                                                                                  |
 | D09 | covered        | TA     | tool block 展开后不提供 edit，DOM 和 renderer store 均可验证                                                                                                                                                                                   |
 | D10 | covered        | ED     | 首轮流式回答被 stop 中断后，编辑已发送 user query 并重新提交不得触发 `Cannot resolve user message for turnIndex=...`                                                                                                                           |
-| D11 | missing        |        | 非 latest real-user input（text/goal）不提供 edit；需补正式 V4 UI + command reject 证据                                                                                                                                                        |
+| D11 | covered        | ED、RV | 历史 real-user input 可编辑/回退；提交/确认前二次确认，确认后级联截断后续消息（D23/PV4-34）                                                                                                                                                    |
 | D12 | covered        | VA、EA | 正式 E2E 证明删除部分附件后 active branch/provider 只保留剩余有序 refs；focused UI 证明按钮常显且有可访问名称                                                                                                                                  |
 | D13 | covered        | EA     | UI 原样发送 `attachments=[]`，bootstrap 使用空数组清空 canonical 原附件且正文非空时 accepted                                                                                                                                                   |
 | D14 | covered        | VA、EA | 正式 E2E 以空正文和剩余附件完成 edit 重跑；focused UI/bootstrap 覆盖准入                                                                                                                                                                       |
@@ -3581,7 +3581,7 @@ HK08/HK11 的入口唯一性补充：
 | --- | -------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | K01 | covered  | RQ     | 同 session 第二条 prompt 入 queue，不允许双 active turn                                                                                                                           |
 | K02 | missing  |        | fork 不复制父 session live background work 或 pending background result                                                                                                           |
-| K03 | planned  |        | 非 latest real-user input（text/goal）不提供 edit；latest running edit 走 stop + 按原 intent kind rerun                                                                           |
+| K03 | covered  | ED、RV | 历史 real-user input 可编辑/回退并级联截断；UI 二次确认；running edit 走 stop + 按原 intent kind rerun（D23/PV4-34）                                                             |
 | K04 | planned  |        | running 中 `/compact` 入队并弹 queued toast                                                                                                                                       |
 | K05 | covered  | CA     | compacting 中重复 compact reject 并弹 toast                                                                                                                                       |
 | K06 | covered  | FK、TA | user message 不提供 fork；tool block 不提供 fork                                                                                                                                  |
@@ -6617,8 +6617,8 @@ HTTP/授权等其他失败类型仅补充稳定分类对应建议，不声明各
 CLI 全包递归类型检查在重建 TUI 声明后通过；CLI lint 使用 JavaScript pnpm 入口执行原有
 仓库检查脚本（本机原 npm_execpath 指向原生二进制），0 errors；未修改检查规则。
 用户明确授权后，真实账号只读握手复验通过，证据为
-`packages/desktop/.e2e-artifacts/official-mcp-auth-live/evidence.json`：`image_search`、
-`tianyancha`、`hexin-bond`、`wind-docs` 均 connected，分别发现 1、65、4、2 个工具。
+`packages/desktop/.e2e-artifacts/official-mcp-auth-live/evidence.json`：`tianyancha`、
+`hexin-bond`、`wind-docs` 均 connected，分别发现 65、4、2 个工具。
 复验使用隔离 service、真实 CLI 与本机已保存凭证/连接选择，调用现有身份头构造器；
 凭证只发送到用户授权的官方 HTTPS origin，不写入临时 CLI 配置或证据，不调用 `tools/call`。
 本次未覆盖凭证自动刷新过程，也未替换用户已安装的 App。

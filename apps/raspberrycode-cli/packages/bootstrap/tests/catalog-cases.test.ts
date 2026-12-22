@@ -4,7 +4,7 @@
 //
 // 本文件只收 L1 可证明面（phase / queue / availability / inputRouting / marker / rows 结构）。
 // 显式不在本文件（登记去向，防止静默漏测）：
-//   A10/K03/K10（latestQueryEditPreemptsActiveTurn / latestQueryEditOnly / latestAssistantRetryOnly）、K06/K07（fork/edit 目标行剪枝）、B08-B10（queue 命令操作）
+//   A10/K03/K10（latestQueryEditPreemptsActiveTurn / historicalQueryEditCascades / latestAssistantRetryOnly）、K06/K07（fork/edit 目标行剪枝）、B08-B10（queue 命令操作）
 //     —— 行级 RowActions 与 command 接线属 M3，接线时以 command→投影断言补齐；
 //   D/E 组 —— edit rewind 与 fork child 投影需要 command inbox + 跨 session 构造，M3；
 //   I/N 组 —— config CAS 消费在 command 侧，M3；

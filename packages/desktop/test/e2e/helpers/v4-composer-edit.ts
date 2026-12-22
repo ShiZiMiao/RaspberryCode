@@ -10,6 +10,7 @@ import {
   TID_V4_COMPOSER_EDIT_CANCEL,
   TID_V4_COMPOSER_EDIT_SWITCH_DIALOG,
   TID_V4_EDIT,
+  TID_V4_EDIT_HISTORICAL_CONFIRM_DIALOG,
   TID_V4_EDIT_IN_COMPOSER_HINT,
   TID_V4_QUEUE_ITEM_EDIT,
   TID_V4_QUEUE_ITEM_EDIT_LOCK,
@@ -121,6 +122,22 @@ export function hasV4ComposerEditSwitchDialog(): Promise<boolean> {
     (dialogTestId) => Boolean(document.querySelector(`[data-testid="${dialogTestId}"]`)),
     TID_V4_COMPOSER_EDIT_SWITCH_DIALOG,
   );
+}
+
+/** 编辑历史消息前的级联撤销二次确认弹窗是否出现。 */
+export function hasV4EditHistoricalConfirmDialog(): Promise<boolean> {
+  return browser.execute(
+    (dialogTestId) => Boolean(document.querySelector(`[data-testid="${dialogTestId}"]`)),
+    TID_V4_EDIT_HISTORICAL_CONFIRM_DIALOG,
+  );
+}
+
+/** 确认编辑历史消息（级联撤销后续消息）。 */
+export async function confirmV4EditHistoricalConfirm() {
+  await clickTestIdByDom(TID_CONFIRM_DIALOG_CONFIRM, {
+    timeout: 15000,
+    timeoutMsg: "编辑历史消息的级联确认弹窗没有出现确认按钮",
+  });
 }
 
 /** 被编辑 user 行的占位与编辑入口状态。 */

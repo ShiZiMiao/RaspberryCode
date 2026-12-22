@@ -496,6 +496,23 @@ function ConversationTimelineImpl({
     ],
   );
   const renderUnitCount = renderUnits.history.length + renderUnits.tail.length;
+  // 历史消息编辑的「对话 + 文件重置」会级联恢复后续轮次：按轮汇总本轮及之后的文件改动。
+  const fileRewindCascadeByTurnId = useMemo(() => {
+    const allUnits = [...renderUnits.history, ...renderUnits.tail];
+    const map = new Map<string, { hasAny: boolean; hasRewindable: boolean }>();
+    let hasAny = false;
+    let hasRewindable = false;
+    for (let index = allUnits.length - 1; index >= 0; index -= 1) {
+      const unit = allUnits[index]!;
+      const fileChanges = unit.header?.fileChanges;
+      if (fileChanges && fileChanges.files > 0 && fileChanges.state !== "reverted") {
+        hasAny = true;
+        if (unit.header?.actions?.canRewindFiles === true) hasRewindable = true;
+      }
+      map.set(unit.turnId, { hasAny, hasRewindable });
+    }
+    return map;
+  }, [renderUnits]);
   const { virtualizedUnits, liveUnit, liveUnitIndex } = useMemo(
     () => splitConversationTimelineLiveTail(renderUnits),
     [renderUnits],
@@ -2175,6 +2192,12 @@ function ConversationTimelineImpl({
                         onRevert={onRevert}
                         topClearedByTimeline={clearsStatusPanel}
                         nextInputPrediction={unit.isLastTurn ? nextInputPrediction : null}
+                        hasAnyFileChangesFromTurn={
+                          fileRewindCascadeByTurnId.get(unit.turnId)?.hasAny
+                        }
+                        hasRewindableFilesFromTurn={
+                          fileRewindCascadeByTurnId.get(unit.turnId)?.hasRewindable
+                        }
                       />
                     </div>
                   );
@@ -2211,6 +2234,12 @@ function ConversationTimelineImpl({
                     onRevert={onRevert}
                     topClearedByTimeline={sessionStartAtTop && liveUnitIndex === 0}
                     nextInputPrediction={liveUnit.isLastTurn ? nextInputPrediction : null}
+                    hasAnyFileChangesFromTurn={
+                      fileRewindCascadeByTurnId.get(liveUnit.turnId)?.hasAny
+                    }
+                    hasRewindableFilesFromTurn={
+                      fileRewindCascadeByTurnId.get(liveUnit.turnId)?.hasRewindable
+                    }
                   />
                 </div>
               ) : null}

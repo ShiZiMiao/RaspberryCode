@@ -506,10 +506,10 @@ auto compact 是系统插入的前置维护步骤，不占用户 queue。它围�
 `goalSet` lifecycle/state fact 只更新 goal state，不单独生成 timeline marker/row；它和用户
 提交的 goal input 是两条不同事实。每条已被接纳并 materialize 的用户 goal input 必须生成
 canonical、可见的 real-user row，并和普通 text query 一样使用统一 `editUserQuery` action/
-target。只有当前 active branch 的 latest real-user input 可编辑；当它是 goal input 时，稳定
+target。当前 active branch 的任意 real-user input 都可编辑；当它是 goal input 时，稳定
 `entityId/productTurnId` 必须反查原始 `ConversationInputIntent(kind=goal)`，重发仍路由为
-`sendGoalCommand`，不能退化成普通 `sendText`。goal state 的冷恢复以持久 goal 事实为权威，
-不能只从可见 `/goal` 文本反推。
+`sendGoalCommand`，不能退化成普通 `sendText`。历史消息编辑会级联截断其后的全部消息，
+UI 提交前二次确认。goal state 的冷恢复以持久 goal 事实为权威，不能只从可见 `/goal` 文本反推。
 
 ### Fork
 
@@ -579,10 +579,11 @@ map。legacy workspace fork 可以保留原 checkpoint 策略，但 V4 入口不
 
 ### Edit 与 Retry
 
-- 统一 `editUserQuery` 只允许当前 active branch 的最后一条 `humanAuthored=true` real-user
-  input；它可以是普通 text query 或用户提交的 goal input。更早 real-user input、synthetic/
-  model-only/background result、assistant、tool 和 timeline 都不提供 edit。
-- latest real-user input 无论是否已被 compact summary 覆盖，都在原 session 通过 append-only
+- 统一 `editUserQuery` 允许当前 active branch 的任意 `humanAuthored=true` real-user
+  input；它可以是普通 text query 或用户提交的 goal input。synthetic/model-only/background
+  result、assistant、tool 和 timeline 都不提供 edit。历史 real-user input 会级联截断其后的
+  全部消息与文件改动，UI 提交前二次确认。
+- real-user input 无论是否已被 compact summary 覆盖，都在原 session 通过 append-only
   branch cut rewind 到该 intent，再用编辑后的完整 intent 重跑；text 仍走 `sendText`，goal
   仍走 `sendGoalCommand`。旧 message/part 不物理删除，但不再属于 active projection、模型上下文
   或冷恢复分支；显式 `forkAssistant` 是唯一创建 child 的入口。
@@ -595,8 +596,8 @@ map。legacy workspace fork 可以保留原 checkpoint 策略，但 V4 入口不
 - `editUserQuery.workspaceMode=preserve|rewind` 区分“只重置对话”和“对话 + 文件重置”。组合模式
   在同一 command 内重新预检并倒序恢复 checkpoint；任一 unsafe、ignored shell、unsupported
   或无安全 checkpoint 都返回结构化 blocked，文件、对话和 provider request 全部不变。
-- primary turn、goal continuation 或 goal verifier 正在运行时，latest real-user input edit
-  （包括 latest goal input）先进入
+- primary turn、goal continuation 或 goal verifier 正在运行时，real-user input edit
+  （包括 goal input）先进入
   stop barrier；只有旧 completion-blocking work 全部终态收口后，才执行原 session rewind。
   barrier 失败时不得 rewind、不得启动新的 text/goal intent，必须保留旧 active
   work、原输入与当前 branch，也不发送编辑后的 provider 请求。
@@ -669,7 +670,7 @@ fork 目标只定义在 assistant message/turn 上。edit 目标只定义在 use
 | `stop` | toolbar | stop current session activity | current session active work |
 | `forkAssistant` | turn actions | fork intent | latest/old assistant turn |
 | `retryTurn` | 协议兼容入口（产品 UI 已隐藏） | retry intent | latest assistant turn |
-| `editUserQuery` | composer 编辑态 | edited text/goal text + attachments + modelSelection/mode/planEnabled；保留原 intent kind | latest real-user input |
+| `editUserQuery` | composer 编辑态 | edited text/goal text + attachments + modelSelection/mode/planEnabled；保留原 intent kind | 任意 real-user input（历史消息级联截断） |
 | `sendQueuedNow` | queue actions | queue item id | `queueItem` |
 | `lockQueueItemEdit` | queue actions | queue item id + editorId | `queueItem` |
 | `editQueueItem` | composer 编辑态 | edited text + attachments + modelSelection/mode/planEnabled + editorId | `queueItem`（须持有锁） |
@@ -748,7 +749,7 @@ fork 目标只定义在 assistant message/turn 上。edit 目标只定义在 use
 | `guideModePreservesMessage` | `guide` 模式下后续文本必须保留在 turn-steer/guided history 或 fallback queue，不能丢失 | accepted |
 | `runningCompactQueues` | `running` 时 `/compact` 作为 typed maintenance intent 进入统一 FIFO；不能当普通消息，也不能并发启动 compact | accepted |
 | `runningStableAssistantForkAllowed` | `running` 时可以 fork 更早 `completedSuccess` turn 最后一段 completed assistant；当前 streaming/interrupted/failed partial 和中间 assistant 段不能 fork | accepted |
-| `latestQueryEditPreemptsActiveTurn` | 只有最后一条 real-user input（text 或 goal）可以 edit；running 时提交 edit 等价先 stop 当前 active work，再从该 input 重跑且保留原 intent kind | accepted |
+| `latestQueryEditPreemptsActiveTurn` | 任意 real-user input（text 或 goal）可以 edit；running 时提交 edit 等价先 stop 当前 active work，再从该 input 重跑且保留原 intent kind；历史消息会级联截断后续消息，UI 提交前二次确认 | accepted |
 | `compactCoveredLatestEditRewindsInPlace` | latest real-user input 已被稳定 compact summary 覆盖时，原 session append-only branch cut，重置被跨过的 compact 派生状态并按原 kind 重放；不创建 child、不追加 rewind reminder | accepted |
 | `latestAssistantRetryOnly` | 底层 capability 先锁定当前投影里全时间线最后一条 `assistantText` row，再要求同一 product turn 存在 `origin=realUser` 的 canonical user input；background result/goal continuation/mailbox 等 synthetic turn 和更早真实用户轮均不得获得 capability。产品 UI 在桌面、Web、手机端统一只把 `canRetry=true` 渲染为轮尾「重新生成」按钮（图标 + 「点击将重新生成会话和产物，请谨慎操作」确认文案）；`canRetry=false` 的行不渲染任何 retry 入口（2026-11-18 重裁决，替代原「统一隐藏」） | accepted |
 | `retryPreservesFullIntent` | retry 从 canonical cause 恢复 input kind、text、attachments、goal intent、delivery/fallback 与来源 cause，禁止仅从可见文本重建 | accepted |
@@ -766,8 +767,8 @@ fork 目标只定义在 assistant message/turn 上。edit 目标只定义在 use
 | `forkDoesNotCopyBackgroundWork` | fork 不复制父 session 的 live background bash/subagent、pending background result 或 continuation inbox；只复制已进入 fork 点前 transcript 的 background result | accepted |
 | `forkInheritsSessionFutureState` | child 继承 fork 点持久化的 provider/model/思考深度和 fork 点之前的 goal 状态，但不继承父 session 后续 config 或 queue | accepted |
 | `forkTimelineIsBoundary` | fork notice 是 turn boundary，不进入 assistant 工作历史折叠 | accepted |
-| `editUserOnly` | 只能 edit latest real-user input（text query 或用户 goal input）；assistant/tool/timeline 不提供 edit | accepted |
-| `editKeepsQueue` | edit latest real-user input 会按原 intent kind 重跑分支，但 queue 原样保留 | accepted |
+| `editUserOnly` | 任意 real-user input（text query 或用户 goal input）可 edit；assistant/tool/timeline 不提供 edit；历史消息级联截断后续消息 | accepted |
+| `editKeepsQueue` | edit real-user input 会按原 intent kind 重跑分支，但 queue 原样保留 | accepted |
 | `sessionConfigScoped` | 模型、provider、思考深度是 session 级未来配置，不能串 session | accepted |
 | `queuedSubmissionPreservesSelection` | queue 保存完整 Submission；消费时继续使用入队时固定的 Provider、Model 与思考深度，Provider 配置在创建 Model 时读取最新事实 | accepted |
 | `crossSessionUnlimitedConcurrency` | 不同 session 可以真实并发运行，queue/模型/sidebar 互相隔离 | accepted |
@@ -792,10 +793,10 @@ fork 目标只定义在 assistant message/turn 上。edit 目标只定义在 use
 | `unfinishedSessionGoalQueues` | `sessionEnded=false + sendGoalCommand` | `enqueue` | deferred `sendGoalCommand` 保留 goal 意图，消费时 set/update goal |
 | `runningCompactQueues` | `running + sendCompactCommand/clickCompact` | `enqueue` | 追加 kind=`compact` 的 queue item；不作为普通 user message；当前 work 结束后严格按 FIFO 执行 |
 | `runningStableAssistantForkAllowed` | `running + forkAssistant + stable historical assistant target` | `allow` | 创建 child；父 session 当前 active work、queue、background work 继续留在父 session |
-| `latestQueryEditPreemptsActiveTurn` | `running + editUserQuery + latest real-user input(text/goal)` | `allow` | 先执行 stop barrier；旧 work 清空后 rewind 并按原 kind 重跑；barrier 失败保留旧 work/input/branch，不启动 text/goal |
-| `compactCoveredLatestEditRewindsInPlace` | `editUserQuery + latest real-user input + coveredByStableCompact` | `allow` | 原 session append-only branch cut；重置跨过的 compact/microcompact 状态，按原 kind 重放，不创建或导航 child |
-| `goalInputUsesUnifiedEditTarget` | `editUserQuery + latest real-user input(kind=goal)` | `allow` | 按稳定 entity target rewind；重发 `sendGoalCommand` intent，goal input row 保持可见，不生成 `goalSet` marker |
-| `latestQueryEditOnly` | `editUserQuery + non-latest real-user input` | `reject` | 历史 text/goal input 不提供 edit，避免 active branch 回退到旧上下文 |
+| `latestQueryEditPreemptsActiveTurn` | `running + editUserQuery + real-user input(text/goal)` | `allow` | 先执行 stop barrier；旧 work 清空后 rewind 并按原 kind 重跑；barrier 失败保留旧 work/input/branch，不启动 text/goal |
+| `compactCoveredLatestEditRewindsInPlace` | `editUserQuery + real-user input + coveredByStableCompact` | `allow` | 原 session append-only branch cut；重置跨过的 compact/microcompact 状态，按原 kind 重放，不创建或导航 child |
+| `goalInputUsesUnifiedEditTarget` | `editUserQuery + real-user input(kind=goal)` | `allow` | 按稳定 entity target rewind；重发 `sendGoalCommand` intent，goal input row 保持可见，不生成 `goalSet` marker |
+| `historicalQueryEditCascades` | `editUserQuery/revertUserQuery + non-latest real-user input` | `allow` | 历史 text/goal input 可编辑/回退；命令层级联截断该消息之后的全部消息与文件改动，UI 提交/确认前二次确认 |
 | `latestAssistantRetryOnly` | `retryTurn + non-latest assistantText row`，或 latest assistant 所在 turn 没有 `origin=realUser` 的 canonical user input | `reject` | 历史 assistant 回复和 background/synthetic 结果轮都不获得 retry capability；禁止跳过最新 synthetic assistant 回退到旧上下文。retry 入口只在 capability 为真的那一行渲染为「重新生成」；其余行、只读会话（未注入 handler）与运行态都不渲染 |
 | `activeWorkBlocksCompletion` | `assistantComplete + activeWork!=empty` | `system-transition` | 收口已完成 work，但 session 保持 busy，不开放 completed-only 操作 |
 | `controlProjectionKeepsStopVisible` | `canStop=true OR stopState=stopping` | `system-transition` | UI 保留同一个停止按钮；`stopTargetKind` 变化只更新细节文案 |
@@ -809,7 +810,7 @@ fork 目标只定义在 assistant message/turn 上。edit 目标只定义在 use
 | `heldQueueInputRequiresChoice` | `completed + queue>0 + autoDrain=false + sendText/sendGoalCommand` | `choice` | 客户端呈现选择：`clearQueueAndSend`（清空 queue 后发送）或 `keepQueueAndSend`（保留 queue 立即发送）；command 重放携带所选 disposition |
 | `manualCompact` | `completed + clickCompact/sendCompactCommand` | `allow` | 进入 `running + activeWork.kind=compact`，插入 compact timeline |
 | `forkAssistantOnly` | `stable assistant target + forkAssistant` | `allow/reject` | assistant 允许 fork；user/tool/timeline 禁止 |
-| `editUserOnly` | `editUserQuery` | `allow/reject` | latest real-user input（text/goal）允许 edit；非最后一条 real-user input、assistant/tool/timeline 禁止 |
+| `editUserOnly` | `editUserQuery` | `allow/reject` | 任意 real-user input（text/goal）允许 edit；assistant/tool/timeline 禁止；历史消息级联截断后续消息 |
 | `forkDoesNotCopyQueue` | `forkAssistant` | `allow` | child 继承稳定历史和 fork 点配置，不复制父 queue |
 | `forkDoesNotCopyBackgroundWork` | `forkAssistant` | `allow` | child 不复制父 session 的 live background work 或 pending background result |
 | `queueContentIndependence` | `editQueueItem/reorderQueueItem/deleteQueueItem` | `allow` | 只改 queue，不触发消费 |

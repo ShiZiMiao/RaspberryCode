@@ -5325,10 +5325,10 @@ const ruRU: Record<string, string> = {
   "chat.queue.sendNow": "Скорректировать",
   "chat.queue.runNow": "Запустить сейчас",
   "chat.queue.edit": "Изменить",
-  "chat.composerEdit.editingUserQuery": "Редактирование последнего сообщения",
+  "chat.composerEdit.editingUserQuery": "Редактирование этого сообщения",
   "chat.composerEdit.editingQueueItem": "Редактирование сообщения в очереди",
-  "chat.composerEdit.invalid.notLatest":
-    "Это сообщение больше не последнее. При отправке будет создано новое сообщение.",
+  "chat.composerEdit.invalid.targetUnavailable":
+    "Это сообщение больше нельзя редактировать. При отправке будет создано новое сообщение.",
   "chat.composerEdit.invalid.queueItemRemoved":
     "Сообщения больше нет в очереди. При отправке будет создано новое сообщение.",
   "chat.composerEdit.invalid.editLockLost":

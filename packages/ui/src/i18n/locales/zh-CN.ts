@@ -5117,10 +5117,12 @@ const zhCN: Record<string, string> = {
   "chat.message.revert.dialog.description":
     "将丢弃这条消息之后的所有对话，并把本轮的文件改动恢复到发送前。回退后这条消息的文本会填回输入框，不会自动发送。此操作不可撤销。",
   "chat.message.revert.dialog.description.noFiles":
-    "本轮没有文件改动，只回退对话。将丢弃这条消息之后的所有对话，并把这条消息的文本填回输入框，不会自动发送。此操作不可撤销。",
+    "这条消息及之后没有文件改动，只回退对话。将丢弃这条消息之后的所有对话，并把这条消息的文本填回输入框，不会自动发送。此操作不可撤销。",
   "chat.message.revert.dialog.discardDraft": "输入框中现有的内容会被这条消息替换。",
+  "chat.message.revert.dialog.cascadeWarning":
+    "这条消息之后还有 {count} 条消息，回退会一并撤销它们及其文件改动。",
   "chat.message.revert.dialog.filesTitle": "将恢复到发送前（{count} 个文件）",
-  "chat.message.revert.dialog.filesEmpty": "本轮没有文件改动",
+  "chat.message.revert.dialog.filesEmpty": "这条消息及之后没有文件改动",
   "chat.message.revert.dialog.confirm": "回退",
   "chat.message.revert.dialog.blocked":
     "存在无法安全恢复的文件，回退已取消。请先手动处理这些文件。",
@@ -5183,9 +5185,13 @@ const zhCN: Record<string, string> = {
   // compact 队列项曾单独显示“立即执行”，与同一队列中的即时动作文案不一致。
   "chat.queue.runNow": "立即",
   "chat.queue.edit": "编辑",
-  "chat.composerEdit.editingUserQuery": "正在编辑上一条消息",
+  "chat.composerEdit.editingUserQuery": "正在编辑这条消息",
   "chat.composerEdit.editingQueueItem": "正在编辑排队消息",
-  "chat.composerEdit.invalid.notLatest": "这条消息已不是最后一条，发送将作为新消息",
+  "chat.composerEdit.invalid.targetUnavailable": "这条消息已不可编辑，发送将作为新消息",
+  "chat.composerEdit.historicalConfirm.title": "编辑这条消息？",
+  "chat.composerEdit.historicalConfirm.description":
+    "这条消息之后还有 {count} 条消息。编辑并发送后，这些消息会被一并撤销，且不可恢复。",
+  "chat.composerEdit.historicalConfirm.confirm": "继续编辑",
   "chat.composerEdit.invalid.queueItemRemoved": "原排队消息已不在队列中，发送将作为新消息",
   "chat.composerEdit.invalid.editLockLost": "编辑已被其他设备解除，发送将作为新消息",
   "chat.composerEdit.inComposerHint": "正在下方编辑",

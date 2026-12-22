@@ -550,9 +550,9 @@ export class ConversationTopicPublisher {
     return this.projection.isLatestRetryAssistantRow(rowId);
   }
 
-  /** latestQueryEditOnly：只有最后一轮 realUser userInput row 可 edit。 */
-  isLatestEditableUserRow(rowId: number): boolean {
-    return this.projection.isLatestEditableUserRow(rowId);
+  /** 任意 realUser userInput row 只要投影给出 canEdit 即可编辑。 */
+  isEditableUserRow(rowId: number): boolean {
+    return this.projection.isEditableUserRow(rowId);
   }
 
   /** rowId → product turnId（editUserQuery 无 assistant anchor 时回查 user messageId）。 */

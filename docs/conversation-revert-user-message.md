@@ -37,13 +37,13 @@
 - 不回退 git 提交、不清理 terminal 会话、不撤销 MCP / 插件的服务端副作用（这些无 checkpoint）。
 - 不回退 bash/shell 工具产生的文件改动（`ignoredFiles`，见下）。
 
-## 可用性（入口只在最新一轮）
+## 可用性（所有 realUser 消息）
 
-与 `editUserQuery` 共用 `latestQueryEditOnly` 语义：只有**当前投影里最后一条 `realUser` 输入**可回退。
-理由：历史轮回退会丢弃其后的全部对话与文件改动，且 `latestQueryEditOnly` 是 active branch 的
-唯一保护闸。UI 与命令层共用同一份 `row.actions.canRevert`，UI 不自判。
+所有 `realUser` 输入都支持回退，不再限制为最后一条。回退历史消息会**级联撤销**该消息之后的
+全部对话与文件改动；UI 在确认弹窗中明确提示后续消息数量，用户确认后才提交命令。
 
-新增 `row.actions.canRevert`（additive optional），与 `canEdit` 由同一个 `latestEditableRowId` 驱动。
+UI 与命令层共用同一份 `row.actions.canRevert`，UI 不自判。`canRevert` 与 `canEdit` 由同一份
+可编辑目标 authority 驱动（`realUser` + 持久 messageId + canonical editTarget + 非 compact 活跃）。
 两者分开而不是复用 `canEdit`：回退与编辑的副作用强度不同，未来条件分化时不得互相牵连。
 
 `compact` 活跃时（`compactActive`）不提供入口，与 `canEdit` 一致。
@@ -80,15 +80,16 @@ ACK **不携带**回填材料：renderer 手上已有该行投影（可见正文
 `revertUserQuery` 与 fork/edit/retry 同属一个命令组文件（同组共享 `submitConversationRewind`
 branch cut 原语，拆成两个文件会让「同一判定只允许一处实现」失效）。
 
-1. `resolveRowActionTarget(target, "revertUserQuery")` → 失败抛 `V4RevertTargetNotLatestError`
-   （reasonCode `guard.latestQueryEditOnly`，与 edit 同语义同码）。
+1. `resolveRowActionTarget(target, "revertUserQuery")` → 失败抛 `V4RevertTargetUnavailableError`
+   （reasonCode `guard.actionUnavailable`，与 edit 同语义同码）。
 2. 有活动 turn（`record.activeAbortController` 或 runtime-owned active turn）→ `preemptActiveTurnAndWait`。
-3. `previewWorkspaceFileRewind`：
+3. `previewWorkspaceFileRewind({ ..., cascadeFromMessageId: editTarget.transcriptMessageId })`：
+   - 从目标 user message 起取 active branch 后缀，覆盖目标轮及后续所有轮次的 checkpoint。
    - **`unsafeFiles.length > 0` 或 `ignoredFiles.length > 0` → blocked**，原样返回 preview，
      不写文件、不截断对话。理由同 `file-summary-safe-rewind`：无法证明完整回滚时 fail closed。
    - **`safeFiles.length === 0` 且无 unsafe/ignored → 跳过文件阶段**，直接进入第 4 步。
      这是与 `editUserQuery(rewind)` 的关键差异：该轮没改文件不是错误，回退仍要成功。
-4. `applyWorkspaceFileRewind({ ..., commitAfterApply: () => submitConversationRewind(...) })`：
+4. `applyWorkspaceFileRewind({ ..., cascadeFromMessageId, commitAfterApply: () => submitConversationRewind(...) })`：
    文件全部写成功后才在同一 commit gate 提交 branch cut；`applied === false` → blocked。
 5. **不调用** `startCanonicalIntent`。
 6. 写 info 审计日志（`conversation.command.revert_user_query.completed`）。
@@ -99,6 +100,8 @@ branch cut 原语，拆成两个文件会让「同一判定只允许一处实现
 - 图标 `Undo2Icon`，`data-testid="v4-revert-<rowId>"`，无障碍名「回退」。
 - 点击先弹确认弹窗（`ConversationFileRewindDialog` 新增 `variant="conversationRevert"`）：
   - 标题/描述说明「回退到发送这条消息之前，本轮对话与文件改动都会被丢弃，且不可撤销」。
+  - 目标消息之后还有 realUser 消息时，额外显示级联提示（`v4-revert-cascade-warning`）：
+    「这条消息之后还有 N 条消息，回退会一并撤销它们及其文件改动」。
   - 列出将恢复的文件（`safeFiles`）、无法安全恢复的文件（`unsafeFiles`）与其原因。
   - 无文件变更时显示「本轮没有文件改动，只回退对话」。
   - 存在 unsafe/ignored 时确认按钮禁用，提示需先手动处理。
@@ -124,21 +127,23 @@ branch cut 原语，拆成两个文件会让「同一判定只允许一处实现
 | bash 产生的文件改动 | 归入 `ignoredFiles` → blocked（无法证明完整回滚） |
 | 运行中点击 | 先抢占当前轮再回退；被抢占轮的产物同样作废 |
 | compact 活跃 | 不提供入口（`canRevert` 缺席） |
-| 非最新轮 | 不提供入口（`canRevert` 缺席）；命令层直调被 resolver 拒绝 |
+| 历史轮 | 提供入口；确认弹窗提示级联撤销后续 N 条消息，确认后一并截断并恢复后续轮文件 |
 | 命令被拒 / CAS 冲突 | 不改变任何状态，toast「回退失败」 |
 | 回填时 pane 已切到别的 session | 放弃回填并记录 warn（权威回退已生效） |
 
 ## 验证
 
 - L2：`apps/raspberrycode-cli/packages/bootstrap/tests/v4-native-revert-query.test.ts`
-  - 最新 realUser 行回退成功，ACK `reverted`，历史被截断且**没有新 user message 产生**。
+  - realUser 行回退成功，ACK `reverted`，历史被截断且**没有新 user message 产生**。
   - 无文件改动时仍 `reverted`。
   - unsafe 文件 → `blocked`，文件与对话均未变。
-  - 非最新行 → `guard.latestQueryEditOnly`。
+  - 历史行 → 级联回退成功，文件事务带 `cascadeFromMessageId`。
+  - 无法解析目标 → `guard.actionUnavailable`。
 - L3：`packages/desktop/test/e2e/conversation-session/conversation-session-v4-revert.test.ts`
   - 真实 Write checkpoint → 点回退 → 确认 → 文件回到 before、旧回复消失、输入框文本 == 原消息。
   - 无文件改动场景：只有对话截断。
   - 取消确认 → 弹窗关闭，文件与时间线均不变。
+  - 历史消息回退（PV4-34）→ 弹窗显示级联提示，确认后后续消息与旧回复一并消失，输入框回填目标消息。
   - **必须同时提供两份 fixture，缺一用例会被 mock 当成没有对应响应而空转超时**：
     `test/e2e/fixtures/upstream/conversation-session/conversation-session-v4-revert.json`（响应定义）
     与 `test/e2e/fixtures/cases/conversation-session/conversation-session-v4-revert.json`（case manifest）。

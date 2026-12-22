@@ -5350,10 +5350,10 @@ const jaJP: Record<string, string> = {
   "chat.queue.sendNow": "軌道修正",
   "chat.queue.runNow": "今すぐ実行",
   "chat.queue.edit": "編集",
-  "chat.composerEdit.editingUserQuery": "最後のメッセージを編集中",
+  "chat.composerEdit.editingUserQuery": "このメッセージを編集中",
   "chat.composerEdit.editingQueueItem": "キュー内のメッセージを編集中",
-  "chat.composerEdit.invalid.notLatest":
-    "このメッセージは最後のメッセージではなくなりました。送信すると新しいメッセージになります。",
+  "chat.composerEdit.invalid.targetUnavailable":
+    "このメッセージは編集できなくなりました。送信すると新しいメッセージになります。",
   "chat.composerEdit.invalid.queueItemRemoved":
     "このメッセージはもうキューにありません。送信すると新しいメッセージになります。",
   "chat.composerEdit.invalid.editLockLost":

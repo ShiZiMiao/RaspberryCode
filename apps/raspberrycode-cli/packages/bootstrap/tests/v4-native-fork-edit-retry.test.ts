@@ -13,7 +13,7 @@ import { RewindStrategy, SessionEventType } from "@raspberrycode/contracts";
 import type { CommandEnvelope } from "@raspberrycode/shared/raspberrycode-protocol-v4";
 import { V4CommandExecutor } from "../src/raspberrycode-protocol-v4/commands/executor.js";
 import {
-  V4EditTargetNotLatestError,
+  V4EditTargetUnavailableError,
   V4RetryTargetNotLatestError,
   V4RowTranslationError,
 } from "../src/raspberrycode-protocol-v4/commands/handlers/fork-edit-retry.js";
@@ -72,14 +72,14 @@ function makeHost(
 ): V4CommandCoreHost {
   const host: V4CommandCoreHost = {
     getRecord: (id) => (id === "s1" ? record : undefined),
-    isLatestEditableUserRow: () => true,
+    isEditableUserRow: () => true,
     isLatestRetryAssistantRow: () => true,
     waitForProjectionEventCommit: async () => {},
     ...overrides,
   };
   host.resolveRowActionTarget ??= (_sessionId, target, action) => {
     if (action === "editUserQuery") {
-      if (host.isLatestEditableUserRow?.("s1", target.rowId) !== true) {
+      if (host.isEditableUserRow?.("s1", target.rowId) !== true) {
         return {
           ok: false,
           status: "rejected",
@@ -524,10 +524,16 @@ describe("v4 原生 editUserQuery", () => {
     );
 
     expect(previewWorkspaceFileRewind).toHaveBeenCalledWith(
-      expect.objectContaining({ targetMessageIds: ["msg-user", "msg-assistant"] }),
+      expect.objectContaining({
+        targetMessageIds: ["msg-user", "msg-assistant"],
+        cascadeFromMessageId: "msg-user",
+      }),
     );
     expect(applyWorkspaceFileRewind).toHaveBeenCalledWith(
-      expect.objectContaining({ commitAfterApply: expect.any(Function) }),
+      expect.objectContaining({
+        cascadeFromMessageId: "msg-user",
+        commitAfterApply: expect.any(Function),
+      }),
     );
     expect(app.runtime.rewindConversationToMessage).toHaveBeenCalledWith(
       expect.objectContaining({ targetMessageId: "msg-user" }),
@@ -610,7 +616,7 @@ describe("v4 原生 editUserQuery", () => {
           newText: "x",
         }),
       ),
-    ).rejects.toThrow(V4EditTargetNotLatestError);
+    ).rejects.toThrow(V4EditTargetUnavailableError);
     expect(info).not.toHaveBeenCalledWith("v4 editUserQuery completed", expect.anything());
   });
 
@@ -648,7 +654,7 @@ describe("v4 原生 editUserQuery", () => {
     const record = makeRecord({ app, activeAbortController: controller });
     const host = makeHost(record, {
       getTurnRewindAnchor: () => "msg-a",
-      isLatestEditableUserRow: () => true,
+      isEditableUserRow: () => true,
     });
 
     await new V4CommandExecutor(host).execute(
@@ -703,7 +709,49 @@ describe("v4 原生 editUserQuery", () => {
     );
   });
 
-  it("running 历史 user query：直接拒绝，且不 stop 当前 turn", async () => {
+  it("running 历史 user query：先 stop 当前 turn，再 rewind 并重跑", async () => {
+    const calls: string[] = [];
+    const controller = new AbortController();
+    controller.signal.addEventListener("abort", () => {
+      calls.push("abort");
+      setTimeout(() => {
+        calls.push("idle");
+        record.activeAbortController = undefined;
+      }, 0);
+    });
+    const app = makeApp({
+      runtime: {
+        rewindConversationToMessage: vi.fn().mockImplementation(async () => {
+          calls.push("rewind");
+          return { strategy: RewindStrategy.ActiveChain };
+        }),
+      },
+      sendInput: vi.fn().mockImplementation(async () => {
+        calls.push("rerun");
+        return {};
+      }),
+    });
+    const record = makeRecord({ app, activeAbortController: controller });
+    const host = makeHost(record, {
+      getTurnRewindAnchor: () => "msg-a",
+      isEditableUserRow: () => true,
+    });
+
+    await new V4CommandExecutor(host).execute(
+      envelope("editUserQuery", {
+        target: { rowId: 7, entityId: "entity-7" },
+        newText: "x",
+      }),
+    );
+    await settle();
+
+    expect(calls).toEqual(["abort", "idle", "rewind", "rerun"]);
+    expect(app.runtime.rewindConversationToMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ targetMessageId: "msg-a" }),
+    );
+  });
+
+  it("无法解析目标：拒绝且不 stop 当前 turn", async () => {
     const calls: string[] = [];
     const controller = new AbortController();
     controller.signal.addEventListener("abort", () => {
@@ -712,7 +760,11 @@ describe("v4 原生 editUserQuery", () => {
     const record = makeRecord({ activeAbortController: controller });
     const host = makeHost(record, {
       getTurnRewindAnchor: () => "msg-a",
-      isLatestEditableUserRow: () => false,
+      resolveRowActionTarget: () => ({
+        ok: false,
+        status: "rejected",
+        reasonCode: "guard.actionUnavailable",
+      }),
     });
 
     await expect(
@@ -722,7 +774,7 @@ describe("v4 原生 editUserQuery", () => {
           newText: "x",
         }),
       ),
-    ).rejects.toThrow(V4EditTargetNotLatestError);
+    ).rejects.toThrow(V4EditTargetUnavailableError);
     expect(calls).toEqual([]);
     expect(record.activeAbortController).toBe(controller);
   });

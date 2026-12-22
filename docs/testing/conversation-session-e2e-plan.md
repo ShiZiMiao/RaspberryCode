@@ -111,7 +111,7 @@ conversation-session 目录，并在覆盖矩阵里更新为正式路径。
 - user query edit 是显式重跑动作；stop 后 held queue 存在时仍应立即重跑，queue 保留且不自动 drain；assistant/tool 不暴露 edit 入口。
 - tool call 预期渲染为 assistant message 内部的 `TID_CHAT_TOOL_CALL_BLOCK`，不是独立 message；tool 负向能力断言只检查 tool block 内没有 edit/fork 入口，assistant message 自身的 fork 入口按 assistant 规则另行判断。
 - edit 重跑 running 中，后续普通文本和 `/goal` 都只能进入 queue，不能抢占当前重跑 turn。
-- held queue 不是稳定 completed assistant fork/edit 的禁用理由；同 session 正在 compacting 时禁止 fork/edit，running 时 latest real user query edit 走 stop barrier，历史 user query 不提供 edit，历史 assistant 回复不提供 retry；被 stop 的 interrupted assistant partial 也不能 fork。
+- held queue 不是稳定 completed assistant fork/edit 的禁用理由；同 session 正在 compacting 时禁止 fork/edit，running 时 real user query edit 走 stop barrier，历史 user query 可编辑/回退并级联截断（UI 二次确认），历史 assistant 回复不提供 retry；被 stop 的 interrupted assistant partial 也不能 fork。
 - `/goal` 在 completed 下设置或更新 session goal，并继续启动 goal continuation；同 session running 或 stop 后 held queue 存在时，`/goal` 只作为 `goal` 队列项追加，不能抢占当前 turn，也不能绕过 held queue 自动发起请求。
 - `/goal` continuation 被 Stop 取消后，UI runtime 必须退出 streaming，且 `activeInputId` 必须清空；当前 E2E 只断言目标内容保留，不把 target `active/paused` 写死。
 - goal continuation/验证窗口不应该暴露独立 `validating` 产品状态来锁住用户操作；UI `chat-view` 的 target status 在该窗口仍按目标本身状态表达，例如 `active`。

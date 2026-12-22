@@ -3,6 +3,7 @@ import {
   TID_V4_EDIT_WORKSPACE_CONFLICT_CONVERSATION_ONLY,
   TID_V4_EDIT_WORKSPACE_CONFLICT_DIALOG,
   TID_V4_REVERT_CANCEL,
+  TID_V4_REVERT_CASCADE_WARNING,
   TID_V4_REVERT_CONFIRM,
   TID_V4_REVERT_CONFIRM_DIALOG,
 } from "@raspberrycode/shared/test-ids";
@@ -39,6 +40,8 @@ interface ConversationFileRewindDialogProps {
     discardsExistingDraft: boolean;
     /** 该轮没有文件改动 → 只回退对话，隐藏文件区块。 */
     noFileChanges: boolean;
+    /** 目标消息之后还有多少条 realUser 消息：>0 时提示会级联撤销。 */
+    subsequentMessageCount?: number;
   };
 }
 
@@ -146,6 +149,17 @@ export function ConversationFileRewindDialog({
           {revertContents?.discardsExistingDraft ? (
             <p className="text-ui-base text-foreground-subtle">
               {intl.formatMessage({ id: "chat.message.revert.dialog.discardDraft" })}
+            </p>
+          ) : null}
+          {revertContents?.subsequentMessageCount ? (
+            <p
+              data-testid={TID_V4_REVERT_CASCADE_WARNING}
+              className="rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-ui-base text-warning"
+            >
+              {intl.formatMessage(
+                { id: "chat.message.revert.dialog.cascadeWarning" },
+                { count: String(revertContents.subsequentMessageCount) },
+              )}
             </p>
           ) : null}
           {previewLoading ? (

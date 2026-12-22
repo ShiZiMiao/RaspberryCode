@@ -234,7 +234,9 @@ function useComposerEditProjection({
     const target = editSession.target;
     if (target.kind === "userQuery") {
       const row = snapshot.rows.window.find((candidate) => candidate.rowId === target.rowId);
-      return row && row.kind === "userInput" && row.actions?.canEdit ? null : "notLatest";
+      return row && row.kind === "userInput" && row.actions?.canEdit
+        ? null
+        : "targetUnavailable";
     }
     const item = snapshot.queue.items.find(
       (candidate) => candidate.queueItemId === target.queueItemId,

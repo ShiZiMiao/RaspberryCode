@@ -49,7 +49,7 @@ V4 formal E2E 读取的是产品协议 materialization，不复用旧 M3/M4 debu
 - 编辑 latest user query 与排队消息都走 composer 编辑态（[Composer 编辑态](ui/composer-edit-mode.md)）：入口仍是
   `TID_V4_EDIT + rowId` / `TID_V4_QUEUE_ITEM_EDIT + queueItemId`，之后用 `TID_V4_COMPOSER_INPUT` 输入、`TID_V4_COMPOSER_SEND`
   提交。`TID_V4_COMPOSER_EDIT_BAR` 暴露 `data-edit-target-kind`（`userQuery|queueItem`）、`data-edit-target-id`、
-  `data-edit-state`（`editing|invalid`）、`data-edit-invalid-reason`（`notLatest|queueItemRemoved|editLockLost`）；
+  `data-edit-state`（`editing|invalid`）、`data-edit-invalid-reason`（`targetUnavailable|queueItemRemoved|editLockLost`）；
   取消用 `TID_V4_COMPOSER_EDIT_CANCEL`，切换目标确认弹窗为 `TID_V4_COMPOSER_EDIT_SWITCH_DIALOG`（复用 ConfirmDialog，确认按钮 `TID_CONFIRM_DIALOG_CONFIRM`）。原位置占位为
   `TID_V4_EDIT_IN_COMPOSER_HINT + rowId` 与 `TID_V4_QUEUE_ITEM_EDIT_LOCK + queueItemId`（`data-edit-lock-owner=self|other`），
   queue `li` 暴露 `data-edit-locked`，远端锁的解除按钮为 `TID_V4_QUEUE_ITEM_RELEASE_EDIT + queueItemId`。

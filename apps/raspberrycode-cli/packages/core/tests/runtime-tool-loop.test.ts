@@ -12446,6 +12446,126 @@ describe("AgentRuntime tool loop", () => {
     expect(fileSystemPort.files.get("/work/src/b.ts")).toBe("b2\n");
   });
 
+  it("cascadeFromMessageId restores files from the target turn and every later turn", async () => {
+    const sessionId = createSessionId("runtime-file-rewind-cascade");
+    const eventStore = createTestSessionEventStore();
+    const registry = createToolRegistry();
+    const artifactStore = new RecordingArtifactStore();
+    const sessionStore = new RecordingSessionStore();
+    const fileSystemPort = new MemoryFileSystem({
+      "/work/src/a.ts": "a1\n",
+      "/work/src/b.ts": "b1\n",
+    });
+    let modelCallCount = 0;
+
+    registry.register({
+      inputSchema: {},
+      metadata: {
+        concurrentSafe: false,
+        destructive: false,
+        name: "WriteLike",
+        needsApproval: false,
+        readOnly: false,
+        riskLevel: "medium",
+        sideEffectScope: "workspace",
+      },
+      handler: async (input: any) => {
+        fileSystemPort.files.set(input.path, input.after);
+        return {
+          content: input.after,
+          filePath: input.path,
+          originalFile: input.before,
+          structuredPatch: [
+            {
+              oldStart: 1,
+              oldLines: 1,
+              newStart: 1,
+              newLines: 1,
+              lines: [`-${input.before.trimEnd()}`, `+${input.after.trimEnd()}`],
+            },
+          ],
+          type: "update",
+        };
+      },
+    });
+
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      { mode: "yolo", workingDirectory: "/work" },
+      {
+        artifactStore,
+        eventStore,
+        fileSystemPort,
+        sessionStore,
+        toolRegistry: registry,
+        modelFactory: createTestModelFactory({
+          async generateText() {
+            modelCallCount += 1;
+            if (modelCallCount === 1) {
+              return {
+                finishReason: "tool-calls",
+                providerMetadata: undefined,
+                text: "write a",
+                toolCalls: [
+                  {
+                    id: "write-a",
+                    name: "WriteLike",
+                    input: { path: "/work/src/a.ts", before: "a1\n", after: "a2\n" },
+                  },
+                ],
+                usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+              };
+            }
+            if (modelCallCount === 3) {
+              return {
+                finishReason: "tool-calls",
+                providerMetadata: undefined,
+                text: "write b",
+                toolCalls: [
+                  {
+                    id: "write-b",
+                    name: "WriteLike",
+                    input: { path: "/work/src/b.ts", before: "b1\n", after: "b2\n" },
+                  },
+                ],
+                usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+              };
+            }
+            return {
+              finishReason: "stop",
+              providerMetadata: undefined,
+              text: "done",
+              usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+            };
+          },
+        } as never),
+      },
+    );
+
+    await runtime.executeTurn("write a");
+    await runtime.executeTurn("write b");
+    const messages = await sessionStore.messages({ sessionID: sessionId });
+    const firstUserMessage = messages.find((message) => message.info.role === "user");
+    expect(firstUserMessage).toBeDefined();
+    expect(fileSystemPort.files.get("/work/src/a.ts")).toBe("a2\n");
+    expect(fileSystemPort.files.get("/work/src/b.ts")).toBe("b2\n");
+
+    const preview = await runtime.previewWorkspaceFileRewind({
+      cascadeFromMessageId: firstUserMessage!.info.id as MessageId,
+    });
+    expect(preview.safeFiles.map((file) => file.path).sort()).toEqual([
+      "/work/src/a.ts",
+      "/work/src/b.ts",
+    ]);
+
+    const applied = await runtime.applyWorkspaceFileRewind({
+      cascadeFromMessageId: firstUserMessage!.info.id as MessageId,
+    });
+    expect(applied.applied).toBe(true);
+    expect(fileSystemPort.files.get("/work/src/a.ts")).toBe("a1\n");
+    expect(fileSystemPort.files.get("/work/src/b.ts")).toBe("b1\n");
+  });
+
   // Bugfix 回归：message 目标 fork 曾恢复目标回合自身 checkpoint 的 beforeContent，
   // 在最新回复上分叉会把该回复刚新建的文件从共享工作区里删掉（父会话产物一并丢失）。
   function createForkFixture(initialFiles: Record<string, string>) {
