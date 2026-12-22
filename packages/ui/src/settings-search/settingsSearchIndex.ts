@@ -200,6 +200,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
+    id: "settings.uiZoom",
+    section: "appearance",
+    description: "settings.uiZoomDescription",
+    visibility: "desktop",
+  },
+  {
     id: "settings.lightTheme",
     section: "appearance",
     description: "settings.lightThemeDescription",

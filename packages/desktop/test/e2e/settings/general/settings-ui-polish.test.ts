@@ -8,7 +8,6 @@ import {
   TID_CHAT_MODEL_SELECT_GROUP,
   TID_CHAT_MODEL_SELECT_TRIGGER,
   TID_SETTINGS_BACK_BUTTON,
-  TID_LOGIN_TRIGGER,
   TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON,
   TID_MODEL_PROVIDER_ADD_MODEL_BUTTON,
   TID_MODEL_PROVIDER_API_KEY_INPUT,
@@ -162,82 +161,108 @@ describe("设置页 UI polish E2E", () => {
     });
   });
 
-  it("UP-01: 头像菜单按 language、theme、zoom 顺序展示偏好入口", async function () {
+  it("UP-01: 侧边栏不再提供头像偏好菜单，界面缩放位于设置页外观分区", async function () {
     this.timeout(60000);
 
-    await clickVisibleTestId(TID_LOGIN_TRIGGER, {
-      timeout: 15000,
-      timeoutMsg: "侧边栏头像菜单入口没有出现",
-    });
+    // 头像 / 「偏好设置」入口已移除：侧边栏底部只保留设置入口。
+    expect(
+      await browser.execute(() => {
+        const labels = ["偏好设置", "Preferences"];
+        return Array.from(document.querySelectorAll<HTMLElement>("button")).some((button) => {
+          const rect = button.getBoundingClientRect();
+          return (
+            rect.width > 0 &&
+            rect.height > 0 &&
+            labels.includes((button.getAttribute("aria-label") ?? "").trim())
+          );
+        });
+      }),
+    ).toBe(false);
 
-    await browser.waitUntil(async () => (await readVisibleProfileMenuItems()).length >= 3, {
-      timeout: 15000,
-      timeoutMsg: "头像菜单的偏好入口没有完整展开",
-    });
-    const menuSnapshot = await readVisibleProfileMenuItems();
-    if (process.platform === "darwin") {
-      // macOS 根框架使用 background-alt；比较语义 utility 的运行时主题色，避免绑定具体色值格式。
-      const backgrounds = await browser.execute(() => {
-        const frame = document.querySelector<HTMLElement>(
-          "div.h-dvh.flex.flex-col.overflow-hidden.border-border.text-foreground",
-        );
-        if (!frame) throw new Error("DesktopWindowFrame 不存在");
-        const reference = document.createElement("div");
-        reference.className = "bg-background-alt";
-        document.body.append(reference);
-        const result = [
-          getComputedStyle(frame).backgroundColor,
-          getComputedStyle(reference).backgroundColor,
-        ];
-        reference.remove();
-        return result;
-      });
-      expect(backgrounds[0]).toBe(backgrounds[1]);
-    }
-    if (process.platform === "linux") {
-      const shellChrome = await browser.execute(() => {
-        const frame = document.querySelector<HTMLElement>('[data-desktop-window-frame="true"]');
-        if (!frame) throw new Error("DesktopWindowFrame 不存在");
-        const style = getComputedStyle(frame);
-        return { radius: style.borderTopLeftRadius, clipPath: style.clipPath };
-      });
-      expect(shellChrome).toEqual({ radius: "16px", clipPath: "inset(0px round 16px)" });
-    }
-
-    // 圆角规范：独立菜单外壳 lg，选项 md；读取计算样式以覆盖实际 CSS 和业务覆盖。
-    const radii = await browser.execute(() => {
-      const menu = Array.from(
-        document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-content"]'),
-      ).find((element) => element.getBoundingClientRect().width > 0);
-      if (!menu) throw new Error("头像菜单浮层没有出现");
+    // 设置入口位于侧边栏底部左侧，沿用原「偏好设置」入口的圆形图标 + 文案样式。
+    const footerEntry = await browser.execute(() => {
+      const button = document.querySelector<HTMLElement>('[data-testid="task-settings-button"]');
+      const footer = button?.closest("footer");
+      if (!button || !footer) return null;
+      const buttonRect = button.getBoundingClientRect();
+      const footerRect = footer.getBoundingClientRect();
+      const text = Array.from(button.querySelectorAll("span")).find(
+        (item) => item.textContent?.trim() === "设置",
+      );
       return {
-        shell: getComputedStyle(menu).borderTopLeftRadius,
-        items: Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(
-          (item) => getComputedStyle(item).borderTopLeftRadius,
-        ),
+        text: text?.textContent?.trim() ?? null,
+        leftInset: Math.round(buttonRect.left - footerRect.left),
+        buttonWidth: Math.round(buttonRect.width),
+        footerWidth: Math.round(footerRect.width),
+        textLeftInset: text
+          ? Math.round(text.getBoundingClientRect().left - buttonRect.left)
+          : null,
       };
     });
-    expect(radii.shell).toBe("8px");
-    expect(radii.items.length).toBeGreaterThanOrEqual(3);
-    expect(radii.items.every((radius) => radius === "6px")).toBe(true);
+    expect(footerEntry).not.toBeNull();
+    expect(footerEntry?.text).toBe("设置");
+    expect(footerEntry?.leftInset).toBe(16);
+    expect(footerEntry?.buttonWidth).toBeGreaterThan((footerEntry?.footerWidth ?? 0) * 0.7);
+    expect(footerEntry?.textLeftInset).toBeLessThan((footerEntry?.buttonWidth ?? 0) / 2);
 
-    const languageIndex = menuSnapshot.findIndex((text) => /界面语言|Language/.test(text));
-    const themeIndex = menuSnapshot.findIndex((text) => /界面主题|App theme/.test(text));
-    const zoomIndex = menuSnapshot.findIndex((text) => /界面缩放|Interface zoom/.test(text));
+    await clickTestIdByDom(TID_TASK_SETTINGS_BUTTON, { timeout: 15000 });
+    await $(sel(TID_SETTINGS_PAGE)).waitForDisplayed({ timeout: 15000 });
+    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "appearance"), { timeout: 15000 });
 
-    if (languageIndex < 0 || themeIndex < 0 || zoomIndex < 0) {
-      throw new Error(`头像菜单偏好入口不完整：${JSON.stringify(menuSnapshot)}`);
+    const zoomRow = $('[data-settings-search-id="settings.uiZoom"]');
+    await zoomRow.waitForDisplayed({ timeout: 15000 });
+    const readZoom = () =>
+      browser.execute(() => {
+        const row = document.querySelector<HTMLElement>(
+          '[data-settings-search-id="settings.uiZoom"]',
+        );
+        if (!row) return null;
+        return {
+          percent: row.textContent?.match(/\d+%/)?.[0] ?? null,
+          buttons: Array.from(row.querySelectorAll<HTMLButtonElement>("button")).map((button) => ({
+            label: button.getAttribute("aria-label"),
+            disabled: button.disabled,
+          })),
+        };
+      });
+    const clickZoomButton = async (labels: string[]) => {
+      await browser.execute((targetLabels) => {
+        const row = document.querySelector<HTMLElement>(
+          '[data-settings-search-id="settings.uiZoom"]',
+        );
+        const button = Array.from(row?.querySelectorAll<HTMLButtonElement>("button") ?? []).find(
+          (item) => targetLabels.includes((item.getAttribute("aria-label") ?? "").trim()),
+        );
+        if (!button) throw new Error(`未找到缩放按钮：${targetLabels.join("/")}`);
+        button.click();
+      }, labels);
+    };
+    const waitForZoomPercent = (percent: string) =>
+      browser.waitUntil(async () => (await readZoom())?.percent === percent, {
+        timeout: 10000,
+        timeoutMsg: `界面缩放未达到 ${percent}`,
+      });
+
+    const initial = await readZoom();
+    expect(initial?.buttons.map((button) => button.label)).toEqual(["缩小", "放大", "实际大小"]);
+    if (initial?.percent !== "100%") {
+      await clickZoomButton(["实际大小", "Actual size"]);
+      await waitForZoomPercent("100%");
     }
-    expect(themeIndex).toBeGreaterThan(languageIndex);
-    expect(zoomIndex).toBeGreaterThan(themeIndex);
-    // 本例遗留的模态菜单会屏蔽下一例真实滚轮；DOM click 不受遮挡，曾掩盖该污染。
-    await browser.keys("Escape");
-    await browser.waitUntil(
-      async () =>
-        (await readVisibleProfileMenuItems()).length === 0 &&
-        (await browser.execute(() => getComputedStyle(document.body).pointerEvents)) !== "none",
-      { timeout: 10000, timeoutMsg: "头像菜单未关闭或指针屏障尚未释放" },
-    );
+    expect((await readZoom())?.buttons.map((button) => button.disabled)).toEqual([
+      false,
+      false,
+      true,
+    ]);
+
+    await clickZoomButton(["放大", "Zoom in"]);
+    await waitForZoomPercent("110%");
+    await clickZoomButton(["实际大小", "Actual size"]);
+    await waitForZoomPercent("100%");
+    await clickZoomButton(["缩小", "Zoom out"]);
+    await waitForZoomPercent("91%");
+    await clickZoomButton(["实际大小", "Actual size"]);
+    await waitForZoomPercent("100%");
   });
 
   it("UP-02: 设置页桌面 Sidebar 宽度为 268px 且与内容直接相接", async () => {
@@ -261,18 +286,6 @@ describe("设置页 UI polish E2E", () => {
       }),
     ).toEqual({ sidebarWidth: 268, contentOffset: 268, gap: 0 });
   });
-
-  async function readVisibleProfileMenuItems() {
-    return browser.execute(() => {
-      const visibleItems = Array.from(
-        document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
-      ).filter((element) => {
-        const rect = element.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0;
-      });
-      return visibleItems.map((element) => element.innerText.trim());
-    });
-  }
 
   it("MP-UI-01: 点击新增供应商后原子创建并直接进入普通详情卡", async function () {
     this.timeout(60000);
@@ -1469,41 +1482,6 @@ async function readModelListBorderSnapshot() {
         : null,
     };
   });
-}
-
-async function clickVisibleTestId(
-  currentTestId: string,
-  options: {
-    timeout?: number;
-    timeoutMsg?: string;
-  } = {},
-) {
-  const timeout = options.timeout ?? 10000;
-  await browser.waitUntil(
-    async () => {
-      return browser.execute((targetTestId) => {
-        const target = Array.from(document.querySelectorAll<HTMLElement>("[data-testid]")).find(
-          (candidate) => {
-            const rect = candidate.getBoundingClientRect();
-            return candidate.dataset.testid === targetTestId && rect.width > 0 && rect.height > 0;
-          },
-        );
-        if (!target) return false;
-        target.focus();
-        for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
-          target.dispatchEvent(
-            new MouseEvent(type, {
-              bubbles: true,
-              cancelable: true,
-              view: window,
-            }),
-          );
-        }
-        return true;
-      }, currentTestId);
-    },
-    { timeout, timeoutMsg: options.timeoutMsg },
-  );
 }
 
 async function waitForEmptyModelState() {

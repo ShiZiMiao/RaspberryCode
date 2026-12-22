@@ -1,5 +1,9 @@
 import { useResolvedTheme, type Theme } from "@/useTheme.js";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Minus, Plus, RotateCcw } from "lucide-react";
+import { DesktopCommandIds } from "@raspberrycode/shared";
+import { ControlHintTooltip } from "@/ControlHintTooltip.js";
+import { Button } from "@/components/ui/button.js";
 import { Card, CardContent } from "@/components/ui/card.js";
 import { Input } from "@/components/ui/input.js";
 import { Switch } from "@/components/ui/switch.js";
@@ -17,10 +21,101 @@ import {
   ThemeSelect,
 } from "@/settings/SettingsPageParts.js";
 import { getCodePreviewTheme } from "@/lib/codePreviewPreferences.js";
+import { usePlatform } from "@/hooks/usePlatform.js";
 import { useRaspberryCodeIntl } from "@/i18n/IntlProvider.js";
+import { useShortcutCommandLabel } from "@/shortcuts/useShortcutBindings.js";
 import type { CodePreviewSettings } from "@/store/index.js";
 import { THEME_MODES } from "@/settings/settingsPageConfig.js";
 import { MAX_UI_FONT_SIZE_PX, MIN_UI_FONT_SIZE_PX } from "@/lib/uiFontSize.js";
+
+// 与 desktop main 的 desktopZoom.ts 保持一致：档位 [-3, 5]，每档倍率 1.1^level。
+const DESKTOP_ZOOM_FACTOR_STEP = 1.1;
+const DESKTOP_ZOOM_MIN_LEVEL = -3;
+const DESKTOP_ZOOM_MAX_LEVEL = 5;
+
+function DesktopZoomControl() {
+  const { intl } = useRaspberryCodeIntl();
+  const platform = usePlatform();
+  const zoomInShortcutLabel = useShortcutCommandLabel("zoomIn");
+  const zoomOutShortcutLabel = useShortcutCommandLabel("zoomOut");
+  const resetZoomShortcutLabel = useShortcutCommandLabel("resetZoom");
+  const [zoomLevel, setZoomLevel] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    void platform.getDesktopZoomLevel?.().then((state) => {
+      if (!cancelled && Number.isFinite(state.zoomLevel)) {
+        setZoomLevel(state.zoomLevel);
+      }
+    });
+    const dispose = platform.onDesktopZoomLevelChanged?.((state) => {
+      if (Number.isFinite(state.zoomLevel)) {
+        setZoomLevel(state.zoomLevel);
+      }
+    });
+    return () => {
+      cancelled = true;
+      dispose?.();
+    };
+  }, [platform]);
+
+  const canZoomIn = zoomLevel < DESKTOP_ZOOM_MAX_LEVEL;
+  const canZoomOut = zoomLevel > DESKTOP_ZOOM_MIN_LEVEL;
+  const canResetZoom = zoomLevel !== 0;
+  const zoomPercent = Math.round(Math.pow(DESKTOP_ZOOM_FACTOR_STEP, zoomLevel) * 100);
+  const runZoomCommand = (
+    command: (typeof DesktopCommandIds)["ZoomIn" | "ZoomOut" | "ResetZoom"],
+  ) => {
+    void platform.executeDesktopCommand(command);
+  };
+  const zoomOutLabel = intl.formatMessage({ id: "titleBar.menu.view.zoomOut" });
+  const zoomInLabel = intl.formatMessage({ id: "titleBar.menu.view.zoomIn" });
+  const resetZoomLabel = intl.formatMessage({ id: "titleBar.menu.view.actualSize" });
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <ControlHintTooltip title={zoomOutLabel} shortcut={zoomOutShortcutLabel}>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-lg"
+          aria-label={zoomOutLabel}
+          disabled={!canZoomOut}
+          onClick={() => runZoomCommand(DesktopCommandIds.ZoomOut)}
+        >
+          <Minus className="size-4" />
+        </Button>
+      </ControlHintTooltip>
+      <span className="w-12 text-center text-ui-base tabular-nums text-foreground">
+        {zoomPercent}%
+      </span>
+      <ControlHintTooltip title={zoomInLabel} shortcut={zoomInShortcutLabel}>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-lg"
+          aria-label={zoomInLabel}
+          disabled={!canZoomIn}
+          onClick={() => runZoomCommand(DesktopCommandIds.ZoomIn)}
+        >
+          <Plus className="size-4" />
+        </Button>
+      </ControlHintTooltip>
+      <ControlHintTooltip title={resetZoomLabel} shortcut={resetZoomShortcutLabel}>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-lg"
+          aria-label={resetZoomLabel}
+          disabled={!canResetZoom}
+          onClick={() => runZoomCommand(DesktopCommandIds.ResetZoom)}
+        >
+          <RotateCcw className="size-4" />
+        </Button>
+      </ControlHintTooltip>
+    </div>
+  );
+}
 
 function FontSizeInput({
   value,
@@ -82,6 +177,7 @@ export function AppearanceSectionContent({
   setCodePreviewSettings,
   theme,
   setTheme,
+  isDesktop = false,
   uiFontSizePx,
   setUiFontSizePx,
 }: {
@@ -89,6 +185,7 @@ export function AppearanceSectionContent({
   setCodePreviewSettings: (settings: Partial<CodePreviewSettings>) => void;
   theme: Theme;
   setTheme: (theme: Theme) => void;
+  isDesktop?: boolean;
   uiFontSizePx: number;
   setUiFontSizePx: (fontSizePx: number) => void;
 }) {
@@ -153,6 +250,14 @@ export function AppearanceSectionContent({
                 />
               }
             />
+            {isDesktop ? (
+              <SettingsRow
+                searchId="settings.uiZoom"
+                label={intl.formatMessage({ id: "settings.uiZoom" })}
+                description={intl.formatMessage({ id: "settings.uiZoomDescription" })}
+                control={<DesktopZoomControl />}
+              />
+            ) : null}
           </CardContent>
         </Card>
       </div>

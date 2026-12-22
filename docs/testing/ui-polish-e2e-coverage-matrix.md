@@ -38,11 +38,11 @@ Todo103 候选回归：MP-UI-06 的 Hover/键盘焦点颜色比较须等待被�
 
 | Field                 | Value                                                                                          |
 | --------------------- | ---------------------------------------------------------------------------------------------- |
-| Change                | Profile menu preference order; model-provider empty and add-provider states                    |
+| Change                | Sidebar footer settings-only entry; Appearance interface zoom; model-provider empty and add-provider states |
 | Change layer          | Presentation + provider connection validation                                                  |
 | Operating mode        | implementation-handoff                                                                         |
-| User-visible surfaces | Desktop sidebar profile menu; desktop/web model-provider settings                              |
-| Existing specs        | `docs/desktop/sidebar-zoom-menu.md`, `docs/model-provider-family-merge.md`                     |
+| User-visible surfaces | Desktop sidebar footer; desktop/web Appearance settings; desktop/web model-provider settings   |
+| Existing specs        | `docs/desktop/sidebar-zoom-menu.md`, `docs/ui/settings-appearance.md`, `docs/model-provider-family-merge.md` |
 | Out of scope          | Model request traffic, mobile replay recovery, remote workspace runtime, provider billing APIs |
 
 ## Impact Brief
@@ -51,7 +51,7 @@ Todo103 候选回归：MP-UI-06 的 Hover/键盘焦点颜色比较须等待被�
 
 | Scenario                                 | UI entry                                    | Shared implementation               | State owner / source                      | Validation / gating                                                   | Commit sink                                          | Mode boundary                                      | Isolation invariant                                                      |
 | ---------------------------------------- | ------------------------------------------- | ----------------------------------- | ----------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------ |
-| Inspect preference order                 | Sidebar avatar menu                         | `WorkspaceSidebarFooter`            | React props + desktop zoom platform state | Zoom is desktop-only                                                  | Existing theme/locale callbacks and desktop commands | Order is shared; zoom remains desktop-only         | Opening the menu must not mutate preferences                             |
+| Inspect footer and zoom entry            | Sidebar footer; Settings > Appearance       | `WorkspaceSidebarFooter` / `settingsCodePreview` | React props + desktop zoom platform state | Zoom is desktop-only                                                  | Existing desktop zoom commands                       | Footer only opens Settings; zoom remains desktop-only | Opening the footer must not mutate preferences                           |
 | Inspect add-provider guidance            | Settings > Model provider > Add provider    | `AddProviderCard`                   | Local add-provider draft                  | Add action disabled until required fields and a model exist           | Existing model-provider service create action        | Responsive desktop/web layout                      | Hint must not create a second validation rule                            |
 | Delete the final editable provider model | Settings > Model provider > Custom provider | `ProviderModelsSection`             | Model-provider registry                   | Empty list is allowed for an existing provider                        | Existing provider update action                      | Desktop/web share UI; no replay semantics involved | Empty models remove chat candidates while preserving the provider editor |
 | Resolve a zero-model Coding Plan         | Provider family connection resolver         | `resolveCodingPlanEntitlementState` | Model-provider registry                   | Connection requires credential + endpoint, not a non-empty model list | No UI mutation                                       | Shared pure resolver                               | Empty models must not disconnect entitlement                             |
@@ -63,7 +63,7 @@ Todo103 候选回归：MP-UI-06 的 Hover/键盘焦点颜色比较须等待被�
 | must-inspect   | Provider settings -> model-provider service            | Deleting the final model persists through the existing provider update path       | `ModelProviderSection`, `ProviderModelsSection` |
 | must-inspect   | Coding Plan visibility -> provider connection resolver | The regression was caused by treating `models.length` as a connection requirement | `providerFamilyConnectionVisibility.ts`         |
 | should-inspect | Add-provider footer -> add-provider draft validation   | Guidance and disabled action must agree                                           | `AddProviderCard.tsx`                           |
-| conditional    | Profile menu -> desktop zoom commands                  | Zoom appears only in Electron desktop mode                                        | `WorkspaceSidebarFooter.tsx`                    |
+| conditional    | Appearance zoom row -> desktop zoom commands           | Zoom appears only in Electron desktop mode                                        | `settingsCodePreview.tsx`                       |
 | invariant-only | Provider settings -> chat model picker                 | Zero models means no selectable chat model, without changing plan identity        | `docs/model-provider-family-merge.md`           |
 
 ### Codegraph Evidence
@@ -78,7 +78,7 @@ feature graph; this test task does not change its state or persistence contract.
 
 | Decision                         | Status   | Included                                                                        | Pruned / reason                                                                                                                                           |
 | -------------------------------- | -------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| UP-01 profile menu order         | accepted | Visible top-level order in desktop mode                                         | Theme and locale value changes: existing behavior, unchanged by this branch                                                                               |
+| UP-01 footer and zoom entry      | accepted | Footer has left-aligned settings entry with text; Appearance shows desktop zoom row | Theme and locale value changes: existing behavior, unchanged by this branch                                                                               |
 | MP-UI-01 add-provider footer     | accepted | Divider, info hint, DOM/visual left-right order, disabled action                | Provider request/send: already covered by P0-02                                                                                                           |
 | MP-UI-02 empty editable provider | accepted | Delete the final custom-provider model; empty hint and Add Model remain visible | Coding Plan models are server-synced/read-only, so zero-model connection stays resolver-unit coverage; Team/Start/Z.ai variants are pairwise unit-covered |
 | Locale variants                  | pruned   | One runtime locale plus exact zh/en locale unit assertions                      | Layout uses the same message id and responsive flex contract                                                                                              |
@@ -97,7 +97,7 @@ feature graph; this test task does not change its state or persistence contract.
 
 | Case     | Setup                                 | Action                 | Assertions                                                                                             | Evidence                     | Status   |
 | -------- | ------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------- | -------- |
-| UP-01    | Desktop workspace ready               | Open avatar menu       | Language, theme, zoom appear in the committed top-level order                                          | Electron DOM + unit          | promoted |
+| UP-01    | Desktop workspace ready               | Open Settings > Appearance | Footer has left-aligned settings entry with text; zoom row shows percentage and zoom in / out / reset controls | Electron DOM + unit          | promoted |
 | MP-UI-01 | Default provider settings             | Open Add provider      | Four Zhipu templates grouped; template/custom creation opens persisted detail; outer page scroll works | Electron DOM/geometry + unit | promoted |
 | MP-UI-02 | Custom provider starts with one model | Delete its final model | Empty dashed hint and Add Model action remain visible                                                  | Seeded files + Electron DOM  | promoted |
 

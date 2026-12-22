@@ -8,7 +8,7 @@
 
 | 场景 | 预期与证据 | 当前状态 |
 | --- | --- | --- |
-| 设置、头像菜单、Onboarding 实际应用 | 三个既有 region、ck、previous_ui_mode / ui_mode 正确 | MODE-01 通过 |
+| 设置、Onboarding 实际应用 | 既有 region、ck、previous_ui_mode / ui_mode 正确 | MODE-01 通过 |
 | 同值选择、刷新、引导草稿及关闭 | 不增加事件 | MODE-01 通过 |
 | 引导外/内快捷键，以及其后同值提交 | 模式确实改变但不报，提交同值也不补报；后续菜单事件使用实时旧值 | MODE-01 通过 |
 | 跨窗口广播、异步偏好保存失败重试 | 广播不报、重试同值不重复报 | 本轮未做对应故障/多窗口 E2E，仅核对调用链 |
@@ -36,7 +36,7 @@
 
 | 用户场景 / UI 入口      | 共享实现                                                 | 展示/权威 owner、默认与落点           | 校验 / 提交动作                     | 模式边界 / 隔离不变量                      |
 | ----------------------- | -------------------------------------------------------- | ------------------------------------- | ----------------------------------- | ------------------------------------------ |
-| 设置外观 / 头像菜单切换 | `settingsCodePreview` / `WorkspaceSidebarFooter`         | RaspberryCodeStore；默认 coding；localStorage | setInterfaceMode / 现有广播         | Desktop/Web 共用；不改任务模式、模型或权限 |
+| 设置常规切换 | `settingsPageHelpers`         | RaspberryCodeStore；默认 coding；localStorage | setInterfaceMode / 现有广播         | Desktop/Web 共用；不改任务模式、模型或权限 |
 | 查看命令与文件修改      | `ToolCallBlocks` 四个 renderer                           | 原始 tool 节点，只派生展示            | canToggle/forceOpen、标题与详情过滤 | 不删除原始结果；文件点击仍沿用既有预览     |
 | 思考 / 正式回答         | `ConversationRowView` / `MessageResponse`                | 原始 row；代码预览偏好                | 思考原文展示、forceCodeWrap         | 流式/完成均应用；不写回原文                |
 | 状态 Git 区 / 轮次汇总  | `conversationStatusPanelModel` / `ConversationTurnGroup` | 原始 Git 与任务投影                   | 隐藏 Git model / 汇总               | 不停止 Git 查询或改写仓库                  |

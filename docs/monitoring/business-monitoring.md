@@ -78,30 +78,29 @@ UI store（当前模式唯一 owner）
 
 ### 界面模式切换 `ui_mode_switch`（2026-10-28）
 
-统计用户在以下三个入口**实际应用的模式变化**，不代表所有来源的界面切换总量。
+统计用户在以下入口**实际应用的模式变化**，不代表所有来源的界面切换总量。
 事件使用 `element_name=ui_mode_switch`、`event_type=ck`，位置复用现有 `event_region`：
 
 | 用户入口 | `event_region` | 上报时机 |
 | --- | --- | --- |
-| 用户头像菜单 | `app.profile` | 选择不同模式并应用到 UI store 后 |
 | Settings 常规 | `app.setting` | 选择不同模式并应用到 UI store 后 |
 | Onboarding | `app.onboarding` | 提交引导、实际应用已选择的模式后；点卡片只改草稿，不报 |
 
 `event_extra_detail.previous_ui_mode` 是应用前的模式，`ui_mode` 是应用后的模式，均为字符串。
 沿用 `work`（内部 office）、`code`（内部 coding），只有无法读取可归属模式时才为 `unknown`。
-例如头像菜单从编程切到办公：
+例如设置页从编程切到办公：
 
 ```json
 {
   "element_name": "ui_mode_switch",
-  "event_region": "app.profile",
+  "event_region": "app.setting",
   "event_type": "ck",
   "event_extra_detail": { "previous_ui_mode": "code", "ui_mode": "work" }
 }
 ```
 
 ```text
-三个用户入口 → 操作时读取 UI store 旧值 → 原 setInterfaceMode 命令 → 读取实际新值
+用户入口 → 操作时读取 UI store 旧值 → 原 setInterfaceMode 命令 → 读取实际新值
   ├─ 新旧不同 → 既有 platform 上报通道 → ui_mode_switch
   └─ 新旧相同 → 不上报
 初始化 / 快捷键 / 广播 / 刷新恢复 → 原 store 路径 → 不产生 ui_mode_switch
@@ -110,7 +109,7 @@ UI store（当前模式唯一 owner）
 - UI store 继续是唯一状态 owner，埋点不改变偏好持久化、广播或 Agent 的 `ask_mode`。
   旧值在操作时读取，不能使用上一轮 render 的闭包值。每次不同模式的实际应用报一次。
 - 初始化、刷新恢复、同值重选、跨窗口接收广播不报。快捷键切换（包括引导内的快捷键）
-  本轮明确不在三个入口的统计范围；它会实际改变模式，但不报，也不在之后提交相同模式时补报。
+  本轮明确不在上述入口的统计范围；它会实际改变模式，但不报，也不在之后提交相同模式时补报。
   因此不能用该事件计算所有入口的切换总次数。后续若扩展快捷键，须先定义其来源口径。
 - Onboarding 关闭或只改卡片草稿不报；仅翻到偏好页也不报。提交时模式应用先于异步偏好保存，
   后续保存失败不撤回已发生的切换，重试同值不重报。跳过时沿用原有产品行为：只有实际应用
@@ -118,7 +117,7 @@ UI store（当前模式唯一 owner）
 - 复用平台 reporter 及隐私处理，不新增轮询、事件回放或手机上报通道。手机 Web 仍受原有
   事件白名单限制，不发送此事件；桌面 continuous / 手机 replayable 恢复语义不变。
 
-验收：三个入口的来源、ck 类型及前后值正确；双向切换使用实时旧值；重选、初始化和刷新不报；
+验收：各入口的来源、ck 类型及前后值正确；双向切换使用实时旧值；重选、初始化和刷新不报；
 Onboarding 草稿/关闭不报、实际应用报一次；快捷键在引导外/内都不报，随后保存同值不补报，
 下一次菜单切换使用快捷键改变后的实际旧值。跨窗口广播不重复报、保存失败重试不重复报。
 当前自动化覆盖与未验证项见[界面模式验证](../testing/general-coding-mode-verification.md#界面模式切换埋点验收2026-10-28)。

@@ -84,7 +84,6 @@ import { WindowsTopLeftLogo } from "@/WindowsTopLeftLogo.js";
 
 import { DesktopWindowControls } from "@/DesktopWindowControls.js";
 import { WorkspaceHelpMenuButton } from "@/WorkspaceHelpMenuButton.js";
-import { WorkspaceSidebarFooter } from "@/WorkspaceSidebarFooter.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { cn } from "@/components/lib/utils.js";
 import { useSelectDirectory } from "@/hooks/usePlatform.js";
@@ -1305,20 +1304,6 @@ export function SettingsPage({
                     })}
                   </div>
                 </nav>
-
-                <div className="max-lg:hidden">
-                  <WorkspaceSidebarFooter
-                    theme={theme}
-                    localeMenuValue={localePreference}
-                    onLocaleChange={handleFooterLocaleChange}
-                    onThemeChange={handleFooterThemeChange}
-                    onSettingsButtonClick={onBack}
-                    settingsButtonMode="back"
-                    // 头像菜单是 WorkspaceSidebarFooter 的共享菜单，Settings 场景不能丢失桌面平台能力。
-                    // 之前这里没透传 isDesktop，导致同一个头像菜单在设置页缺少界面缩放入口。
-                    isDesktop={isDesktop}
-                  />
-                </div>
               </div>
             </aside>
 
@@ -1710,6 +1695,7 @@ export function SettingsPage({
                                 setCodePreviewSettings={handleCodePreviewSettingsChange}
                                 theme={theme}
                                 setTheme={(nextTheme) => handleFooterThemeChange(nextTheme)}
+                                isDesktop={Boolean(isDesktop)}
                                 uiFontSizePx={uiFontSizePx}
                                 setUiFontSizePx={(fontSizePx) =>
                                   runUserAction({
