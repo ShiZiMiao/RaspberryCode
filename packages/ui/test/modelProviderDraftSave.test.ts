@@ -7,6 +7,7 @@ import type {
 } from "@/lib/providerSettingsFormTypes.js";
 import {
   resolvePendingProviderDraftSave,
+  resolveProviderLogoUpdate,
   type ProviderDraftValues,
 } from "@/settings/model-provider-section/ProviderDraftSave.js";
 import {
@@ -227,6 +228,52 @@ describe("Provider draft uses formal Provider Config", () => {
       headers: { "x-old": "remove-on-edit" },
     });
     expect(result?.personalConfig.api).toEqual({ type: "openai-chat-completions" });
+  });
+
+  it("图标更新写入 Personal Overlay，并保留未提交的连接草稿", () => {
+    const provider = createProvider();
+    const result = resolveProviderLogoUpdate({
+      provider,
+      draft: createDraft(),
+      logo: { type: "icon", key: "bot" },
+      now: () => 2,
+    });
+
+    expect(result.config.logo).toEqual({ type: "icon", key: "bot" });
+    expect(result.personalConfig.logo).toEqual({ type: "icon", key: "bot" });
+    expect(result.config.access).toMatchObject({ apiKey: "sk-new" });
+    expect(result.personalConfig.api).toMatchObject({
+      type: "openai-chat-completions",
+      baseUrl: "https://new.example.com/v1/chat/completions",
+    });
+  });
+
+  it("恢复默认图标写入 null，不丢失其他 Personal 字段", () => {
+    const provider = createProvider({
+      config: {
+        ...createProvider().config,
+        logo: { type: "url", url: "https://example.com/icon.png" },
+      },
+      personalConfig: {
+        ...createProvider().personalConfig,
+        logo: { type: "url", url: "https://example.com/icon.png" },
+      },
+    });
+    const result = resolveProviderLogoUpdate({
+      provider,
+      draft: {
+        nameValue: "Demo Provider",
+        apiFormat: "anthropic-messages",
+        baseUrlValue: "https://old.example.com/v1",
+        apiKeyValue: "sk-old",
+      },
+      logo: null,
+      now: () => 2,
+    });
+
+    expect(result.config.logo).toBeNull();
+    expect(result.personalConfig.logo).toBeNull();
+    expect(result.personalConfig.access).toEqual({ type: "api-key", apiKey: "sk-old" });
   });
 });
 

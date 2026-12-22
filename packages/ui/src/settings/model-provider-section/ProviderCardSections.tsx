@@ -47,6 +47,7 @@ import {
 import { SortableProviderModelList } from "@/settings/model-provider-section/SortableProviderModelList.js";
 import { useProviderModelDraft } from "@/settings/model-provider-section/useProviderModelDraft.js";
 import { ProviderLogo } from "@/settings/model-provider-section/ProviderLogo.js";
+import { ProviderLogoPicker } from "@/settings/model-provider-section/ProviderLogoPicker.js";
 import type { ProviderConfigObject } from "@raspberrycode/provider";
 
 export {
@@ -70,6 +71,8 @@ export function shouldShowProviderApiFormat(
 export function ProviderCardHeader({
   providerName,
   logo,
+  logoEditable = false,
+  onLogoChange,
   editingName,
   nameValue,
   nameEditable = true,
@@ -85,6 +88,8 @@ export function ProviderCardHeader({
 }: {
   providerName: string;
   logo?: ProviderConfigObject["logo"];
+  logoEditable?: boolean;
+  onLogoChange?: (logo: ProviderConfigObject["logo"]) => void | Promise<void>;
   editingName: boolean;
   nameValue: string;
   nameEditable?: boolean;
@@ -105,7 +110,11 @@ export function ProviderCardHeader({
   return (
     <div className="flex items-center justify-between gap-3" data-testid="model-provider-header">
       <div className="flex min-w-0 items-center gap-2">
-        <ProviderLogo logo={logo} className="size-5" />
+        {logoEditable && onLogoChange ? (
+          <ProviderLogoPicker logo={logo} onChange={onLogoChange} />
+        ) : (
+          <ProviderLogo logo={logo} className="size-5" />
+        )}
         {editingName ? (
           <Input
             {...TECHNICAL_INPUT_ATTRIBUTES}

@@ -141,6 +141,7 @@ export function ModelProviderSectionDetail({
       presetApiKeyUrl={customApiKeyUrl}
       readOnlyEndpoints={false}
       nameEditable
+      logoEditable={!customProvider.templateId}
       onOpenPresetApiKey={
         customApiKeyUrl
           ? () => {

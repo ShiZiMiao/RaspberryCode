@@ -17,7 +17,11 @@ import { useRaspberryCodeIntl } from "@/i18n/IntlProvider.js";
 import { Switch } from "@/components/ui/switch.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { isImeComposingKeyEvent } from "@/lib/imeComposition.js";
-import { resolvePendingProviderDraftSave, type ProviderDraftValues } from "./ProviderDraftSave.js";
+import {
+  resolvePendingProviderDraftSave,
+  resolveProviderLogoUpdate,
+  type ProviderDraftValues,
+} from "./ProviderDraftSave.js";
 import {
   ProviderApiKeySection,
   ProviderCardHeader,
@@ -152,6 +156,7 @@ export function InlineEditableProviderCard({
   onOpenPresetApiKey,
   statusSection,
   nameEditable,
+  logoEditable,
   headerVisible = true,
   headerActionsVisible,
   settingsRevision,
@@ -179,6 +184,7 @@ export function InlineEditableProviderCard({
   onOpenPresetApiKey?: () => void;
   statusSection?: ReactNode;
   nameEditable?: boolean;
+  logoEditable?: boolean;
   headerVisible?: boolean;
   headerActionsVisible?: boolean;
   settingsRevision?: number;
@@ -584,6 +590,21 @@ export function InlineEditableProviderCard({
     [commitPendingDraft, markDraftDirty],
   );
 
+  const handleLogoChange = useCallback(
+    async (logo: ProviderSettingsFormProvider["config"]["logo"]) => {
+      cancelIdleDraftSave();
+      const nextProvider = resolveProviderLogoUpdate({
+        provider,
+        draft: draftRef.current,
+        readOnlyEndpoints,
+        logo,
+        now: Date.now,
+      });
+      await saveProviderWithCleanupGuard(nextProvider);
+    },
+    [cancelIdleDraftSave, provider, readOnlyEndpoints, saveProviderWithCleanupGuard],
+  );
+
   const handleApiKeyBlur = useCallback(() => {
     void commitPendingDraft("api-key-blur").catch(() => undefined);
   }, [commitPendingDraft]);
@@ -755,6 +776,8 @@ export function InlineEditableProviderCard({
         <ProviderCardHeader
           providerName={headerProviderName}
           logo={provider.config.logo}
+          logoEditable={logoEditable}
+          onLogoChange={handleLogoChange}
           editingName={editingName}
           nameValue={nameValue}
           nameEditable={nameEditable}

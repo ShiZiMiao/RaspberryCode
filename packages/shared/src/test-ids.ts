@@ -590,6 +590,20 @@ export const TID_MODEL_PROVIDER_MODEL_INPUT = "model-provider-model-input";
 export const TID_MODEL_PROVIDER_MODEL_DELETE_BUTTON = "model-provider-model-delete-button";
 /** 模型供应商添加模型按钮 */
 export const TID_MODEL_PROVIDER_ADD_MODEL_BUTTON = "model-provider-add-model-button";
+/** 自定义供应商图标选择触发器 */
+export const TID_MODEL_PROVIDER_LOGO_TRIGGER = "model-provider-logo-trigger";
+/** 自定义供应商图标选择浮层 */
+export const TID_MODEL_PROVIDER_LOGO_PICKER = "model-provider-logo-picker";
+/** 自定义供应商内置图标选项（动态后缀为图标 key） */
+export const TID_MODEL_PROVIDER_LOGO_ICON_OPTION = "model-provider-logo-icon-option";
+/** 自定义供应商上传图标按钮 */
+export const TID_MODEL_PROVIDER_LOGO_UPLOAD_BUTTON = "model-provider-logo-upload-button";
+/** 自定义供应商图标 URL 输入框 */
+export const TID_MODEL_PROVIDER_LOGO_URL_INPUT = "model-provider-logo-url-input";
+/** 自定义供应商图标 URL 应用按钮 */
+export const TID_MODEL_PROVIDER_LOGO_URL_APPLY_BUTTON = "model-provider-logo-url-apply-button";
+/** 自定义供应商恢复默认图标按钮 */
+export const TID_MODEL_PROVIDER_LOGO_RESET_BUTTON = "model-provider-logo-reset-button";
 
 // Chat Toolbar
 /** 聊天工具栏模型选择按钮 */

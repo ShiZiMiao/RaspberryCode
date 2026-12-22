@@ -69,13 +69,49 @@ describe("ProviderConfig access / api boundaries", () => {
     expect(effective.validateComplete()).toEqual([]);
   });
 
-  it("接受开放的 Built-in Logo key，拒绝未知 Logo 类型", () => {
+  it("接受内置、通用图标、URL 与 Data URL Logo，并拒绝未知类型", () => {
     expect(
       parseProviderConfig({ logo: { type: "builtin", key: "future-provider-logo" } }).toJSON(),
     ).toEqual({ logo: { type: "builtin", key: "future-provider-logo" } });
-    expect(() =>
-      parseProviderConfig({ logo: { type: "url", url: "https://example.com/logo.svg" } }),
-    ).toThrow();
+    expect(parseProviderConfig({ logo: { type: "icon", key: "bot" } }).toJSON()).toEqual({
+      logo: { type: "icon", key: "bot" },
+    });
+    expect(
+      parseProviderConfig({ logo: { type: "url", url: "https://example.com/logo.svg" } }).toJSON(),
+    ).toEqual({ logo: { type: "url", url: "https://example.com/logo.svg" } });
+    expect(
+      parseProviderConfig({
+        logo: { type: "data", dataUrl: "data:image/png;base64,iVBORw0KGgo=" },
+      }).toJSON(),
+    ).toEqual({ logo: { type: "data", dataUrl: "data:image/png;base64,iVBORw0KGgo=" } });
+    expect(() => parseProviderConfig({ logo: { type: "emoji", key: "🤖" } })).toThrow();
+  });
+
+  it("拒绝非 http(s) Logo URL、非法 Data URL 与超长 Data URL", () => {
+    for (const url of [
+      "javascript:alert(1)",
+      "ftp://example.com/logo.png",
+      "not-a-url",
+      `https://example.com/${"a".repeat(2048)}`,
+    ]) {
+      expect(() => parseProviderConfig({ logo: { type: "url", url } })).toThrow();
+    }
+    for (const dataUrl of [
+      "data:text/plain;base64,aGVsbG8=",
+      "data:image/png,not-base64",
+      "data:image/png;base64,",
+    ]) {
+      expect(() => parseProviderConfig({ logo: { type: "data", dataUrl } })).toThrow();
+    }
+    const oversized = `data:image/png;base64,${"A".repeat(256 * 1024)}`;
+    expect(() => parseProviderConfig({ logo: { type: "data", dataUrl: oversized } })).toThrow();
+  });
+
+  it("Personal Logo 覆盖内置 Logo，null 清除并回退通用图标", () => {
+    const builtin = new ProviderConfig({ logo: { type: "builtin", key: "deepseek" } });
+    const custom = new ProviderConfig({ logo: { type: "icon", key: "bot" } });
+    expect(builtin.overlay(custom).logo).toEqual({ type: "icon", key: "bot" });
+    expect(builtin.overlay(new ProviderConfig({ logo: null })).logo).toBeNull();
   });
 
   it("Provider Config 不接受关闭 Usage 的执行开关", () => {

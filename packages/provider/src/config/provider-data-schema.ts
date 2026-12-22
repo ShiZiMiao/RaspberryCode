@@ -12,9 +12,32 @@ export const providerGroupDataSchema = z.enum([
   "bigmodel-family",
 ]);
 export const providerVisibilityDataSchema = z.enum(["visible", "hidden"]);
-export const providerLogoDataSchema = z
-  .object({ type: z.literal("builtin"), key: z.string().min(1) })
-  .strict();
+export const PROVIDER_LOGO_URL_MAX_LENGTH = 2048;
+export const PROVIDER_LOGO_DATA_URL_MAX_LENGTH = 256 * 1024;
+const providerLogoDataUrlPattern =
+  /^data:image\/(?:png|jpeg|jpg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/u;
+
+export const providerLogoDataSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("builtin"), key: z.string().min(1) }).strict(),
+  z.object({ type: z.literal("icon"), key: z.string().min(1) }).strict(),
+  z
+    .object({
+      type: z.literal("url"),
+      url: z.url({ protocol: /^https?$/ }).max(PROVIDER_LOGO_URL_MAX_LENGTH),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("data"),
+      dataUrl: z
+        .string()
+        .max(PROVIDER_LOGO_DATA_URL_MAX_LENGTH)
+        .refine((value) => providerLogoDataUrlPattern.test(value), {
+          message: "Logo Data URL 必须是受支持的图片格式",
+        }),
+    })
+    .strict(),
+]);
 
 const nonBlankRequiredString = z.string().refine((value) => value.trim().length > 0, {
   message: "必填配置不能为空",

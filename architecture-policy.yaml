@@ -2437,6 +2437,12 @@ exceptions:
     rule: unmanaged-new-file
     paths: [ packages/ui/src/settings/CompactThresholdSetting.tsx ]
     reason: 上下文压缩阈值设置行只编排既有 AppSettings 与 ProviderSettingsView，读写事实源在设置服务与 CLI Runtime；沿用 ProactiveSuggestionsSetting/FileTreeHtmlOpenSetting 模式，接管整个 ui 目录不在本次范围内。
+  - id: custom-provider-logo-picker-unmanaged-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/settings/model-provider-section/ProviderLogoPicker.tsx
+      - packages/ui/src/settings/model-provider-section/providerLogoImage.ts
+    reason: 自定义供应商图标选择器与图片处理辅助只消费既有 ProviderConfig.logo 与设置页保存入口（spec：docs/superpowers/specs/2026-12-22-custom-provider-custom-icon-design.md），不新增状态 owner 或服务接口；沿用 model-provider-section 现有未受管目录，接管整个 ui 目录不在本次范围内。
   - id: request-verification-config-recovery-presentation
     rule: unmanaged-new-file
     paths:

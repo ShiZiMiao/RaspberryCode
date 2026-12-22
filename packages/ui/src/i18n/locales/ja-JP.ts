@@ -3978,6 +3978,32 @@ const jaJP: Record<string, string> = {
   "settings.modelProvider.enableProvider": "プロバイダーを有効にする",
   "settings.modelProvider.disableProvider": "プロバイダーを無効にする",
   "settings.modelProvider.renameProvider": "名前を変更",
+  "settings.modelProvider.logoPicker.trigger": "アイコンを変更",
+  "settings.modelProvider.logoPicker.title": "プロバイダーアイコン",
+  "settings.modelProvider.logoPicker.tab.icons": "内蔵",
+  "settings.modelProvider.logoPicker.tab.upload": "アップロード",
+  "settings.modelProvider.logoPicker.tab.url": "URL",
+  "settings.modelProvider.logoPicker.genericIcons": "汎用アイコン",
+  "settings.modelProvider.logoPicker.brandIcons": "ブランドアイコン",
+  "settings.modelProvider.logoPicker.iconOption": "アイコン {name}",
+  "settings.modelProvider.logoPicker.brandOption": "ブランドアイコン {name}",
+  "settings.modelProvider.logoPicker.uploadAction": "画像を選択",
+  "settings.modelProvider.logoPicker.processing": "処理中…",
+  "settings.modelProvider.logoPicker.uploadHint":
+    "PNG、JPG、WebP、GIF、SVG（最大 5 MB）。ラスター画像は 128×128 に縮小されます。",
+  "settings.modelProvider.logoPicker.urlPlaceholder": "https://example.com/icon.png",
+  "settings.modelProvider.logoPicker.urlApply": "適用",
+  "settings.modelProvider.logoPicker.urlHint": "http または https の画像 URL を使用してください。",
+  "settings.modelProvider.logoPicker.urlInvalid": "有効な http(s) 画像 URL を入力してください",
+  "settings.modelProvider.logoPicker.reset": "デフォルトアイコンに戻す",
+  "settings.modelProvider.logoPicker.saveFailed":
+    "アイコンの保存に失敗しました。もう一度お試しください。",
+  "settings.modelProvider.logoPicker.uploadError.unsupported-type":
+    "PNG、JPG、WebP、GIF、SVG 画像のみ対応しています",
+  "settings.modelProvider.logoPicker.uploadError.too-large":
+    "画像が大きすぎます。より小さいファイルを選択してください。",
+  "settings.modelProvider.logoPicker.uploadError.processing-failed":
+    "画像を処理できませんでした。別の画像をお試しください。",
   "settings.modelProvider.enableCurrentPlan": "現在のプランを有効にする",
   "settings.modelProvider.enableAction": "有効にする",
   "settings.modelProvider.disableAction": "無効にする",

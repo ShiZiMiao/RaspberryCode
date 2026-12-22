@@ -1,4 +1,8 @@
-import { isApiKeyAccess, type ProviderApiType } from "@raspberrycode/provider";
+import {
+  isApiKeyAccess,
+  type ProviderApiType,
+  type ProviderConfigObject,
+} from "@raspberrycode/provider";
 import {
   getProviderFormLabel,
   type ProviderSettingsFormProvider,
@@ -97,5 +101,33 @@ export function resolvePendingProviderDraftSave({
     ...(labelChanged ? { providerName: label || null, providerNameUpdate: label || null } : {}),
     config,
     personalConfig,
+  };
+}
+
+/** 图标是离散选择，立即保存；同时合并尚未提交的连接/名称草稿，避免覆盖用户输入。 */
+export function resolveProviderLogoUpdate({
+  provider,
+  draft,
+  readOnlyEndpoints,
+  logo,
+  now,
+}: {
+  provider: ProviderSettingsFormProvider;
+  draft: ProviderDraftValues;
+  readOnlyEndpoints?: boolean;
+  logo: ProviderConfigObject["logo"];
+  now: () => number;
+}): ProviderSettingsFormProvider {
+  const pending = resolvePendingProviderDraftSave({
+    provider,
+    draft,
+    readOnlyEndpoints,
+    now,
+  });
+  const base = pending ?? provider;
+  return {
+    ...base,
+    config: { ...base.config, logo },
+    personalConfig: { ...base.personalConfig, logo },
   };
 }

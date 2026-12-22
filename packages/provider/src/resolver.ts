@@ -189,7 +189,7 @@ export class ProviderConfigResolver {
       const { api, logo } = template.config;
       if (!api?.type || !api.baseUrl || !logo) continue;
       const key = `${api.type}:${api.baseUrl.replace(/\/+$/, "")}`;
-      if (templateLogos.has(key) && templateLogos.get(key)?.key !== logo.key) {
+      if (templateLogos.has(key) && !isSameProviderLogo(templateLogos.get(key), logo)) {
         templateLogos.set(key, undefined);
       } else if (!templateLogos.has(key)) {
         templateLogos.set(key, logo);
@@ -343,9 +343,21 @@ function uniqueInOrder(modelIds: readonly ModelId[]): readonly ModelId[] {
   });
 }
 
-function resolveProviderOrder(
-  input: ProviderConfigResolverInput,
-): readonly ProviderId[] {
+function isSameProviderLogo(left: ProviderConfig["logo"], right: ProviderConfig["logo"]): boolean {
+  if (left === right) return true;
+  if (!left || !right || left.type !== right.type) return false;
+  switch (left.type) {
+    case "builtin":
+    case "icon":
+      return left.key === (right as typeof left).key;
+    case "url":
+      return left.url === (right as typeof left).url;
+    case "data":
+      return left.dataUrl === (right as typeof left).dataUrl;
+  }
+}
+
+function resolveProviderOrder(input: ProviderConfigResolverInput): readonly ProviderId[] {
   // 排序中立（specs/provider-neutrality.md）：内置声明顺序在前、个人自定义顺序在后，
   // 不按 group 做品牌置顶。account/personal 覆盖进入时已 withoutGroup，
   // group 只用于设置页分组展示，不进入排序。

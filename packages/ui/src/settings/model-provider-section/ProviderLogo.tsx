@@ -1,6 +1,33 @@
 import type { ProviderConfigObject } from "@raspberrycode/provider";
-import { PackageIcon } from "lucide-react";
-import { useState } from "react";
+import {
+  Bot,
+  Box,
+  Brain,
+  Cloud,
+  Code,
+  Compass,
+  Cpu,
+  Database,
+  Flame,
+  Gem,
+  Globe,
+  Heart,
+  Layers,
+  Leaf,
+  Moon,
+  PackageIcon,
+  Puzzle,
+  Rocket,
+  Shield,
+  Sparkles,
+  Star,
+  Sun,
+  Terminal,
+  WandSparkles,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 import { cn } from "@/components/lib/utils.js";
 import { useRaspberryCodeStoreWithDefault } from "@/store/StoreProvider.js";
 import { resolveTheme, type ResolvedTheme } from "@/useTheme.js";
@@ -53,6 +80,49 @@ const BUILTIN_PROVIDER_LOGO_ASSETS: Readonly<Record<string, BuiltinProviderLogoA
   siliconflow: { light: siliconflowLogo },
 };
 
+export const BUILTIN_PROVIDER_LOGO_KEYS = Object.keys(BUILTIN_PROVIDER_LOGO_ASSETS);
+
+export interface ProviderIconOption {
+  readonly key: string;
+  readonly Icon: LucideIcon;
+}
+
+// 通用图标库只负责展示 key 到图标的映射；未知 key 回退通用 Package 图标。
+export const PROVIDER_ICON_LIBRARY: readonly ProviderIconOption[] = [
+  { key: "bot", Icon: Bot },
+  { key: "sparkles", Icon: Sparkles },
+  { key: "brain", Icon: Brain },
+  { key: "cpu", Icon: Cpu },
+  { key: "cloud", Icon: Cloud },
+  { key: "zap", Icon: Zap },
+  { key: "rocket", Icon: Rocket },
+  { key: "star", Icon: Star },
+  { key: "globe", Icon: Globe },
+  { key: "shield", Icon: Shield },
+  { key: "code", Icon: Code },
+  { key: "database", Icon: Database },
+  { key: "layers", Icon: Layers },
+  { key: "box", Icon: Box },
+  { key: "terminal", Icon: Terminal },
+  { key: "wand", Icon: WandSparkles },
+  { key: "flame", Icon: Flame },
+  { key: "leaf", Icon: Leaf },
+  { key: "moon", Icon: Moon },
+  { key: "sun", Icon: Sun },
+  { key: "heart", Icon: Heart },
+  { key: "gem", Icon: Gem },
+  { key: "compass", Icon: Compass },
+  { key: "puzzle", Icon: Puzzle },
+];
+
+const PROVIDER_ICON_BY_KEY = new Map(
+  PROVIDER_ICON_LIBRARY.map((option) => [option.key, option.Icon]),
+);
+
+export function resolveProviderIcon(key: string): LucideIcon | null {
+  return PROVIDER_ICON_BY_KEY.get(key) ?? null;
+}
+
 export function resolveBuiltinProviderLogoAsset(
   logo: ProviderLogoRef | null | undefined,
   theme: ResolvedTheme,
@@ -64,6 +134,30 @@ export function resolveBuiltinProviderLogoAsset(
   return asset ? (theme === "dark" ? (asset.dark ?? asset.light) : asset.light) : null;
 }
 
+export function resolveProviderLogoSource(
+  logo: ProviderLogoRef | null | undefined,
+  theme: ResolvedTheme,
+): string | null {
+  if (!logo) return null;
+  if (logo.type === "builtin") return resolveBuiltinProviderLogoAsset(logo, theme);
+  if (logo.type === "url") return logo.url;
+  if (logo.type === "data") return logo.dataUrl;
+  return null;
+}
+
+function resolveProviderLogoKey(logo: ProviderLogoRef | null | undefined): string {
+  if (!logo) return "";
+  switch (logo.type) {
+    case "builtin":
+    case "icon":
+      return `${logo.type}:${logo.key}`;
+    case "url":
+      return `url:${logo.url}`;
+    case "data":
+      return `data:${logo.dataUrl.length}:${logo.dataUrl.slice(0, 32)}:${logo.dataUrl.slice(-32)}`;
+  }
+}
+
 export function ProviderLogo({
   logo,
   className,
@@ -72,8 +166,19 @@ export function ProviderLogo({
   className?: string;
 }) {
   const theme = useRaspberryCodeStoreWithDefault((state) => state.theme, "dark");
-  const src = resolveBuiltinProviderLogoAsset(logo, resolveTheme(theme));
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const logoKey = resolveProviderLogoKey(logo);
+  useEffect(() => {
+    setFailedSrc(null);
+  }, [logoKey]);
+  if (logo?.type === "icon") {
+    const Icon = resolveProviderIcon(logo.key);
+    if (Icon) {
+      return <Icon className={cn("shrink-0", className)} aria-hidden="true" />;
+    }
+    return <PackageIcon className={cn("shrink-0", className)} aria-hidden="true" />;
+  }
+  const src = resolveProviderLogoSource(logo, resolveTheme(theme));
   if (!src || failedSrc === src) {
     return <PackageIcon className={cn("shrink-0", className)} aria-hidden="true" />;
   }
