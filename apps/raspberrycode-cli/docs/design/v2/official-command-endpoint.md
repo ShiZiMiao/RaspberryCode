@@ -2,7 +2,7 @@
 
 ## Goal
 
-Let the command-line tools shipped in official plugins (today only `raspberrycode-site` from the RaspberryCode Sites plugin) call the RaspberryCode API with the signed-in user's identity, without the tool ever holding a credential.
+Let the command-line tools shipped in official plugins call the RaspberryCode API with the signed-in user's identity, without the tool ever holding a credential. No official plugin currently declares a command route (`OFFICIAL_COMMAND_ROUTES` is empty); the endpoint stays in place as infrastructure for future official plugin commands.
 
 A command runs in the session's Bash. Every process in that session can read its environment, so a RaspberryCode JWT or MaaS JWT placed in the env could be copied by any other command. The agent therefore keeps the credentials and acts as a narrow proxy. The host-side resolution and protocol are specified in `docs/coding-plan/raspberrycode-official-plugin-command-auth-spec.md` at the repository root.
 
@@ -25,7 +25,7 @@ A command runs in the session's Bash. Every process in that session can read its
 - Precedence: the agent's execution overlay always wins over a value already in the request's `env.set`. Both keys are in the sanitized runtime env list, so values inherited from the agent's own parent process are dropped and never reach commands.
 - Requests with `env.base: "empty"` are intentionally clean and get neither key.
 - The endpoint starts listening lazily on the first `envForSession`. If it cannot start, the command still runs without the keys and the warning `raspberrycode_protocol.official_command_endpoint.env_unavailable` is logged.
-- A command that finds either key missing must fail as "not signed in / not inside a RaspberryCode session". `raspberrycode-site` exits with code 2 and error `UNAUTHENTICATED`.
+- A command that finds either key missing must fail as "not signed in / not inside a RaspberryCode session".
 - No config file or CLI flag controls these values; they exist only to hand a session-scoped capability to child processes.
 
 ## Request handling
@@ -40,9 +40,9 @@ command ──Bearer <session token>──▶ endpoint
                                         └▶ stream status, headers, body back
 ```
 
-- The identity request carries the workspace recorded for the token's session, with `workspaceKey = workspaceIdentity || workspacePath`. The host routes the request by this workspace to a workspace the CLI owns, so it must never be the agent process cwd: a shared CLI (`shared-local-tasks`) runs in a directory that is not a workspace, and the host rejects such requests. The workspace only routes and audits the request; the identity is the host's global sign-in, so a session in workspace A can still deploy a stage directory from project B.
+- The identity request carries the workspace recorded for the token's session, with `workspaceKey = workspaceIdentity || workspacePath`. The host routes the request by this workspace to a workspace the CLI owns, so it must never be the agent process cwd: a shared CLI (`shared-local-tasks`) runs in a directory that is not a workspace, and the host rejects such requests. The workspace only routes and audits the request; the identity is the host's global sign-in, so a session in workspace A can still act on resources from project B.
 - When the reverse request throws (the host rejects it, or the transport fails), the port answers `official_auth_unavailable` and logs the warning `raspberrycode_protocol.official_command_endpoint.auth_request_failed` with the error message and `workspaceKey`.
-- Allowed prefixes are `OFFICIAL_COMMAND_ROUTES` in `contract.ts`: only `/api/v1/sites` for plugin `raspberrycode-site`. A prefix matches on a path-segment boundary. The path is normalized by URL parsing first, so `..` segments cannot escape the prefix.
+- Allowed prefixes are `OFFICIAL_COMMAND_ROUTES` in `contract.ts`. The list is currently empty, so every path is rejected; a route entry pairs a path prefix with the official plugin that may use it. A prefix matches on a path-segment boundary. The path is normalized by URL parsing first, so `..` segments cannot escape the prefix.
 - Only `accept`, `content-type` and `content-length` are taken from the command. Identity headers come from the host for every request and are never cached; `X-ZCode-App-Version` is set by the agent. Client-supplied `Authorization`, `Cookie`, `X-Bigmodel-*` and similar headers are dropped.
 - The request body is streamed (`duplex: "half"`) with the original `content-length`. When an HTTP proxy is configured, the proxy fetch buffers the body.
 - Response headers `connection`, `content-encoding`, `content-length`, `keep-alive`, `set-cookie`, `transfer-encoding` are dropped. The body is streamed with backpressure. If the upstream fails midway, the command's connection is destroyed so the command sees an incomplete response.
@@ -57,10 +57,9 @@ command ──Bearer <session token>──▶ endpoint
 ## Known limits
 
 - Workflow and script child runtimes that build their own execution adapters do not get the env.
-- With an HTTP proxy configured, deployment packages are buffered in memory before upload.
+- With an HTTP proxy configured, request bodies are buffered in memory before forwarding.
 
 ## Tests
 
 - `packages/bootstrap/tests/official-command-endpoint/endpoint.test.ts`: per-session tokens and private socket dir; each token asks for identity with its own session's workspace; the port builds `workspaceKey` from identity or path and logs `auth_request_failed` when the host rejects; rejected tokens and paths never reach the host; header replacement and streamed 3 MB upload; 401/2007 mapping; unreachable upstream; close removes the socket; `withOfficialCommandEnv` merge, `base: "empty"` and failure behavior; the auth-headers port request shape.
 - `packages/bootstrap/tests/official-command-endpoint/contract.test.ts`: module manifest and public entrypoint.
-- `packages/raspberrycode-site-plugin/test/raspberrycode-site.test.mjs`: the CLI reads only the two env keys, sends only the session token, maps the `network` error header, and talks HTTP over the socket.

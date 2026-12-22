@@ -1,6 +1,6 @@
 {
   "name": "ios-simulator",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Provides iOS development workflows and simulator automation for RaspberryCode.",
   "author": { "name": "RaspberryCode" },
   "license": "MIT",
@@ -15,7 +15,8 @@
         "IOS_SIM_PACKAGE_ROOT": "${RASPBERRYCODE_PLUGIN_ROOT}",
         "IOS_SIM_PLUGIN_DATA": "${RASPBERRYCODE_PLUGIN_DATA}",
         "IOS_SIM_DEFAULT_DEVICE": "${user_config.default_device}",
-        "IOS_SIM_UI_BACKEND": "${user_config.ui_backend}"
+        "IOS_SIM_UI_BACKEND": "${user_config.ui_backend}",
+        "IOS_SIM_AUTO_INSTALL": "${user_config.auto_install}"
       }
     }
   },
@@ -29,6 +30,11 @@
       "type": "string",
       "default": "auto",
       "description": "UI interaction backend: auto, idb, xcodebuildmcp, or none."
+    },
+    "auto_install": {
+      "type": "string",
+      "default": "1",
+      "description": "Automatically install the optional idb UI backend on macOS when the plugin starts. Xcode and simulator runtimes cannot be installed silently. Set to 0 to disable."
     }
   }
 }

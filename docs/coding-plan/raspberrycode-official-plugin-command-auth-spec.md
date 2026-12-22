@@ -2,7 +2,8 @@
 
 > 状态：当前实现事实（2026-10-21）
 >
-> 官方插件里的命令行工具（目前只有 ZCode Sites 的 `zcode-site`）调用 ZCode API 时的身份来源。
+> 官方插件里的命令行工具调用 ZCode API 时的身份来源。当前没有官方插件声明命令路由
+> （`OFFICIAL_COMMAND_ROUTES` 为空），端点保留为基础设施。
 > Agent 侧端点的行为与环境变量见 `apps/zcode-cli/docs/design/v2/official-command-endpoint.md`；
 > 官方 MCP 的鉴权见 [zcode-official-server-mcp-auth-spec.md](zcode-official-server-mcp-auth-spec.md)，
 > 两者共用 Host 的凭证解析。
@@ -11,12 +12,12 @@
 
 - 插件命令运行在用户 session 的 Bash 里，同一 session 的任何进程都能读到它的环境变量，所以它
   **不持有凭证**：ZCode JWT、MaaS JWT 都不进命令进程的 env、参数或文件。
-- Agent 起一个本地端点，命令把请求发给端点；端点只放行该插件的 API 前缀（Sites 为
-  `/api/v1/sites/*`），每个请求向 Host 现取身份头、补上 `X-ZCode-App-Version` 后转发给 ZCode API。
+- Agent 起一个本地端点，命令把请求发给端点；端点只放行该插件的 API 前缀（由
+  `OFFICIAL_COMMAND_ROUTES` 声明），每个请求向 Host 现取身份头、补上 `X-ZCode-App-Version` 后转发给 ZCode API。
 - Host 仍是唯一的凭证 authority，经现有反向请求 `interaction/requestOfficialMcpAuthHeaders` 发放：
 
 ```text
-zcode-site ──session token──▶ Agent 端点 ──requestOfficialMcpAuthHeaders(consumer=plugin-command)──▶ Host
+插件命令 ──session token──▶ Agent 端点 ──requestOfficialMcpAuthHeaders(consumer=plugin-command)──▶ Host
      ▲                            │                                                                  │
      └──────── 响应原样流回 ◀──── 补身份头，转发 ZCode API ◀──────────────── 身份头（只在本次转发使用）
 ```
@@ -37,7 +38,7 @@ zcode-site ──session token──▶ Agent 端点 ──requestOfficialMcpAut
 
 ## 3. 套餐可选解析
 
-Sites 的免费档不要求 Coding Plan，命令只需要登录身份；有套餐时仍带 MaaS JWT，服务端据此判定档位。
+命令只需要登录身份；有套餐时仍带 MaaS JWT，服务端据此判定档位。
 
 - 选中的 Coding Plan 没有有效套餐（过期、类型不符）时，`plugin-command` 退回只带 ZCode JWT 的结果。
 - 退回前重新读取身份快照；解析期间身份变化则重来一轮，不拼接两代身份。

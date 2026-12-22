@@ -1449,7 +1449,6 @@ const jaJP: Record<string, string> = {
   "sidePane.subagent": "サブエージェント",
   "sidePane.subagentDirectory": "サブエージェント",
   "sidePane.selectionChat": "サイド会話",
-  "sidePane.sites": "サイト",
   "sidePane.workflowRun": "ワークフローの実行",
   "sidePane.workflowDirectory": "ワークフローの実行履歴",
   "sidePane.workflowActor": "ワークフローのサブエージェント",
@@ -1507,7 +1506,6 @@ const jaJP: Record<string, string> = {
   "chat.selections.limit.count": "注釈は最大 8 件まで追加できます。",
   "chat.selections.limit.total": "注釈で引用できるのは合計 16,000 文字までです。",
   "sidePane.launcher.selection-side-conversation": "サイドペインで会話を続けます。",
-  "sidePane.launcher.sites": "サイト、デプロイ、使用状況を表示します。",
   "sidePane.launcher.review": "コードの変更と差分をレビューします。",
   "sidePane.launcher.terminal": "コマンドを実行して出力を確認します。",
   "sidePane.launcher.browser": "Web サイトを閲覧し、アプリをプレビューします。",
@@ -4671,6 +4669,9 @@ const jaJP: Record<string, string> = {
   "settings.plugins.store.manageInstalled": "プラグインを管理",
   "settings.plugins.store.segment.community": "コミュニティ",
   "settings.plugins.store.communityEmpty": "コミュニティプラグインはまだありません",
+  "settings.plugins.store.communityNoMarketplaces":
+    "サードパーティのマーケットプレイスはまだありません。+ をクリックして追加してください。",
+  "settings.plugins.store.communityAddMarketplace": "マーケットプレイスを追加",
   "settings.plugins.store.ui.open": "開く",
   "settings.plugins.store.ui.unsupported":
     "プラグイン UI はローカルのデスクトッププロジェクトでのみ利用できます。",
@@ -4685,8 +4686,7 @@ const jaJP: Record<string, string> = {
   "settings.plugins.store.ui.capability":
     "サイドパネルで開くインタラクティブなインターフェースを提供します。",
   "settings.plugins.store.ui.title": "アプリプラグイン",
-  "settings.plugins.store.segment.public": "公開",
-  "settings.plugins.store.segment.personal": "個人",
+  "settings.plugins.store.segment.official": "公式",
   "settings.plugins.store.featured": "おすすめ",
   "settings.plugins.store.category.developerTools": "開発者ツール",
   "settings.plugins.store.category.productivity": "生産性",
@@ -4759,6 +4759,8 @@ const jaJP: Record<string, string> = {
     "非公式のプラグインマーケットプレイスには、デバイスに損害を与える悪意のあるプラグインが含まれている可能性があります。追加する前に提供元を確認し、対策を講じてください。",
   "settings.plugins.marketplaces.riskAcknowledgement":
     "リスクを理解し、提供元を確認して対策を講じました。",
+  "settings.plugins.marketplaces.recommendedSources": "おすすめのソース",
+  "settings.plugins.marketplaces.zcodeSource": "ZCode プラグイン",
   "settings.plugins.marketplaces.update": "マーケットプレイスを更新",
   "settings.plugins.marketplaces.remove": "マーケットプレイスを削除",
   "settings.plugins.marketplaces.empty": "マーケットプレイスが追加されていません",
@@ -4771,7 +4773,8 @@ const jaJP: Record<string, string> = {
   "settings.plugins.marketplacePlugins.installed": "インストール済み",
   "settings.plugins.marketplace.searchPlaceholder": "プラグイン、スキル、MCP を検索...",
   "settings.plugins.marketplace.recommendTitle": "おすすめ",
-  "settings.plugins.marketplace.claudeCodePlugins": "Claude Code Plugins",
+  "settings.plugins.marketplace.claudeCodePlugins": "Claude",
+  "settings.plugins.marketplace.inlinePlugins": "ローカルプラグイン",
   "settings.plugins.marketplace.catalogLoading": "プラグインを読み込み中…",
   "settings.plugins.marketplace.sourceInfo.label": "「見つける」のソース情報",
   "settings.plugins.marketplace.sourceInfo.title":

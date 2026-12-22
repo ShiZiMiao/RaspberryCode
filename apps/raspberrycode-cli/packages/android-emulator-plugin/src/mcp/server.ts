@@ -4,6 +4,11 @@ import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 import { json, fail, image } from "../lib/result.js";
 import { preflight } from "../providers/preflight.js";
+import {
+  ensureEnvironment,
+  ensureEnvironmentInBackground,
+  environmentInstallState,
+} from "../providers/install.js";
 import { discover, create } from "../providers/project.js";
 import { buildApp, buildAndRun } from "../providers/build.js";
 import { listDevices } from "../providers/device.js";
@@ -45,7 +50,7 @@ const build = {
 
 const server = new McpServer({
   name: "android-emulator",
-  version: "0.1.0",
+  version: "0.2.0",
 });
 
 server.registerTool(
@@ -57,6 +62,21 @@ server.registerTool(
     inputSchema: {},
   },
   async () => guard(async () => json(await preflight())),
+);
+
+server.registerTool(
+  "android_ensure_environment",
+  {
+    title: "Ensure Android Environment",
+    description:
+      "Install the missing Android development environment (JDK, command-line tools, SDK packages, and a default AVD) into the plugin-owned SDK directory. The plugin also runs this automatically in the background on startup.",
+    inputSchema: {},
+  },
+  async () =>
+    guard(async () => {
+      const result = await ensureEnvironment();
+      return json({ ...result, background: environmentInstallState() });
+    }),
 );
 
 server.registerTool(
@@ -353,6 +373,8 @@ server.registerTool(
 );
 
 export async function main(): Promise<void> {
+  // 启动即补齐环境：后台执行，不阻塞 MCP 握手；失败只写 stderr，由 preflight/ensure 工具暴露。
+  ensureEnvironmentInBackground();
   await server.connect(new StdioServerTransport());
 }
 

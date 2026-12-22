@@ -330,13 +330,14 @@ describe("PluginStoreCard restorable built-ins", () => {
     expect(html).toContain("Install");
   });
 
-  it("keeps installed card and detail enablement inside the actions menu", async () => {
+  it("shows installed card enablement as an inline switch and keeps detail enablement in the menu", async () => {
     const item = installedItemWithRuntimeInfo();
     const cardHtml = await renderCard(item, makeActions());
     const detailHtml = await renderDetail(item, makeActions());
 
     expect(cardHtml).toContain('data-testid="plugin-store-item-menu"');
-    expect(cardHtml).not.toContain('data-testid="plugin-store-enabled-switch"');
+    // 商店列表卡片把启用开关外显（与截图设计一致），详情页仍只在操作菜单里提供启用/停用。
+    expect(cardHtml).toContain('data-testid="plugin-store-enabled-switch"');
     expect(detailHtml).not.toContain('data-testid="plugin-store-enabled-switch"');
     expect(detailHtml).toContain('data-testid="plugin-store-item-menu"');
   });

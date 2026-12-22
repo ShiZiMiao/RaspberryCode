@@ -31,15 +31,15 @@ CLI 市场目录 ─────────────────────
 
 列表页与详情页的视觉与交互：
 
-- 列表页：标题与顶栏动作（含插件管理入口）同一行、公开/社区/个人分段与搜索框同一行、
+- 列表页：标题与顶栏动作（含插件管理入口）同一行、官方/社区分段与搜索框同一行、
   Featured 大区 + 按分类区块的双列卡片流，各组默认全部展开，支持手动折叠。
 - 详情页：大 icon + 名称 + 一句话描述、右上「…」与「立即试用」、hero 图内嵌示例提示词
   胶囊、长描述、「MCP 服务器」「技能」等组件分区、「信息」区（开发者/类别/版本/网站/
   隐私政策/服务条款）。
 
-公开与社区分段共同使用官方市场 `raspberrycode-plugins-official`（内置插件 + CDN zip 插件，目录源
-`https://cdn-your-server.example/raspberrycode/official-plugin/marketplace.json`），按发布条目 `publisherType` 区分维护归属；个人分段承载其余一切
-个人来源（claude-plugins-official、用户自加市场、inline）。
+官方分段只承载产品自有官方市场 `raspberrycode-plugins-official`（内置插件 + CDN zip 插件，目录源
+`https://cdn-your-server.example/raspberrycode/official-plugin/marketplace.json`）；社区分段承载其余一切
+第三方来源（ZCode、claude-plugins-official、用户自加市场、inline），并在分段内按市场 tab 切换。
 
 ### 官方市场单一身份与合并合同
 
@@ -93,7 +93,7 @@ client mode、workspace identity 或 replayable 分支；代表性 UI 单测覆�
 | 顶栏「插件 / 技能」双 pill tab                                       | 技能是独立设置区，本期不合并。                                                                                                                                         |
 | 顶栏「本地 / 远程」下拉                                              | 现有 SSH 远程同步入口收进管理已安装视图，不做视图切换。                                                                                                                |
 | 「新建插件」脚手架                                                   | 顶栏 New 按钮本期只直接打开「添加市场源」。                                                                                                                            |
-| 公开/社区/个人分段行右端的筛选/排序图标                              | 语义未定义，分类区块已承担导航，先省略。                                                                                                                               |
+| 官方/社区分段行右端的筛选/排序图标                                   | 语义未定义，分类区块已承担导航，先省略。                                                                                                                               |
 | 评分、下载量、README 渲染                                            | 无数据源。                                                                                                                                                             |
 
 ### Lifecycle E2E 已知缺口
@@ -108,7 +108,7 @@ client mode、workspace identity 或 replayable 分支；代表性 UI 单测覆�
 | 来源 Validate/Diagnose 入口缺失 | 添加来源会做校验，来源管理页只暴露更新和删除                            | 覆盖添加校验、更新和删除，不宣称独立诊断已覆盖 |
 | Inline 插件暴露卸载             | 商店通用菜单会渲染卸载，但 inline 没有 marketplace 安装记录可供正常卸载 | 只覆盖 inline 展示与可用性，不执行卸载         |
 
-### 删除 Personal Source 的已安装插件语义
+### 删除市场源的已安装插件语义
 
 删除来源只移除目录发现与更新关系，不级联删除已经安装的插件、配置或数据。插件进入
 `Orphaned Installed Plugin` 状态后仍保留在市场卡片、详情和管理页，继续支持配置、启停、
@@ -153,7 +153,7 @@ flowchart TD
     判据为 `now - max(lastUpdated, lastAttemptAt) >= 10 分钟`。`lastUpdated` 来自 Host 用户级
     目录持久化；`lastAttemptAt` 是 Renderer 模块内的尝试时间，发起时占位，跨页面重新挂载保留，
     进程重启清零。窗口内的失败、在途请求不因重进页面重复发起；成功的手动刷新会更新持久时间。
-    不新增定时轮询，不自动拉取 `claude-plugins-official` 或个人来源，避免未加载的 GitHub
+    不新增定时轮询，不自动拉取 `claude-plugins-official`、ZCode 或用户添加的市场，避免未加载的 GitHub
     市场每次进入都执行长超时请求。自动刷新不弹发现更新的 toast，沿用现有 loading/错误反馈。
     桌面与 Web 共用此 UI 和服务，不改变 user inventory、workspaceIdentity 或请求路由。
   - **齿轮**：进入**市场源管理**——现有 marketplace source 管理能力换位置（列出已有源：
@@ -182,7 +182,7 @@ flowchart TD
 
 - 与来源分段同一行：分段在左，搜索框右对齐，最大宽度 `max-w-xs`；宽度不足时换到下一行。圆角、放大镜前缀，placeholder「搜索插件」。
 - 中文名称支持无声调全拼和首字母（feishu、fei shu、fs），英文界面也使用 listing 中的中文名。与管理页共用匹配器，不做错字模糊匹配或改变排序。
-- 搜索限定当前来源分段，保留公开、社区、个人切换入口。输入非空时显示该分段的匹配卡片；清空恢复分组和 UI 专区。
+- 搜索限定当前来源分段，保留官方、社区切换入口。输入非空时显示该分段的匹配卡片；清空恢复分组和 UI 专区。
 
 ### 4. 插件管理入口
 
@@ -191,14 +191,15 @@ flowchart TD
 - “浏览全部插件”从管理视图返回市场，保留来源、搜索和管理范围。
 - 更多菜单仅暂停/启用与卸载。升级保留为卡片/管理行/详情上的独立操作；恢复继承放在详情中。
 
-### 5. 公开 / 社区 / 个人分段
+### 5. 官方 / 社区分段
 
-- 默认公开。官方目录中的 external 条目显示在社区；其他个人来源只进入个人，即使自行声明维护归属。
+- 默认官方。官方分段只展示产品自有官方市场 `raspberrycode-plugins-official` 的条目。
+- 社区分段承载全部第三方市场：顶部是市场 tab（ZCode、Claude、用户添加的市场）和「+」添加按钮；选中某个市场后展示该市场的插件。Claude 与 ZCode 是默认启用的第三方市场，不算产品自有 official 市场。
 - 来源、用途分类和 UI 能力互相独立。合法 `ui.surfaces` 发布为 `componentTypes` 中的 `ui`，安装后以实际清单判定。暂停不改变 UI 分类。
 - 各分段的“应用插件”专区与用途分类共用组内展开/收起：默认展示全部，超过 6 个时可手动收起到前 6 个，并在原位置展开。移除“查看全部”和独立 UI 列表，不再需要专区返回入口；手动选择按来源分段保存，搜索及清空搜索不改变该选择。已安装 UI 卡片打开界面，暂停态先成功启用再打开，未安装卡片进入详情或安装。
 - UI 详情显示界面能力和可放大的效果图。桌面本地复用现有会话，其他客户端打开时提示暂不支持；均保留安装管理。
 
-### 6. 公开分段内容
+### 6. 官方分段内容
 
 - **Featured 大区**：名单来自 CDN 目录顶层 `featured: string[]`（按序）。区标题
   "Featured"（i18n）。双列卡片。
@@ -211,20 +212,20 @@ flowchart TD
 - 分类区块的标题 Divider 使用 `surface` 语义色；上下 padding 合计 32px（上、下各
   16px），相邻分类之间形成稳定的 32px 间距。该间距只作用于目录分类，不改变搜索、
   分段控件的布局。
-- 已卸载的**内置插件**（可恢复）正常出现在公开分段，卡片按钮为「安装」（走
+- 已卸载的**内置插件**（可恢复）正常出现在官方分段，卡片按钮为「安装」（走
   `plugins/restoreBuiltin`）。
 - 分类显示名走 i18n 已知映射（如 `productivity` → 生产力/Productivity），
   未知 category 原样展示。
 - 指南类目已并入实用工具，旧 `guides` 目录缓存也归并到 `utilities`。`legal` 显示为
   法律/Legal，沿用有插件才展示区块的规则；当前不新增法律插件。
 
-### 7. 个人分段内容
+### 7. 社区分段内容
 
-- 按市场分组展示各个人来源的候选插件（组标题 = 市场显示名），组间按 `lastUpdated`
-  倒序——最近刷新/添加的市场在最上（添加成功跳转过来第一眼就能看到）；无刷新时间的
-  沉底，同刻或都缺失时按显示名字母序兜底。组内双列卡片，默认全部展开，沿用公开分类相同的手动收起/展开行为。
-- inline 插件与本地目录市场同样成组展示。
-- 推荐区（Recommended）已下线：个人分段不再置顶仓内策展名单。
+- 顶部市场 tab 按默认顺序排列：ZCode、Claude、用户添加的市场；默认源固定在前，自定义源按 `lastUpdated` 倒序，无刷新时间的沉底。末尾是「+」添加市场源按钮。
+- 选中某个市场后，下方按用途分类展示该市场的候选插件；分类区块沿用官方分段相同的手动收起/展开行为。
+- 添加市场成功后自动切到社区并选中新市场；市场被移除或首次进入时回退到第一个第三方市场。
+- inline 插件与本地目录市场同样作为社区市场 tab 展示。
+- 推荐区（Recommended）已下线：社区分段不再置顶仓内策展名单。
 
 ### 8. 卡片
 
@@ -283,7 +284,7 @@ flowchart TD
    沿用现有 `PluginConfigControls` 与 hook 明细渲染，不在主视觉层。有更新且来源仍存在时，
    折叠区上方显示更新提示与按钮；孤立插件不得显示该更新入口。
 
-个人来源插件走同一详情布局，靠降级矩阵自然收敛（通常无 hero/提示词区、字母头像、
+第三方市场插件走同一详情布局，靠降级矩阵自然收敛（通常无 hero/提示词区、字母头像、
 信息区仅剩 manifest 回退出的开发者/网站/版本）。
 
 ## 数据模型与 schema 扩展
@@ -335,7 +336,7 @@ existing catalog after upgrade
 
 | 字段                                     | 层级 | 类型                                   | 用途                                    |
 | ---------------------------------------- | ---- | -------------------------------------- | --------------------------------------- |
-| `featured`                               | 顶层 | `string[]`（插件 name）                | 公开分段 Featured 名单与排序            |
+| `featured`                               | 顶层 | `string[]`（插件 name）                | 官方分段 Featured 名单与排序            |
 | `displayName` / `displayName_i18n`       | 条目 | `string` / `Record<locale,string>`     | 卡片/详情显示名（缺失回退 `name` slug） |
 | `icon`                                   | 条目 | `string`（https URL 或包内相对路径）   | 卡片、已安装条、详情头图标              |
 | `homepage`                               | 条目 | `string`（https URL）                  | 信息区·网站                             |
@@ -360,7 +361,7 @@ existing catalog after upgrade
 - 图片字段：CDN 条目用绝对 https URL；**内置插件**在仓内 `official-plugin-definitions.ts`
   补齐同构 listing 元数据。需要覆盖旧缓存或尚未发布 CDN 素材的官方内置插件，可由共享
   图标解析器按完整官方插件 id 选择客户端打包图标；当前 Documents、PDF、
-  Presentations、Spreadsheets、Image Search 与 Plugin Creator 使用此路径，个人市场同名插件
+  Presentations、Spreadsheets 与 Plugin Creator 使用此路径，第三方市场同名插件
   不得复用。其余 icon/hero 作为打包资源随应用分发（seed 生成 marketplace.json 时写入可解析
   的本地路径）。仅接受 https 与受控本地资源两种来源，其余 scheme 一律丢弃。
 - i18n 取值规则统一：`x_i18n[locale] ?? x`。
@@ -375,7 +376,7 @@ existing catalog after upgrade
 - CLI 读目录时只保留 `cn`、`global` 两个值，并去重。未知值忽略，不报错：以后加新值时，
   旧客户端不会因为一个值读不懂而整页解析失败。
 - 字段缺省、不是数组、过滤后为空：listing 不写 `regions`，表示所有区域都可见。
-- 只要条目带了 `regions` 就过滤，不区分官方市场、社区或个人市场。
+- 只要条目带了 `regions` 就过滤，不区分官方市场或第三方市场。
 - 合成清单（没有 `plugin.json` 时用目录条目生成）时剔除 `regions`，与其他目录层字段相同。
 
 登录区域口径（`resolvePluginLoginRegion`，`packages/ui/src/settings/pluginStoreListing.ts`）：
@@ -414,7 +415,7 @@ credentials(oauth:active_provider) ─ oauthService.getActiveProvider ─ useOAu
 
 - 区域只从 `useOAuth` 的读取状态派生，是唯一数据源，不另外缓存。商店页订阅
   `store.user` 的身份与 `oauthSuccessSeq`，变化时重新读取 `activeProvider`；不用超时或轮询。
-- 过滤范围：商店浏览的全部列表（公开/社区/个人分段、Featured、分类区块、UI 能力专区、搜索），
+- 过滤范围：商店浏览的全部列表（官方/社区分段、Featured、分类区块、UI 能力专区、搜索），
   以及商店页内的详情与营销跳转定位。被隐藏的插件在商店里等同于不存在。
 - 已安装的插件不受影响：条目已安装（`installed` 为真或有运行时信息 `info`）时，浏览列表照常显示；
   「管理已安装」视图不过滤，仍能看到、启停、配置、更新和卸载。
@@ -432,7 +433,7 @@ listing 字段从 adapter 解析层（`PluginMarketplaceEntry`）一路透传：
 - `PluginsOverviewResult` 的 marketplace 记录增加 `featured?: string[]`。
 - **manifest 回退**：CLI 侧在能拿到插件根目录时（已安装/内置/describe 已解析），
   把 plugin.json 的 `author` / `homepage` 也带上；UI 展示时 **listing 优先，manifest 回退**
-  （ADR-0001）。未安装且未 describe 的个人候选没有回退值，正常省略。
+  （ADR-0001）。未安装且未 describe 的第三方候选没有回退值，正常省略。
 
 ### 数据流
 
@@ -451,7 +452,7 @@ sequenceDiagram
     Boot->>Ad: 读 known_marketplaces + 各市场 marketplace.json
     Ad-->>Boot: 目录（含 listing 字段、featured）
     Boot-->>Store: marketplaces / availablePlugins / installedPlugins
-    Store-->>UI: 公开(官方目录) / 个人(其余) 分桶渲染
+    Store-->>UI: 官方(官方市场) / 社区(第三方市场) 分桶渲染
 
     UI->>Svc: 点「安装」 installPlugin(name, marketplace)
     Svc->>Boot: plugins/install
@@ -465,8 +466,8 @@ sequenceDiagram
     Boot-->>UI: 组件「名称 + 描述」/ 诊断降级
 ```
 
-公开/社区/个人分桶规则：官方市场按发布目录 `publisherType` 区分公开与社区，缺省为公开；
-其余（含 `claude-plugins-official`、`inline`、用户自加）→ 个人。
+官方/社区分桶规则：`raspberrycode-plugins-official` → 官方；其余（含 ZCode、
+`claude-plugins-official`、`inline`、用户自加）→ 社区，并在社区内按市场 tab 切换。
 
 ## 降级矩阵
 
@@ -481,7 +482,7 @@ sequenceDiagram
 | `author`                                        | —                                                        | 开发者行：listing → manifest → 省略                       |
 | `requiresPaidPlan`（缺失或非 `true`）           | 卡片标题右侧无编程套餐徽标                               | 详情标题右侧无编程套餐徽标                                |
 | `regions`（缺失、非数组或无可识别值）           | 所有登录区域都显示                                       | 同左                                                      |
-| `featured` 空/缺失                              | 公开分段无 Featured 大区，直接分类区块                   | —                                                         |
+| `featured` 空/缺失                              | 官方分段无 Featured 大区，直接分类区块                   | —                                                         |
 | 图片加载失败                                    | 与缺失同（头像兜底），不出现裂图                         | 同左；hero 加载失败整区按无图处理                         |
 | describe 失败/超时                              | —                                                        | 组件区回退 componentTypes 标签 + 诚实提示（沿用 V1 规则） |
 
@@ -522,17 +523,17 @@ sequenceDiagram
 
 列表页：
 
-- [ ] Settings → 插件 呈现商店页：标题与顶栏动作（含插件管理入口）同一行、无副标题；公开/社区/个人分段与搜索框同一行；卡片流视觉符合设计稿（间距/字号/圆角/双列栅格）。
+- [ ] Settings → 插件 呈现商店页：标题与顶栏动作（含插件管理入口）同一行、无副标题；官方/社区分段与搜索框同一行；卡片流视觉符合设计稿（间距/字号/圆角/双列栅格）。
 - [ ] 统一「插件管理」入口进入市场内管理；「浏览全部插件」返回并保留搜索与分段。
-- [ ] 公开分段仅包含官方市场的官方维护插件，社区分段包含其社区维护插件；Featured、UI 专区与用途分类均限定当前分段，各区默认完整展示并支持手动折叠。
-- [ ] 个人分段按用户添加的市场分组（含兼容市场与 inline），来源自声明不会进入公开或社区。
+- [ ] 官方分段仅包含产品自有官方市场的条目；社区分段顶部有 ZCode、Claude、用户添加的市场 tab 和「+」按钮，选中市场后只展示该市场的插件；Featured、UI 专区与用途分类均限定当前分段，各区默认完整展示并支持手动折叠。
+- [ ] 社区市场 tab 按默认顺序排列，添加市场成功后自动切到社区并选中新市场；来源自声明不会进入官方分段。
 - [ ] 搜索限定当前分段，清空复原；切换到 UI 全部列表和返回保持条件。
 - [ ] 卡片：未安装显示「安装」（含进行中/取消态），已安装显示「…」（启用/暂停、卸载）；卸载有全局影响确认。
 - [ ] 可更新：卡片标题「可更新」角标 + 行内「更新」胶囊、管理已安装视图行内角标与按钮同时出现；无更新或孤立插件三处都不出现。
 - [ ] 全部更新：有可更新插件时「已安装」标题右侧出现「全部更新（N）」，点击后串行更新全部可更新插件；失败不中断并汇总提示；无可更新插件时按钮不出现。
 - [ ] 顶栏：刷新触发全市场 update；齿轮打开市场源管理（更新/校验/删除）；「添加」菜单包含创建插件和添加市场，github/git/URL/本地路径与拖放沿用原能力。
 - [ ] 目录自动刷新：进入商店页自动刷新官方市场且只刷官方市场；10 分钟内重进不再刷新；刷新失败或在飞时重进不重复发起；手动刷新不受节流影响（PLM-LC-018/019）。
-- [ ] 已卸载内置插件出现在公开分段并可恢复安装。
+- [ ] 已卸载内置插件出现在官方分段并可恢复安装。
 - [ ] 按登录区域定向展示：`zai` 登录看不到仅 `cn` 插件；`zai_cn`/`bigmodel` 登录看不到仅 `global` 插件；未标注插件与未登录时全部显示；登录信息读取中或读取失败时只隐藏带 `regions` 的插件；已安装插件不受影响（PLM-REGION-001，`plugins/marketplace/plugin-store-login-region.test.ts`）。
 - [ ] 目录自动刷新：只刷新过期的 RaspberryCode 官方目录；十分钟内重进、失败后重进不重复发起；手动刷新绕过节流（PLM-LC-018/019）。
 
@@ -543,13 +544,13 @@ sequenceDiagram
 - [ ] hero/提示词/信息行按降级矩阵渲染，无裂图、无空区块、无编造字段。
 - [ ] 组件分区按 MCP 服务器/技能/命令/子智能体/Hooks 渲染名称+描述，无单项开关；未安装候选走 `plugins/describe`（loading→内容，失败诚实降级，二开走缓存）。
 - [ ] 信息区：开发者/类别/版本/网站/隐私政策/服务条款，listing 优先 manifest 回退，外链走系统浏览器且仅 https。
-- [ ] 个人来源插件同布局自然降级，不出现官方专属区块的空壳。
+- [ ] 第三方市场插件同布局自然降级，不出现官方专属区块的空壳。
 
 管理视图与横切：
 
 - [ ] 管理视图保留全局/项目范围、插件级启停、配置覆盖与恢复继承、更新 badge、卸载、状态筛选、检查更新、SSH 远程同步入口。
 - [ ] 中英文完整、深浅主题不破、窄视口（web/mobile 宽度)布局不溢出：卡片流降单列、详情页单列自适应。
-- [ ] CDP 截图检查覆盖：列表页（公开/社区/个人/搜索态/折叠展开）、详情页（全量 listing 与降级两态）、管理视图。
+- [ ] CDP 截图检查覆盖：列表页（官方/社区/搜索态/折叠展开）、详情页（全量 listing 与降级两态）、管理视图。
 
 ## 2026-09-16 添加菜单
 
@@ -570,8 +571,8 @@ Agent 保留 `source: missing` / `packageStatus: missing` 的记录作为 User/W
 ### 文档插件默认排序（2026-09-17）
 
 官方完整 ID `pdf`、`presentations`、`spreadsheets`、`documents`（均来自 `raspberrycode-plugins-official`）
-按 PDF → PPT → Excel → Word 排在管理页预置分组前四位。缺少的插件跳过，停用不影响排序，个人来源同名插件不置顶；2026-10-11 已移除市场已安装图标条。
-公开分类及复用其排序的引用选择器，在同一分类内默认按上述顺序优先；服务端显式分类/插件排序仍优先，其余规则保持。
+按 PDF → PPT → Excel → Word 排在管理页预置分组前四位。缺少的插件跳过，停用不影响排序，第三方市场同名插件不置顶；2026-10-11 已移除市场已安装图标条。
+官方分类及复用其排序的引用选择器，在同一分类内默认按上述顺序优先；服务端显式分类/插件排序仍优先，其余规则保持。
 桌面/手机、中英文及深浅主题使用相同顺序。排序仅改变展示，不改安装、启停、配置或原数组。
 
 ### 并发操作的忙碌状态

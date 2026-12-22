@@ -58,8 +58,6 @@ const p0ExemptPaths = [
   // 上游同步工具族：内含品牌反向映射表（从 raspberrycode 还原旧路径以匹配祖先版本），
   // 是工具内部的机械映射，不进入产品运行时。
   /^scripts\/sync\//u,
-  // wire：站点发布网关保留目录名 `.__zcode/`（外部服务端约定，改名即发布失败）
-  /^apps\/raspberrycode-cli\/packages\/raspberrycode-site-plugin\//u,
   // wire：官方命令端点测试建模协议头（X-Zcode-Plan 为服务端读取的头名）
   /^apps\/raspberrycode-cli\/packages\/bootstrap\/tests\/official-command-endpoint\//u,
   // 资源托管例外：预装工具归档恢复使用上游 CDN（用户确认，2026-11-29）。
@@ -101,8 +99,6 @@ const p1AllowedFiles = [
   { path: /^config\/provider\//u, note: "data: 内置供应商接口模板（接入便利，平铺无特权）" },
   { path: /^packages\/ui\/src\/assets\/provider-icons\//u, note: "data: 厂商 logo 资产库（平铺随包）" },
   { path: /^packages\/shared\/src\/channels\.ts$/u, note: "data: 平台渠道声明" },
-  // wire：站点发布网关的保留目录名（外部服务端约定，改名即发布失败）
-  { path: /^apps\/raspberrycode-cli\/packages\/raspberrycode-site-plugin\//u, note: "wire: .__zcode 网关保留目录" },
   // wire：官方命令端点测试建模协议头（X-Zcode-Plan 为服务端读取的头名）
   { path: /^apps\/raspberrycode-cli\/packages\/bootstrap\/tests\/official-command-endpoint\//u, note: "test: wire 头互通夹具" },
 ];

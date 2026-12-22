@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { PluginDiagnostic, PluginManifest, PluginStoreListing } from "@raspberrycode/contracts";
-import { isOfficialMarketplaceId, RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@raspberrycode/contracts";
+import { isReservedMarketplaceId, RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@raspberrycode/contracts";
 import { DEFAULT_PLUGIN_MARKETPLACES, sanitizeRaspberryCodeRuntimeEnv } from "@raspberrycode/shared";
 import { loadPluginMcpServerDefinitions, resolvePluginMcpServers } from "./mcp.js";
 import {
@@ -56,6 +56,8 @@ const CLAUDE_MARKETPLACE_FILE = join(".claude-plugin", "marketplace.json");
 const RASPBERRYCODE_MANIFEST_PATH = join(".raspberrycode-plugin", "plugin.json");
 const CLAUDE_MANIFEST_PATH = join(".claude-plugin", "plugin.json");
 const CODEX_MANIFEST_PATH = join(".codex-plugin", "plugin.json");
+// 上游 ZCode 插件包使用 .zcode-plugin/plugin.json；放在最后，保证同名插件已有清单时行为不变。
+const ZCODE_MANIFEST_PATH = join(".zcode-plugin", "plugin.json");
 const DEFAULT_VERSION = "0.0.0";
 const GIT_CLONE_MAX_ATTEMPTS = 3;
 const GIT_COMMAND_TIMEOUT_MS = 90_000;
@@ -416,9 +418,9 @@ export async function addMarketplace(input: {
       signal: operationSignal,
     });
     throwIfPluginOperationAborted(operationSignal);
-    if (isOfficialMarketplaceId(loaded.manifest.name) && loaded.manifest.name !== input.trustedId) {
+    if (isReservedMarketplaceId(loaded.manifest.name) && loaded.manifest.name !== input.trustedId) {
       throw new Error(
-        `Cannot add a marketplace named "${loaded.manifest.name}": that id is reserved for the official marketplace.`,
+        `Cannot add a marketplace named "${loaded.manifest.name}": that id is reserved for a default marketplace.`,
       );
     }
     if (input.expectedId && loaded.manifest.name !== input.expectedId) {
@@ -2312,7 +2314,12 @@ function findMarketplaceManifestPath(rootPath: string, explicitPath?: string): s
 }
 
 function findPluginManifestPath(rootPath: string): string | null {
-  for (const candidate of [RASPBERRYCODE_MANIFEST_PATH, CLAUDE_MANIFEST_PATH, CODEX_MANIFEST_PATH]) {
+  for (const candidate of [
+    RASPBERRYCODE_MANIFEST_PATH,
+    CLAUDE_MANIFEST_PATH,
+    CODEX_MANIFEST_PATH,
+    ZCODE_MANIFEST_PATH,
+  ]) {
     const path = join(rootPath, candidate);
     if (fileExists(path)) return path;
   }

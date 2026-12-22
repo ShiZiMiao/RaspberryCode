@@ -57,6 +57,9 @@ export function WorkspaceHelpMenuButton({
     void platform.executeDesktopCommand(DesktopCommandIds.ShowAbout);
   };
 
+  // 漏洞入口未配置时不能渲染分隔线，否则桌面菜单顶部会多出一条悬空白线。
+  const showVulnerabilityItem = vulnerabilityReportLoading || Boolean(vulnerabilityReportUrl);
+
   const handleCopyDeviceMid = async () => {
     try {
       const deviceMid = platform.getDeviceId();
@@ -95,7 +98,7 @@ export function WorkspaceHelpMenuButton({
         align="end"
         className="min-w-0 w-max [&_[data-slot=dropdown-menu-item]]:pr-6"
       >
-        {vulnerabilityReportLoading || vulnerabilityReportUrl ? (
+        {showVulnerabilityItem ? (
           <DropdownMenuItem
             disabled={vulnerabilityReportLoading}
             aria-busy={vulnerabilityReportLoading}
@@ -113,7 +116,7 @@ export function WorkspaceHelpMenuButton({
             资源管理器只能从这里进；Web 端没有该窗口，不渲染。 */}
         {isDesktop ? (
           <>
-            <DropdownMenuSeparator />
+            {showVulnerabilityItem ? <DropdownMenuSeparator /> : null}
             {/* 独立导出入口曾被移除；复用原菜单动作，保持打包、系统定位与提示一致。 */}
             <DropdownMenuItem onSelect={helpMenuActions.exportLogs}>
               <DownloadIcon className="size-4" />

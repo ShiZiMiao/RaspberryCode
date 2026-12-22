@@ -258,7 +258,8 @@ describe("pluginManagementStore", () => {
       plugins: state.plugins,
       restorableBuiltins: state.restorableBuiltins,
     });
-    expect(listPlugins).toHaveBeenCalledTimes(2);
+    // list 与 overview 并行请求，overview 失败时不再补发第二次 list。
+    expect(listPlugins).toHaveBeenCalledTimes(1);
     expect(state.marketplaceAvailabilityKnown).toBe(false);
     expect(item).toMatchObject({
       id: "personal@personal-market",

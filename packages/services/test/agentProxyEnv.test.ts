@@ -176,7 +176,7 @@ describe("official MCP trust: host and agent must agree on the RaspberryCode API
     registry: ReturnType<typeof createOfficialMcpTrustedOriginRegistry>,
     origin: string,
   ) {
-    return (await registry.isTrusted({ mcpKey: "image_search", origin, pluginId: PLUGIN_ID }))
+    return (await registry.isTrusted({ mcpKey: "documents", origin, pluginId: PLUGIN_ID }))
       .trusted;
   }
 

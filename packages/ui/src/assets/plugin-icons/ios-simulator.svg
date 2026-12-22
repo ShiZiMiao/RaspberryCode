@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="ios-body" x1="34" y1="14" x2="94" y2="114" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5AC8FA"/>
+      <stop offset="1" stop-color="#0A84FF"/>
+    </linearGradient>
+  </defs>
+  <rect x="34" y="14" width="60" height="100" rx="16" fill="url(#ios-body)"/>
+  <rect x="41" y="21" width="46" height="86" rx="11" fill="#FFFFFF" fill-opacity="0.94"/>
+  <rect x="54" y="26" width="20" height="6" rx="3" fill="#0A84FF" fill-opacity="0.5"/>
+  <rect x="52" y="98" width="24" height="4" rx="2" fill="#0A84FF" fill-opacity="0.4"/>
+</svg>

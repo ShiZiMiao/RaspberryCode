@@ -48,7 +48,7 @@ function createHarness(
 }
 
 const BASE_REQUEST = {
-  mcpKey: "image-search",
+  mcpKey: "documents",
   pluginId: "raspberrycode-tools@raspberrycode-plugins-official",
   targetOrigin: "https://mcp.raspberrycode.example",
 };
@@ -82,7 +82,7 @@ describe("official mcp auth headers port", () => {
     expect(requestClient).toHaveBeenCalledWith(
       raspberrycodeProtocolMethods.interactionRequestOfficialMcpAuthHeaders,
       expect.objectContaining({
-        mcpKey: "image-search",
+        mcpKey: "documents",
         pluginId: "raspberrycode-tools@raspberrycode-plugins-official",
         targetOrigin: "https://mcp.raspberrycode.example",
       }),

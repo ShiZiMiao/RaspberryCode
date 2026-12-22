@@ -168,7 +168,7 @@ Anthropic Claude Marketplace，并按目录中的固定 SHA 安装 `aikido`。Ma
 
 PLM-LC-018/019/020：`plugins/marketplace/plugin-localization-creator.test.ts`，pending、未执行、未人工审核。单测补充异步目标失效、完整 ID 隔离、缺失/禁用 creator；不作为真实手机或 SSH 端到端证据。
 
-2026-09-16 补充：公开分类与个人市场分组默认全部展开，保留手动收起/展开。PLM-LC-001 的断言同步；plugin-localization-creator E2E 增加 8→6→8 张卡片回归，公开/个人与中英组合由组件交互单测覆盖。
+2026-09-16 补充：官方分类与社区市场分组默认全部展开，保留手动收起/展开。PLM-LC-001 的断言同步；plugin-localization-creator E2E 增加 8→6→8 张卡片回归，官方/社区与中英组合由组件交互单测覆盖。
 
 ## PLM-MISSING-CONFIG
 
@@ -184,7 +184,7 @@ PLM-LC-018/019/020：`plugins/marketplace/plugin-localization-creator.test.ts`�
 ## PLM-DOCUMENT-ORDER（2026-09-17）
 
 默认官方文档插件按 PDF、PPT、Excel、Word 排序。浏览器用例覆盖商店分类和已安装图标条，
-桌面/手机 × 中英文 × 深浅主题；预置管理分组、停用、缺项、个人同名隔离及服务端排序优先由单测覆盖。
+桌面/手机 × 中英文 × 深浅主题；预置管理分组、停用、缺项、第三方市场同名隔离及服务端排序优先由单测覆盖。
 入口：`packages/ui/test/browser/manual-review/pending/plugin-store-mode-order.test.mjs`。
 此用例属于浏览器展示验证，不作为 Electron 安装生命周期或正式 CI 准入证据。
 
@@ -192,7 +192,7 @@ PLM-LC-018/019/020：`plugins/marketplace/plugin-localization-creator.test.ts`�
 
 官方创建器本地图标贯穿商店、`@` 候选、Composer 标签与 Session 消息投影。
 `plugin-picker-order.test.mjs` 的 `PLUGIN-CREATOR-ICON` 用例覆盖 catalog 无远端 icon 时打开候选并插入标签，
-1200/390、中英、深浅主题；Session 消息及个人市场同名隔离由 `retired:packages/ui/test/pluginCreatorMentionIcon.test.ts` 覆盖。（retired: 为退役历史证据，不计现行覆盖。）
+1200/390、中英、深浅主题；Session 消息及第三方市场同名隔离由 `retired:packages/ui/test/pluginCreatorMentionIcon.test.ts` 覆盖。（retired: 为退役历史证据，不计现行覆盖。）
 状态为 manual-review，不自动转正；不向真实模型发送测试消息。
 
 ## Agent 插件发现新增候选
@@ -207,7 +207,7 @@ case-local replay 验证 Agent 工具执行 -> 官方目录 -> 确认卡片 -> �
 
 ## 插件市场交互与分类（2026-10-12）
 
-- 2026-10-15 应用插件组内展开回归：`plugin-store-mode-order.test.mjs` 的 `PLM-UI-GROUP` 覆盖公开/社区/个人、默认展示 8 张、原位 8→6→8、其他分类保留、搜索清空和来源往返保留手动选择、键盘操作及宽窄视口的中英/深浅主题。此项为真实浏览器组件交互验证，不代表真实手机远控或 Electron 安装生命周期验证；继续保留 manual-review/pending。
+- 2026-10-15 应用插件组内展开回归：`plugin-store-mode-order.test.mjs` 的 `PLM-UI-GROUP` 覆盖官方/社区、默认展示 8 张、原位 8→6→8、其他分类保留、搜索清空和来源往返保留手动选择、键盘操作及宽窄视口的中英/深浅主题。此项为真实浏览器组件交互验证，不代表真实手机远控或 Electron 安装生命周期验证；继续保留 manual-review/pending。
 
 - PLM-LC-001/002：`plugin-management-discovery-presentation.test.ts` 在 macOS Electron 通过，run `desktop-e2e-20261011-170738-518`。覆盖分段搜索、展开/折叠、卡片详情、市场内管理往返与宽窄视口展示。
 - PLM-UI-001：`plugin-management-ui-market.test.ts` 在 macOS Electron 中通过，run `desktop-e2e-20261011-170634-701`。覆盖真实安装、已有会话打开 MCP 资源、沙箱握手、关闭不卸载、Side Pane 市场内管理、项目暂停与全局/另一项目隔离、启用后打开、恢复继承和取消/确认卸载。Fixture 静态校验通过；保留 manual-review/pending，不自动晋级。
@@ -325,7 +325,7 @@ React 面板等待连接后自动运行、无错误闪现和重复实例。2026-
 ## PLM-CONCURRENT-INSTALL：并发安装忙碌态
 
 - 浏览器候选：`packages/ui/test/browser/manual-review/pending/plugin-concurrent-install.test.mjs`。真实 store 和安装按钮，390/1200px × 中英文 × 深浅主题共 8 组通过；旧实现 8 组均在第二次安装清掉第一次忙碌态处失败。日志和截图写入系统临时目录的 `raspberrycode-plugin-concurrent-install/`。
-- 桌面正式用例：`plugins/installation/plugin-concurrent-install.test.ts`。macOS Electron + 真实 CLI，个人来源本地 HTTP 下载响应门验证两项同时安装中、第一项失败不清理第二项、两项失败后均可重试；运行 `desktop-e2e-20261015143344848-p62610-27dafbf8f737df99` 通过。截图位于 `.e2e-artifacts/plugin-management/plm-concurrent-install/both-pending.png`。
+- 桌面正式用例：`plugins/installation/plugin-concurrent-install.test.ts`。macOS Electron + 真实 CLI，第三方来源本地 HTTP 下载响应门验证两项同时安装中、第一项失败不清理第二项、两项失败后均可重试；运行 `desktop-e2e-20261015143344848-p62610-27dafbf8f737df99` 通过。截图位于 `.e2e-artifacts/plugin-management/plm-concurrent-install/both-pending.png`。
 - 离线执行：`RASPBERRYCODE_E2E_MANUAL_REVIEW=1 E2E_PROVIDER_HTTP_MODE=replay E2E_PROVIDER_REPLAY_FIXTURE_PATH=packages/desktop/test/e2e/fixtures/upstream/common.json pnpm --filter @raspberrycode/desktop test:e2e -- --spec './test/e2e/plugins/installation/plugin-concurrent-install.test.ts'`。
 - PLM-DETAIL-DURING-INSTALL：同一桌面用例中，A 下载被响应门挂起、B 排在 A 后面时打开本地插件详情，组件区 30 秒内渲染技能，返回后两项仍为安装中。修复后运行 `desktop-e2e-20261019044431890-p93406-b0458048236a975f` 通过，截图 `.e2e-artifacts/plugin-management/plm-detail-during-install/detail-loaded.png`；还原 CLI 修复后运行 `desktop-e2e-20261019044633752-p3203-b44c097feed8ea0d` 在组件区等待处失败。
 - 新建右侧标签页骨架屏（list/overview 排队）：同一桌面用例在 A 下载挂起、B 排队时经桌面服务链路请求 `listPlugins` 与 `getPluginsOverview`，要求 10 秒内返回。修复后运行 `desktop-e2e-20261019062945458-p57938-d3a0c643c27817e2` 通过；只还原 transport 的 list/overview 立即派发后，运行 `desktop-e2e-20261019063058281-p64564-98a2c55f0e022488` 在该步失败（`plugins/list and plugins/overview waited for the install`）。现场证据：dev 日志 `listPlugins`/`getPluginsOverview` 耗时 14569 ms，在第二次安装结束 1.4 秒后才返回。

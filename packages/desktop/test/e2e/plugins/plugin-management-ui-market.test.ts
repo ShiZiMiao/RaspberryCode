@@ -28,6 +28,7 @@ import {
 } from "#e2e/helpers/v4-conversation";
 import {
   PLUGIN_LIFECYCLE_ID,
+  PLUGIN_LIFECYCLE_MARKETPLACE_ID,
   addLifecycleMarketplaceThroughUi,
   capturePluginManualReview,
   clickPluginControl,
@@ -39,6 +40,7 @@ import {
   openPluginSettings,
   requirePluginManualReview,
   removeLifecyclePluginPayload,
+  selectCommunityMarketplaceThroughUi,
   setPluginEnabledThroughUi,
   uninstallPluginThroughUi,
   waitForPluginControl,
@@ -104,7 +106,7 @@ describe("PLM-UI-001 UI 插件市场与项目配置", () => {
       await addLifecycleMarketplaceThroughUi(fixture);
       await clickPluginControl("plugin-store-segment-community");
       await step("02-market-community");
-      await clickPluginControl("plugin-store-segment-personal");
+      await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
       await waitForPluginControl("plugin-store-ui-section");
       await step("03-market-personal-ui-section");
       // 缺失源包必须保留可重试错误，不能伪装成已安装或打开 UI。
@@ -154,7 +156,7 @@ describe("PLM-UI-001 UI 插件市场与项目配置", () => {
           await clickPluginControl("side-pane-plugin-market");
         }
         await waitForPluginControl("plugin-store-root");
-        await clickPluginControl("plugin-store-segment-personal");
+        await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
         await waitForPluginControl("plugin-store-open-ui", { pluginId: PLUGIN_LIFECYCLE_ID });
       };
       const selectMainWorkspaceScope = async () => {
@@ -208,7 +210,7 @@ describe("PLM-UI-001 UI 插件市场与项目配置", () => {
       // 不发送首轮消息，直接从主导航打开插件，保留原输入。
       await setV4ComposerText("unsent draft text");
       await openPluginSettings();
-      await clickPluginControl("plugin-store-segment-personal");
+      await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
       await waitForPluginControl("plugin-store-open-ui", { pluginId: PLUGIN_LIFECYCLE_ID });
       await clickPluginControl("plugin-store-open-ui", { pluginId: PLUGIN_LIFECYCLE_ID });
       await waitForSandboxReady();
@@ -379,7 +381,7 @@ describe("PLM-UI-001 UI 插件市场与项目配置", () => {
       await browser.$('[data-testid="plugin-ui-model-context-chip"]').waitForDisplayed();
       // 离开再回到草稿不应创建新 guest；首发提升继续使用原页面。
       await openPluginSettings();
-      await clickPluginControl("plugin-store-segment-personal");
+      await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
       await clickPluginControl("plugin-store-open-ui", { pluginId: PLUGIN_LIFECYCLE_ID });
       await waitForSandboxReady();
       await waitForV4Pane((snapshot) => snapshot.sessionId === "draft", "市场没有返回根草稿");
@@ -460,7 +462,7 @@ describe("PLM-UI-001 UI 插件市场与项目配置", () => {
         });
         try {
           await openPluginSettings();
-          await clickPluginControl("plugin-store-segment-personal");
+          await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
           await clickPluginControl("plugin-store-open-ui", { pluginId: PLUGIN_LIFECYCLE_ID });
           await browser.waitUntil(
             () => browser.execute(() => Boolean(window.__draftPluginUiCreateGate?.count)),
@@ -563,7 +565,7 @@ describe("PLM-UI-001 UI 插件市场与项目配置", () => {
       await browser.$('[data-testid="plugin-store-manage-back"]').scrollIntoView();
       await step("12-project-override");
       await clickPluginControl("plugin-store-manage-back");
-      await clickPluginControl("plugin-store-segment-personal");
+      await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
       await openCardDetail();
       expect(
         (await getPluginList()).plugins.find((plugin) => plugin.id === PLUGIN_LIFECYCLE_ID)
@@ -608,7 +610,7 @@ describe("PLM-UI-001 UI 插件市场与项目配置", () => {
       // 有项目覆盖时市场开关不改变生效视图，只能按 User 视图确认写入完成。
       const setUserEnabledThroughSidePaneMarket = async (enabled: boolean) => {
         await clickPluginControl("plugin-store-manage-back");
-        await clickPluginControl("plugin-store-segment-personal");
+        await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
         await clickPluginControl("plugin-store-enabled-switch", { pluginId: PLUGIN_LIFECYCLE_ID });
         await browser.waitUntil(
           async () =>

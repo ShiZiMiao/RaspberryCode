@@ -853,13 +853,6 @@ test("allows skill-only official plugins when SEA runtime assets are required", 
       "packages/raspberrycode-guide-plugin/skills/raspberrycode-configuration-guide/SKILL.md",
       "",
     );
-    await writeTestFile(root, "packages/raspberrycode-site-plugin/.raspberrycode-plugin/plugin.json", "{}");
-    await writeTestFile(root, "packages/raspberrycode-site-plugin/scripts/raspberrycode-site.mjs", "");
-    await writeTestFile(root, "packages/raspberrycode-site-plugin/skills/site-deploy/SKILL.md", "");
-    await writeTestFile(root, "packages/raspberrycode-site-plugin/scripts/stage.mjs", "");
-    // 0.4.0 起带 Sites 面板：插件自己构建的 server 与面板页面是必需运行时产物。
-    await writeTestFile(root, "packages/raspberrycode-site-plugin/dist/server.mjs", "");
-    await writeTestFile(root, "packages/raspberrycode-site-plugin/dist/ui/panel.html", "");
 
     const { manifest } = await collectSeaOfficialPluginAssets({
       requireRuntime: true,
@@ -1272,8 +1265,6 @@ async function writeDocumentPluginFixtures(root) {
       await writeTestFile(root, `packages/${name}-plugin/${runtimePath}`, "");
     }
   }
-  await writeTestFile(root, "packages/image-search-plugin/.raspberrycode-plugin/plugin.json", "{}");
-  await writeTestFile(root, "packages/image-search-plugin/.mcp.json", "{}");
 }
 
 async function writeVisualizePluginFixture(root) {

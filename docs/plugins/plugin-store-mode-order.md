@@ -2,7 +2,7 @@
 
 ## 功能与边界
 
-市场排序范围限定公开分段的分类区块；后续确认输入框 @ / + 复用同一配置（见文末）。按头像菜单的界面模式选择 Code / Work 排序。
+市场排序范围限定官方分段的分类区块；后续确认输入框 @ / + 复用同一配置（见文末）。按头像菜单的界面模式选择 Code / Work 排序。
 `interfaceMode=coding` 对应 `code`，`interfaceMode=general` 对应 `work`，继续使用现有
 Zustand、本地偏好及窗口广播机制。分类归属仍来自 marketplace listing.category。
 
@@ -13,7 +13,7 @@ Zustand、本地偏好及窗口广播机制。分类归属仍来自 marketplace 
 - 有序列表中重复项取首次、两端空白 trim；不存在的分类或插件忽略。
   `pluginOrder` 的键使用准确 category slug，插件使用完整 ID 精确匹配。
 - 单个模式无效或缺失时该模式回退默认，不继承另一个模式。空数组表示使用默认顺序。
-- 市场 Featured、个人分段、全局搜索、已安装条的排序不受影响；管理已安装、安装/启停/运行时不变。单独退出展示的恢复插件见下方专节。
+- 市场 Featured、社区分段、全局搜索、已安装条的排序不受影响；管理已安装、安装/启停/运行时不变。单独退出展示的恢复插件见下方专节。
 - 每分类默认显示 6 项，折叠预览与展开列表都使用同一份排序结果。
 
 ### 分类调整（2026-09-15）
@@ -95,9 +95,9 @@ raspberrycode-server 已支持 `ClientConfigItem.Value:any`，Nacos 更新解析
 
 | UI 场景               | 入口/共享实现                                                | 显示 owner / 默认源              | 校验与提交            | 权威/持久化           | 模式及隔离                            |
 | --------------------- | ------------------------------------------------------------ | -------------------------------- | --------------------- | --------------------- | ------------------------------------- |
-| 公开分类浏览/展开     | PluginStorePage → PluginStoreListView → groupItemsByCategory | hook 配置投影 / 旧排序           | 服务 schema；只读     | Nacos / Host 内存缓存 | desktop/web/mobile 共用，不改插件状态 |
+| 官方分类浏览/展开     | PluginStorePage → PluginStoreListView → groupItemsByCategory | hook 配置投影 / 旧排序           | 服务 schema；只读     | Nacos / Host 内存缓存 | desktop/web/mobile 共用，不改插件状态 |
 | 界面模式菜单          | 原有 interfaceMode 设置                                      | Zustand / normalizeInterfaceMode | 原有 setInterfaceMode | 本地偏好及窗口广播    | coding/general 映射 code/work         |
-| 精选/个人/搜索/已安装 | 同一 ListView 的各自 selector                                | 原有目录/安装态                  | 无新增动作            | 原有来源              | 排序完全隔离                          |
+| 精选/社区/搜索/已安装 | 同一 ListView 的各自 selector                                | 原有目录/安装态                  | 无新增动作            | 原有来源              | 排序完全隔离                          |
 
 共享的是列表组件、配置来源与目录；各入口的筛选、排序和安装动作保留原有语义。
 
@@ -106,18 +106,18 @@ raspberrycode-server 已支持 `ClientConfigItem.Value:any`，Nacos 更新解析
 | must-inspect   | 服务配置 → hook → 分类排序     | ClientConfigService.getSnapshot、PluginStorePage、groupItemsByCategory |
 | must-inspect   | interfaceMode → 排序规则选择   | useIsGeneralMode、StoreProvider                                        |
 | should-inspect | 排序 → 折叠前 6 项及其余项     | PluginStoreListView                                                    |
-| invariant-only | 搜索/精选/个人/已安装 selector | pluginStoreListing、PluginStoreListView                                |
+| invariant-only | 搜索/精选/社区/已安装 selector | pluginStoreListing、PluginStoreListView                                |
 | invariant-only | 安装/运行时/workspace 隔离     | 不改管理服务或 Agent 协议                                              |
 | evidence-only  | schema、服务、排序和浏览器测试 | 下方覆盖表                                                             |
 
 CodeGraph：两个工作区均无 `.codegraph/`，按约定跳过索引，以 rg 定位实际调用方。
 静态追踪深度 2：Page → ListView → groupItemsByCategory；service → provider → client/configs。
-图谱漂移：已有 interface-mode 能力缺少公开商店排序语义；本次补充明确的 capability 与代码种子。
+图谱漂移：已有 interface-mode 能力缺少官方商店排序语义；本次补充明确的 capability 与代码种子。
 状态提交仅发生于原有界面模式设置；排序配置不写本地偏好、插件目录或任务。
 
 ## 决策与覆盖交接
 
-用户已确认两项边界：公开分类限定；未配置项追加且 other 可显式排序。无待定产品问题。
+用户已确认两项边界：官方分类限定；未配置项追加且 other 可显式排序。无待定产品问题。
 主要维度：code/work × 有效/缺失/无效配置 × 初次/切换/刷新 × 展开/折叠。
 平台/主题/语言作代表组合验证，未修改会话交付及插件生命周期，剪枝其笛卡尔积。
 
@@ -129,9 +129,9 @@ CodeGraph：两个工作区均无 `.codegraph/`，按约定跳过索引，以 rg
 | PSO-04 | 配置未返回/网络失败 → 浏览 → 目录可见；刷新失败保留旧投影                | hook + 服务测试   |
 | PSO-05 | 两服务或较旧请求迟到 → 切换服务/刷新 → 不覆盖新结果                      | hook 测试         |
 | PSO-06 | 超过 6 项 → 展开/收起 → 全部项按统一顺序且展开状态保持                   | 浏览器            |
-| PSO-07 | 同页精选/个人/搜索/已安装 → 切模式 → 原有排序不变                        | 浏览器/已有单测   |
+| PSO-07 | 同页精选/社区/搜索/已安装 → 切模式 → 原有排序不变                        | 浏览器/已有单测   |
 | PSO-08 | Nacos 双模式嵌套数组 → 解析/覆盖/JSON 序列化 → 两级数组顺序原样保留      | Go 测试           |
-| PSO-09 | 官方恢复插件已安装且被精选 → 两种模式浏览和搜索 → 所有市场入口隐藏，个人同名插件保留 | 浏览器 + 真实 dev |
+| PSO-09 | 官方恢复插件已安装且被精选 → 两种模式浏览和搜索 → 所有市场入口隐藏，第三方市场同名插件保留 | 浏览器 + 真实 dev |
 
 浏览器用例放 `packages/ui/test/browser/manual-review/pending/plugin-store-mode-order.*`，
 使用真实 ListView、hook 和界面模式 Zustand，注入有限服务响应；不依赖模型或线上配置。
@@ -140,9 +140,9 @@ CodeGraph：两个工作区均无 `.codegraph/`，按约定跳过索引，以 rg
 ## 恢复旧版会话插件退出市场展示
 
 - `restore-legacy-sessions@raspberrycode-plugins-official` 不再出现在商店精选、分类（含展开）、搜索及已安装快捷条中；Code / Work、桌面与手机 Web 使用同一规则。
-- 由共享 `PluginStoreListView` 在分类、精选、搜索等派生前统一过滤完整插件 ID，旧目录缓存或服务端精选名单不能使其重新出现；个人来源的同名插件不受影响。
+- 由共享 `PluginStoreListView` 在分类、精选、搜索等派生前统一过滤完整插件 ID，旧目录缓存或服务端精选名单不能使其重新出现；第三方市场的同名插件不受影响。
 - 本次仅移除市场展示入口，保留插件包、已安装状态与插件管理页，避免隐藏入口导致已有安装无法管理。排序配置不承担上下架职责，当前下发配置未引用该插件，无需改动 Nacos。
-- 浏览器回归覆盖官方插件已安装且被列入精选、两种模式、搜索和个人来源同名插件。
+- 浏览器回归覆盖官方插件已安装且被列入精选、两种模式、搜索和第三方市场同名插件。
 - 2026-09-15 两组浏览器用例通过（1200px/en-US/light、390px/zh-CN/dark）；真实 Electron dev 通过头像菜单切换两种模式，市场条目与该插件搜索结果均为零。typecheck、lint（43 条既有警告、0 错误）、架构检查通过。
 
 ## 本次验证记录
@@ -168,7 +168,7 @@ CodeGraph：两个工作区均无 `.codegraph/`，按约定跳过索引，以 rg
 
 ## 输入框 @ / + 复用排序
 
-- 两个入口共用 `usePluginsMentionProvider`：仅对 authority catalog 内已启用的官方插件按市场分类及类内顺序排序，展开成一列；个人来源随后保留发现顺序，冲突项可见但禁选。
+- 两个入口共用 `usePluginsMentionProvider`：仅对 authority catalog 内已启用的官方插件按市场分类及类内顺序排序，展开成一列；第三方市场来源随后保留发现顺序，冲突项可见但禁选。
 - 抽取 shared 纯排序函数供市场和 Picker 共用，含 guides → utilities、默认分类顺序、other 显式排序与本地化名称兜底。配置未到/失败/撤销时 Picker 保持原发现顺序，不阻塞编辑和菜单。
 - 分类是目标 Host 的可变 listing 展示信息，通过完整插件 ID join；不改变 Session 冻结的身份、能力、启用状态，不从市场补入新插件。
 - `plugins/referenceCatalogWithCategory` 复用原查询实现，仅增加 category 展示字段。原方法保持旧响应结构。新版服务仅在新方法返回 -32601 时回退旧方法；其他错误原样抛出。旧目录无 category 时保留原序。
@@ -182,7 +182,7 @@ workspace/session catalog ── enabled 与冲突状态 ─┐
 
 | ID | 场景与断言 | 验证 |
 | --- | --- | --- |
-| PSO-10 | 同一目录在市场和 Picker 官方子集的 Code/Work 顺序一致；个人项保序 | 纯函数/Provider 单测 |
+| PSO-10 | 同一目录在市场和 Picker 官方子集的 Code/Work 顺序一致；第三方项保序 | 纯函数/Provider 单测 |
 | PSO-11 | 配置未到/失败/关闭迟到/撤销不阻塞，切模式不发请求 | Hook + 浏览器 |
 | PSO-12 | Session 身份冻结、category 可更新，旧方法不返回新字段，新方法补 category | 协议测试 |
 | PSO-13 | 新方法 -32601 回退旧方法，其他错误不回退 | 服务测试 |
@@ -192,5 +192,5 @@ workspace/session catalog ── enabled 与冲突状态 ─┐
 
 - UI/Hook/市场共用排序及服务降级：4 个测试文件、44 项通过；CLI 协议 4 项通过，覆盖旧入口字段保持、新入口分类投影、冻结 Session 及 workspace authority。
 - 真实 @ / + 组件的浏览器用例：1200px/en-US/light、390px/zh-CN/dark 两组通过；既有市场浏览器回归两组通过。用例替换文件/技能/会话等非插件数据源，保留真实插件 provider、引用 Hook、配置 Hook、Lexical @ 面板及 + 菜单。
-- 重启当前工作区 dev 后，真实 Host 的配置和引用目录 RPC 成功。编程模式官方插件以 GitHub、阿里云 CLI、Android 模拟器开头；通用模式以飞书、腾讯会议开头。编程模式 @ / + 已渲染的官方条目同序；个人条目尾部因虚拟滚动挂载范围不同，不以 DOM 数量推断目录全集一致。
+- 重启当前工作区 dev 后，真实 Host 的配置和引用目录 RPC 成功。编程模式官方插件以 GitHub、阿里云 CLI、Android 模拟器开头；通用模式以飞书、腾讯会议开头。编程模式 @ / + 已渲染的官方条目同序；第三方条目尾部因虚拟滚动挂载范围不同，不以 DOM 数量推断目录全集一致。
 - 根 typecheck、bootstrap typecheck、lint（43 条既有警告、0 错误）、architecture 检查通过。真实手机/远程旧 Agent 混合版本未实机联调，兼容降级由协议与服务测试验证；不发送消息、不改变会话能力或模型配置。

@@ -1284,19 +1284,6 @@ modules:
     layers:
       adapters: .
     owner: identity
-  # raspberrycode-site-panel：raspberrycode-site 插件自带的 Sites 面板（MCP server + 页面），由 architecture:adopt 登记
-  - id: raspberrycode-site-panel
-    roots:
-      - apps/raspberrycode-cli/packages/raspberrycode-site-plugin/src
-    managed: true
-    requires:
-      - shared
-    publicEntrypoints:
-      - apps/raspberrycode-cli/packages/raspberrycode-site-plugin/src/index.ts
-      - apps/raspberrycode-cli/packages/raspberrycode-site-plugin/src/contract.ts
-    layers:
-      app: .
-    owner: plugin
 
   # file-open-apps：由 architecture:adopt 登记
   - id: file-open-apps
@@ -2061,6 +2048,14 @@ exceptions:
     rule: unmanaged-new-file
     paths: [ apps/raspberrycode-cli/packages/core/src/runtime/helpers/conversation-quotes.ts ]
     reason: 已准入的引用模型材料拼装只在引用带批注时追加一句说明（docs/ui/conversation-selection-side-chat.md「选区批注」）；仍是 withConversationQuotes 的唯一实现，canonical 正文与 Bot 投递边界不变，接管整个 core 包不在本次范围内。
+  - id: android-emulator-auto-install
+    rule: unmanaged-new-file
+    paths: [ apps/raspberrycode-cli/packages/android-emulator-plugin/src/providers/install.ts ]
+    reason: 官方 android-emulator 插件的启动自动安装实现，只被同插件 MCP server 调用；安装到插件自有目录 ~/.raspberrycode/android-sdk，不改变 CLI 模块边界或状态 owner，接管整个 raspberrycode-cli 不在本次范围内。
+  - id: ios-simulator-auto-install
+    rule: unmanaged-new-file
+    paths: [ apps/raspberrycode-cli/packages/ios-simulator-plugin/src/providers/install.ts ]
+    reason: 官方 ios-simulator 插件的启动环境检查与可选 idb 安装实现，只被同插件 MCP server 调用；Xcode 与模拟器 runtime 只检测不静默安装，不改变 CLI 模块边界或状态 owner，接管整个 raspberrycode-cli 不在本次范围内。
   - id: side-pane-full-view-shortcut-command-edit
     rule: unmanaged-new-file
     paths: [ packages/shared/src/shortcutCommands.ts ]
@@ -2070,10 +2065,6 @@ exceptions:
     paths:
       - packages/ui/src/store/browserRecentVisitsStore.ts
     reason: Session 最近访问仅为 renderer 内存态展示数据，复用既有 UI store 与浏览器 owner，不改变 UI 模块边界或跨层契约。
-  - id: raspberrycode-site-deploy-runtime-template
-    rule: unmanaged-new-file
-    paths: [ apps/raspberrycode-cli/packages/raspberrycode-site-plugin/skills/site-deploy/templates/static-server.mjs ]
-    reason: site-deploy 技能复制进用户部署包的静态站服务器模板，只在 Sites runner 的容器里由 start.sh 执行；仓库代码不 import 它，也不属于任何运行时模块。同目录的 start.sh 模板是 shell，不受本规则约束。
   - id: opensource-cua-broker-placeholder
     rule: unmanaged-new-file
     paths: [ packages/raspberrycode-cua/broker-in-process.js ]
@@ -2596,10 +2587,6 @@ exceptions:
       - apps/raspberrycode-cli/packages/cli/src/browser-state-option.ts
     reason: --browser-state 与 --no-browser-state 的参数校验与来源解析（docs/browser-use/2026-11-17-cli-browser-state-spec.md §4），只被已有 unmanaged 的 CLI 入口 run.ts 调用。不新增模块边界或状态 owner；接管整个 raspberrycode-cli 不在本次范围内。
 
-  - id: zcode-site-deploy-runtime-template
-    rule: unmanaged-new-file
-    paths: [ apps/raspberrycode-cli/packages/raspberrycode-site-plugin/skills/site-deploy/templates/static-server.mjs ]
-    reason: site-deploy 技能复制进用户部署包的静态站服务器模板，只在 Sites runner 的容器里由 start.sh 执行；仓库代码不 import 它，也不属于任何运行时模块。同目录的 start.sh 模板是 shell，不受本规则约束。
   - id: self-hosted-windows-cua-implementation
     rule: unmanaged-new-file
     paths: [ packages/raspberrycode-cua/src/** ]

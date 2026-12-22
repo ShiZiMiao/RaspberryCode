@@ -2401,7 +2401,6 @@ const enUS: Record<string, string> = {
   "sidePane.subagent": "Subagent",
   "sidePane.subagentDirectory": "Subagents",
   "sidePane.selectionChat": "Side conversation",
-  "sidePane.sites": "Sites",
   "sidePane.workflowRun": "Workflow run",
   "sidePane.workflowDirectory": "Workflow runs",
   "sidePane.workflowActor": "Workflow subagent",
@@ -2457,7 +2456,6 @@ const enUS: Record<string, string> = {
   "chat.selections.type.tool": "Tool result",
   "chat.selections.limit.single": "A selection can contain at most 8,000 characters.",
   "sidePane.launcher.selection-side-conversation": "Continue a conversation in the side pane.",
-  "sidePane.launcher.sites": "View sites, deployments, and usage.",
   "sidePane.launcher.review": "Review code changes and diffs.",
   "sidePane.launcher.terminal": "Run commands and view output.",
   "sidePane.launcher.browser": "Browse websites and preview apps.",
@@ -3210,7 +3208,8 @@ const enUS: Record<string, string> = {
   "workspaceFileTree.name.empty": "Name cannot be empty.",
   "workspaceFileTree.name.pathSeparator": "Name cannot contain path separators.",
   "workspaceFileTree.name.dot": "Name cannot be . or ..",
-  "workspaceFileTree.name.invalidCharacters": "Name contains characters this system does not allow.",
+  "workspaceFileTree.name.invalidCharacters":
+    "Name contains characters this system does not allow.",
   "workspaceFileTree.name.duplicate": "An item with this name already exists. Choose another name.",
 
   // SSH dialog
@@ -3885,8 +3884,7 @@ const enUS: Record<string, string> = {
   "settings.uiFontSizeDescription":
     "Adjust interface text without changing icons or layout dimensions.",
   "settings.uiZoom": "Interface zoom",
-  "settings.uiZoomDescription":
-    "Scale the entire interface, including text, icons, and layout.",
+  "settings.uiZoomDescription": "Scale the entire interface, including text, icons, and layout.",
   "settings.agentBehavior.title": "Behavior and tools",
   "settings.systemTitle": "General",
   "settings.locale": "Language",
@@ -5054,6 +5052,9 @@ const enUS: Record<string, string> = {
   "settings.plugins.store.manageInstalled": "Manage plugins",
   "settings.plugins.store.segment.community": "Community",
   "settings.plugins.store.communityEmpty": "No community plugins yet",
+  "settings.plugins.store.communityNoMarketplaces":
+    "No third-party marketplaces yet. Click + to add one.",
+  "settings.plugins.store.communityAddMarketplace": "Add marketplace",
   "settings.plugins.store.ui.open": "Open",
   "settings.plugins.store.ui.unsupported": "Plugin UI is available in local desktop projects only.",
   "settings.plugins.store.ui.needsSession":
@@ -5067,8 +5068,7 @@ const enUS: Record<string, string> = {
   "settings.plugins.store.ui.capability":
     "Provides interactive interfaces that open in the side pane.",
   "settings.plugins.store.ui.title": "App plugins",
-  "settings.plugins.store.segment.public": "Public",
-  "settings.plugins.store.segment.personal": "Personal",
+  "settings.plugins.store.segment.official": "Official",
   "settings.plugins.store.featured": "Featured",
   "settings.plugins.store.category.developerTools": "Developer Tools",
   "settings.plugins.store.category.productivity": "Productivity",
@@ -5131,8 +5131,11 @@ const enUS: Record<string, string> = {
     "Unofficial plugin marketplaces may contain malicious plugins that can harm your device. Verify the source and take precautions before adding.",
   "settings.plugins.marketplaces.riskAcknowledgement":
     "I understand the risks, have verified the source, and have taken precautions.",
+  "settings.plugins.marketplaces.recommendedSources": "Recommended sources",
+  "settings.plugins.marketplaces.zcodeSource": "ZCode Plugins",
   "settings.plugins.marketplacePlugins.empty": "No marketplace plugins found",
-  "settings.plugins.marketplace.claudeCodePlugins": "Claude Code Plugins",
+  "settings.plugins.marketplace.claudeCodePlugins": "Claude",
+  "settings.plugins.marketplace.inlinePlugins": "Local plugins",
   "settings.plugins.marketplace.catalogLoading": "Loading plugins…",
   "settings.plugins.detail.uninstall": "Uninstall",
   "settings.plugins.detail.update": "Update",

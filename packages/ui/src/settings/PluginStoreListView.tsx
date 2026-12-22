@@ -1,9 +1,10 @@
+import { Plus } from "lucide-react";
 import { useUiPluginRecommendations } from "@/plugin-ui/index.js";
 import { useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
-/* eslint-disable max-lines -- 商店列表页把搜索/公开-社区-个人分段/Featured/分类折叠聚合成一个连贯浏览面，拆散反而难以维持 1:1 布局。 */
+/* eslint-disable max-lines -- 商店列表页把搜索/官方-社区分段/社区市场 tab/Featured/分类折叠聚合成一个连贯浏览面，拆散反而难以维持 1:1 布局。 */
 import { useMemo, useState } from "react";
 import type { PluginStoreOrder, RaspberryCodePluginMarketplaceSummary } from "@raspberrycode/shared";
-import { isPluginStoreVisible } from "@raspberrycode/shared";
+import { isPluginStoreVisible, isPublicStoreMarketplaceId } from "@raspberrycode/shared";
 import { cn } from "@/components/lib/utils.js";
 import { useRaspberryCodeIntl } from "@/i18n/IntlProvider.js";
 import { PluginStoreAvatar } from "@/settings/PluginStoreAvatar.js";
@@ -17,9 +18,8 @@ import {
   isUiPluginItem,
   resolveItemDisplayName,
   selectFeaturedItems,
-  sortPersonalMarketplaceGroups,
+  sortMarketplaceSources,
   storeItemMatches,
-  type PersonalMarketplaceGroup,
   type StorePluginItem,
 } from "@/settings/pluginStoreListing.js";
 import { resolveMarketplaceDisplayName } from "@/settings/pluginSourceLabel.js";
@@ -41,6 +41,9 @@ export function PluginStoreListView({
   onSearchSubmit,
   segment,
   onSegmentChange,
+  selectedMarketplace,
+  onMarketplaceChange,
+  onAddMarketplace,
 }: {
   items: StorePluginItem[];
   order?: PluginStoreOrder | null;
@@ -52,6 +55,11 @@ export function PluginStoreListView({
   onQueryChange: (query: string) => void;
   segment: PluginStoreSegment;
   onSegmentChange: (segment: PluginStoreSegment) => void;
+  /** 社区分段当前选中的第三方市场；官方分段忽略。 */
+  selectedMarketplace: string | null;
+  onMarketplaceChange: (marketplaceId: string) => void;
+  /** 社区分段末尾的「+」：打开添加市场源对话框。 */
+  onAddMarketplace: () => void;
 }) {
   const { intl, locale } = useRaspberryCodeIntl();
   const isOfficeMode = useIsOfficeMode();
@@ -66,6 +74,22 @@ export function PluginStoreListView({
     () => items.filter((item) => resolvePluginStoreSegment(item) === segment),
     [items, segment],
   );
+  // 社区分段的市场 tab：只列第三方市场，默认源（ZCode / Claude）在前，自定义源按刷新时间排序。
+  // inline 与来源已移除的孤立安装没有 marketplace 记录，用条目里的 marketplace 补一个合成 tab。
+  const communityMarketplaces = useMemo(() => {
+    const personal = marketplaces.filter(
+      (marketplace) => !isPublicStoreMarketplaceId(marketplace.id),
+    );
+    const knownIds = new Set(personal.map((marketplace) => marketplace.id));
+    const synthetic = [...new Set(items.map((item) => item.marketplace))]
+      .filter((id) => !isPublicStoreMarketplaceId(id) && !knownIds.has(id))
+      .map((id) => ({ id, name: id, source: {}, pluginCount: 0 }));
+    return sortMarketplaceSources([...personal, ...synthetic], locale);
+  }, [items, locale, marketplaces]);
+  const visibleItems = useMemo(() => {
+    if (segment !== "community" || !selectedMarketplace) return segmentItems;
+    return segmentItems.filter((item) => item.marketplace === selectedMarketplace);
+  }, [segment, segmentItems, selectedMarketplace]);
   const { recommendations } = useUiPluginRecommendations(true);
   const uiItems = useMemo(() => {
     // 市场目录顺序与新标签页推荐顺序不同；复用推荐配置，未推荐项稳定排到末尾。
@@ -73,17 +97,16 @@ export function PluginStoreListView({
     for (const { pluginId } of recommendations) {
       if (!ranks.has(pluginId)) ranks.set(pluginId, ranks.size);
     }
-    return segmentItems
+    return visibleItems
       .filter(isUiPluginItem)
       .sort(
         (left, right) => (ranks.get(left.id) ?? ranks.size) - (ranks.get(right.id) ?? ranks.size),
       );
-  }, [segmentItems, recommendations]);
+  }, [visibleItems, recommendations]);
   const publicItems = useMemo(
-    () => segmentItems.filter((item) => !isUiPluginItem(item)),
-    [segmentItems],
+    () => visibleItems.filter((item) => !isUiPluginItem(item)),
+    [visibleItems],
   );
-  const personalItems = publicItems;
   const resolveCategoryLabel = useMemo(() => {
     return (category: string): string => {
       const labelId = KNOWN_CATEGORY_LABEL_IDS[category];
@@ -92,43 +115,17 @@ export function PluginStoreListView({
   }, [intl]);
 
   const featuredItems = useMemo(
-    () => selectFeaturedItems(publicItems, marketplaces),
-    [marketplaces, publicItems],
+    () => (segment === "official" ? selectFeaturedItems(publicItems, marketplaces) : []),
+    [marketplaces, publicItems, segment],
   );
   const categoryGroups = useMemo(
     () => groupItemsByCategory(publicItems, locale, modeOrder),
     [locale, publicItems, modeOrder],
   );
 
-  // 个人分段：按市场分组，最近刷新的市场排最前（见 sortPersonalMarketplaceGroups）。
-  const personalGroups = useMemo(() => {
-    const claudeCodePlugins = intl.formatMessage({
-      id: "settings.plugins.marketplace.claudeCodePlugins",
-    });
-    const groups = new Map<string, StorePluginItem[]>();
-    for (const item of personalItems) {
-      const group = groups.get(item.marketplace) ?? [];
-      group.push(item);
-      groups.set(item.marketplace, group);
-    }
-    const titled: PersonalMarketplaceGroup[] = [...groups.entries()].map(
-      ([marketplace, groupItems]) => ({
-        marketplace,
-        title: resolveMarketplaceDisplayName(marketplace, marketplaces, claudeCodePlugins),
-        items: groupItems.toSorted((left, right) =>
-          resolveItemDisplayName(left, locale).localeCompare(
-            resolveItemDisplayName(right, locale),
-            locale,
-          ),
-        ),
-      }),
-    );
-    return sortPersonalMarketplaceGroups(titled, marketplaces, locale);
-  }, [intl, locale, marketplaces, personalItems]);
-
   const searchResults = useMemo(() => {
     if (!keyword) return [];
-    return segmentItems
+    return visibleItems
       .filter((item) => storeItemMatches(item, keyword, locale))
       .toSorted((left, right) =>
         resolveItemDisplayName(left, locale).localeCompare(
@@ -136,7 +133,7 @@ export function PluginStoreListView({
           locale,
         ),
       );
-  }, [segmentItems, keyword, locale]);
+  }, [visibleItems, keyword, locale]);
 
   const toggleGroup = (key: string) => {
     setExpandedGroups((current) => ({ ...current, [key]: !(current[key] ?? true) }));
@@ -148,26 +145,16 @@ export function PluginStoreListView({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <SegmentPill
-            active={segment === "public"}
-            testId="plugin-store-segment-public"
-            label={intl.formatMessage({
-              id: "settings.plugins.store.segment.public",
-            })}
-            onClick={() => onSegmentChange("public")}
+            active={segment === "official"}
+            testId="plugin-store-segment-official"
+            label={intl.formatMessage({ id: "settings.plugins.store.segment.official" })}
+            onClick={() => onSegmentChange("official")}
           />
           <SegmentPill
             active={segment === "community"}
             testId="plugin-store-segment-community"
             label={intl.formatMessage({ id: "settings.plugins.store.segment.community" })}
             onClick={() => onSegmentChange("community")}
-          />
-          <SegmentPill
-            active={segment === "personal"}
-            testId="plugin-store-segment-personal"
-            label={intl.formatMessage({
-              id: "settings.plugins.store.segment.personal",
-            })}
-            onClick={() => onSegmentChange("personal")}
           />
         </div>
         <SettingsSearchInput
@@ -181,6 +168,15 @@ export function PluginStoreListView({
           placeholder={intl.formatMessage({ id: "settings.plugins.store.searchPlaceholder" })}
         />
       </div>
+
+      {segment === "community" ? (
+        <CommunityMarketplaceTabs
+          marketplaces={communityMarketplaces}
+          selectedMarketplace={selectedMarketplace}
+          onMarketplaceChange={onMarketplaceChange}
+          onAddMarketplace={onAddMarketplace}
+        />
+      ) : null}
 
       {!keyword && uiItems.length > 0 ? (
         <section data-testid="plugin-store-ui-section">
@@ -220,38 +216,22 @@ export function PluginStoreListView({
             <CardGrid items={searchResults} actions={actions} locale={locale} />
           )}
         </StoreSection>
-      ) : segment !== "personal" ? (
-        <>
-          {segment === "community" && segmentItems.length === 0 && !loading ? (
-            <p
-              data-testid="plugin-store-community-empty"
-              className="py-8 text-center text-ui-base text-foreground-subtle"
-            >
-              {intl.formatMessage({ id: "settings.plugins.store.communityEmpty" })}
-            </p>
-          ) : null}
-          {loading ||
-          categoryGroups.length > 0 ||
-          featuredItems.length > 0 ||
-          (segment === "public" && uiItems.length === 0) ? (
-            <PublicSegment
-              actions={actions}
-              categoryGroups={categoryGroups}
-              expandedGroups={expandedGroups}
-              featuredItems={featuredItems}
-              loading={loading}
-              locale={locale}
-              resolveCategoryLabel={resolveCategoryLabel}
-              onToggleGroup={toggleGroup}
-            />
-          ) : null}
-        </>
+      ) : segment === "community" && communityMarketplaces.length === 0 ? (
+        <p
+          data-testid="plugin-store-community-empty"
+          className="rounded-xl border border-dashed border-border px-4 py-3 text-ui-base text-foreground-subtle"
+        >
+          {intl.formatMessage({ id: "settings.plugins.store.communityNoMarketplaces" })}
+        </p>
       ) : (
-        <PersonalSegment
+        <PublicSegment
           actions={actions}
+          categoryGroups={categoryGroups}
           expandedGroups={expandedGroups}
-          groups={personalGroups}
+          featuredItems={featuredItems}
+          loading={loading}
           locale={locale}
+          resolveCategoryLabel={resolveCategoryLabel}
           onToggleGroup={toggleGroup}
         />
       )}
@@ -469,45 +449,58 @@ function PublicSegment({
   );
 }
 
-function PersonalSegment({
-  actions,
-  expandedGroups,
-  groups,
-  locale,
-  onToggleGroup,
+function CommunityMarketplaceTabs({
+  marketplaces,
+  selectedMarketplace,
+  onMarketplaceChange,
+  onAddMarketplace,
 }: {
-  actions: PluginStoreActions;
-  expandedGroups: Record<string, boolean>;
-  groups: PersonalMarketplaceGroup[];
-  locale: string;
-  onToggleGroup: (key: string) => void;
+  marketplaces: RaspberryCodePluginMarketplaceSummary[];
+  selectedMarketplace: string | null;
+  onMarketplaceChange: (marketplaceId: string) => void;
+  onAddMarketplace: () => void;
 }) {
   const { intl } = useRaspberryCodeIntl();
-  if (groups.length === 0) {
-    return (
-      <p className="rounded-xl border border-dashed border-border px-4 py-3 text-ui-base text-foreground-subtle">
-        {intl.formatMessage({ id: "settings.plugins.store.personalEmpty" })}
-      </p>
-    );
-  }
+  const claudeCodePlugins = intl.formatMessage({
+    id: "settings.plugins.marketplace.claudeCodePlugins",
+  });
   return (
-    <div>
-      {groups.map((group) => (
-        <StoreSection
-          key={group.marketplace}
-          title={group.title}
-          className="py-4 first:pt-0 last:pb-0"
-        >
-          <CollapsibleCardGroup
-            groupKey={`marketplace:${group.marketplace}`}
-            items={group.items}
-            expanded={expandedGroups[`marketplace:${group.marketplace}`] ?? true}
-            onToggle={onToggleGroup}
-            actions={actions}
-            locale={locale}
-          />
-        </StoreSection>
-      ))}
+    <div
+      data-testid="plugin-store-community-marketplaces"
+      className="flex flex-wrap items-center gap-1.5"
+    >
+      {marketplaces.map((marketplace) => {
+        const active = marketplace.id === selectedMarketplace;
+        return (
+          <button
+            key={marketplace.id}
+            type="button"
+            data-testid="plugin-store-community-marketplace"
+            data-marketplace-id={marketplace.id}
+            aria-pressed={active}
+            className={cn(
+              "rounded-full px-3 py-1 text-ui-base font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused",
+              active
+                ? "bg-selected text-foreground"
+                : "text-foreground-subtle hover:bg-hover hover:text-foreground",
+            )}
+            onClick={() => onMarketplaceChange(marketplace.id)}
+          >
+            {marketplace.id === "inline"
+              ? intl.formatMessage({ id: "settings.plugins.marketplace.inlinePlugins" })
+              : resolveMarketplaceDisplayName(marketplace.id, marketplaces, claudeCodePlugins)}
+          </button>
+        );
+      })}
+      <button
+        type="button"
+        data-testid="plugin-store-community-add"
+        aria-label={intl.formatMessage({ id: "settings.plugins.store.communityAddMarketplace" })}
+        className="flex size-7 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused"
+        onClick={onAddMarketplace}
+      >
+        <Plus className="size-4" aria-hidden="true" />
+      </button>
     </div>
   );
 }

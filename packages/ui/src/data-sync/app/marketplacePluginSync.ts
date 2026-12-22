@@ -97,7 +97,7 @@ export function createPluginSyncResultReporter(
 }
 
 type MarketplaceSourcePayload =
-  | { kind: "official" }
+  | { kind: "default" }
   | { kind: "network"; input: string }
   | { kind: "mirror"; archive: Uint8Array }
   /** 来源端无法准备（来源类型不支持、镜像导出失败）；只影响需要准备来源的项。 */
@@ -215,7 +215,7 @@ export function createMarketplacePluginDataSyncService(
       const marketplace = plugin.marketplace;
       if (!marketplace || sources[marketplace.id]) continue;
       const plan = resolveMarketplaceSourcePlan(marketplace);
-      if (plan.kind === "official" || plan.kind === "network") {
+      if (plan.kind === "default" || plan.kind === "network") {
         sources[marketplace.id] = plan;
         continue;
       }
@@ -335,7 +335,7 @@ export function createMarketplacePluginDataSyncService(
         const source = payload.sources[item.marketplace];
         if (!source) throw new Error(`marketplace source is not available: ${item.marketplace}`);
         if (source.kind === "unavailable") throw new Error(source.error);
-        if (source.kind === "official") return;
+        if (source.kind === "default") return;
         let input = source.kind === "network" ? source.input : "";
         if (source.kind === "mirror") {
           input = (

@@ -2,7 +2,7 @@ import type { RaspberryCodePluginReferenceCatalogEntry } from "@raspberrycode/sh
 import { describe, expect, it } from "vitest";
 import {
   buildSessionPluginIconMap,
-  hasPluginReferenceUserRows,
+  hasPluginReferenceRows,
   isSessionPluginCatalogReady,
 } from "@/v4/pluginReferenceIconProjection.js";
 
@@ -54,13 +54,13 @@ describe("Session Plugin icon projection", () => {
 
   it("only enables the expensive Session catalog projection when a user row references a Plugin", () => {
     expect(
-      hasPluginReferenceUserRows([
+      hasPluginReferenceRows([
         { kind: "assistantText", text: "plugin://demo@market" },
         { kind: "userInput", text: "普通消息" },
       ]),
     ).toBe(false);
     expect(
-      hasPluginReferenceUserRows([
+      hasPluginReferenceRows([
         { kind: "userInput", text: "使用 [@Demo](plugin://demo@market)" },
       ]),
     ).toBe(true);

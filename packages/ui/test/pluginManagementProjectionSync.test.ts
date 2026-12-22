@@ -11,6 +11,7 @@ import {
   useScopedPluginManagementStore,
 } from "@/store/pluginManagementStore.js";
 import { refreshWorkspacePluginCapabilitiesAfterRemoteSync } from "@/lib/remotePluginSyncRefresh.js";
+import { useMcpStore } from "@/store/mcpStore.js";
 import { usePluginUiSurfaces } from "@/plugin-ui/adapters/usePluginUiSurfaces.js";
 import {
   getPluginManagementRevision,
@@ -293,6 +294,14 @@ it("does not let a stuck secondary project keep a successful toggle busy", async
 });
 
 it("completes remote capability refresh while a projection listener is stuck", async () => {
+  // MCP 刷新只对当前 workspace 生效，且走 store 自己的 loadMcpFromUserDirectory；
+  // 先把 MCP store 指向目标 workspace 并替换加载函数，否则会按设计提前返回。
+  const mcp = vi.fn(async () => {});
+  useMcpStore.setState({
+    currentProjectPath: "/project/a",
+    currentWorkspaceIdentity: "remote:server:remote-host:/project/a",
+    loadMcpFromUserDirectory: mcp as never,
+  });
   let release!: () => void;
   const dispose = subscribePluginManagementChanges(
     () =>
@@ -306,7 +315,6 @@ it("completes remote capability refresh while a projection listener is stuck", a
     pluginCommands: [],
     capability: { userScopeAvailable: true },
   }));
-  const mcp = vi.fn(async () => ({ servers: [] }));
   const operation = refreshWorkspacePluginCapabilitiesAfterRemoteSync({
     workspacePath: "/project/a",
     workspaceIdentity: "remote:server:remote-host:/project/a",
@@ -314,7 +322,6 @@ it("completes remote capability refresh while a projection listener is stuck", a
     raspberrycodeAgentService: {} as never,
     skillsService: { list: vi.fn() } as never,
     commandsService: { list: commands } as never,
-    mcpSyncService: { loadMcpFromUserDirectory: mcp } as never,
   });
   try {
     await vi.waitFor(() => expect(mcp).toHaveBeenCalled());

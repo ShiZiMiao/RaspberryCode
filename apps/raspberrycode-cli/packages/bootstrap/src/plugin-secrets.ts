@@ -4,7 +4,6 @@
 import {
   resolvePluginSecretOverrides,
   readPluginOptionsFromFileConfig,
-  readPluginSecretsFile,
   removePluginSecrets,
   setPluginSecrets,
   updatePluginOptionsInFileConfig,
@@ -14,44 +13,11 @@ import {
   type PluginSecretsFile,
   type PluginSecretsScope,
 } from "@raspberrycode/adapters/config";
-import type { Logger, PluginDiagnostic, PluginMetadata } from "@raspberrycode/contracts";
-
-const PLUGIN_SECRETS_UNREADABLE_CODE = "plugin_secrets_unreadable";
-const PLUGIN_SECRETS_UNREADABLE_MESSAGE =
-  "Plugin private options file is unreadable; stored plugin options are ignored until they are saved again";
+import type { PluginMetadata } from "@raspberrycode/contracts";
 
 type PluginOptionValues = Record<string, PluginSecretValue>;
 
 export { resolvePluginSecretsPath } from "@raspberrycode/adapters/config";
-
-/** 读取私有文件并叠加到配置视图。读不出时按空处理，返回不含值的诊断。 */
-export async function withPluginSecrets(
-  configResult: ConfigResult,
-  secretsPath: string,
-  logger?: Pick<Logger, "warn">,
-): Promise<{ configResult: ConfigResult; diagnostics: PluginDiagnostic[] }> {
-  const read = await readPluginSecretsFile(secretsPath);
-  if (read.status === "ok") {
-    return { configResult: applyPluginSecrets(configResult, read.file), diagnostics: [] };
-  }
-  logger?.warn("Plugin secrets file is unreadable", {
-    event: "plugins.secrets.unreadable",
-    module: "bootstrap.plugins",
-    path: secretsPath,
-    reason: read.reason,
-  });
-  return {
-    configResult: applyPluginSecrets(configResult, read.file),
-    diagnostics: [
-      {
-        code: PLUGIN_SECRETS_UNREADABLE_CODE,
-        message: PLUGIN_SECRETS_UNREADABLE_MESSAGE,
-        path: secretsPath,
-        severity: "error",
-      },
-    ],
-  };
-}
 
 /**
  * 按层叠加：user 私有文件优先于用户配置旧值；workspace 只读私有值，scope 之间的优先级不变

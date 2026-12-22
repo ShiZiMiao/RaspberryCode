@@ -148,6 +148,24 @@ describe("pluginStoreListing", () => {
     expect(byId.get("d@raspberrycode-plugins-official")?.restorable).toBe(true);
   });
 
+  it("hides the internal node_repl host from the store list", () => {
+    // node-repl-host 必须留在官方 manifest 里才能被 seed，但它没有 skill、没有 listing，
+    // 不对用户露出。目录条目、运行时发现、可恢复内置三条路径都不能把它带进商店，
+    // 否则会出现「市场计数比列表少一个」的口径不一致。
+    const items = buildStoreItems({
+      marketplaces: [makeMarketplace({ id: "raspberrycode-plugins-official" })],
+      marketplaceAvailabilityKnown: true,
+      availablePlugins: [
+        makeSummary({ id: "node-repl-host@raspberrycode-plugins-official" }),
+        makeSummary({ id: "visualize@raspberrycode-plugins-official" }),
+      ],
+      installedPlugins: [],
+      plugins: [makeInfo({ id: "node-repl-host@raspberrycode-plugins-official" })],
+      restorableBuiltins: [makeSummary({ id: "node-repl-host@raspberrycode-plugins-official" })],
+    });
+    expect(items.map((item) => item.id)).toEqual(["visualize@raspberrycode-plugins-official"]);
+  });
+
   it("merges a restorable built-in with its catalog entry instead of dropping detail metadata", () => {
     const [item] = buildStoreItems({
       marketplaces: [makeMarketplace({ id: "raspberrycode-plugins-official" })],
@@ -541,6 +559,11 @@ describe("pluginStoreListing", () => {
           lastUpdated: "2026-01-01T00:00:00Z",
         }),
         makeMarketplace({
+          id: "zcode-plugins-official",
+          name: "zcode-plugins-official",
+          lastUpdated: "2026-01-01T00:00:00Z",
+        }),
+        makeMarketplace({
           id: "raspberrycode-plugins-official",
           name: "raspberrycode-plugins-official",
           lastUpdated: "2026-08-20T23:00:00Z",
@@ -556,6 +579,7 @@ describe("pluginStoreListing", () => {
 
     expect(sorted.map((marketplace) => marketplace.id)).toEqual([
       "raspberrycode-plugins-official",
+      "zcode-plugins-official",
       "claude-plugins-official",
       "raspberrycode-labs",
       "raspberrycode-plugins-test",

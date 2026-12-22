@@ -55,6 +55,7 @@ import {
   openPluginCard,
   openPluginSettings,
   requirePluginManualReview,
+  selectCommunityMarketplaceThroughUi,
   setPluginPresentation,
   waitUntilPluginOverview,
 } from "#e2e/helpers/plugin-management-lifecycle";
@@ -317,7 +318,7 @@ async function confirmDialog(): Promise<void> {
 /** 经设置页进入插件商店，打开卡片并安装（安装即启用，user 层）。 */
 async function installFromStore(pluginId: string): Promise<void> {
   await openPluginSettings();
-  await clickPluginControl("plugin-store-segment-personal");
+  await selectCommunityMarketplaceThroughUi(MARKET);
   await openPluginCard(pluginId);
   await installPluginThroughUi(pluginId);
   await clickPluginControl("plugin-store-detail-back");

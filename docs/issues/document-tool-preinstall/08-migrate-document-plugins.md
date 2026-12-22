@@ -46,7 +46,7 @@ Status: done
 
 - Status 保持 in-progress，四插件功能未提交。独立前置 commit `24ed016af5c` 仅补齐既有 visualize manifest/SEA 的 0.1.1；原提交 `f37223b3a1a` 已更新 package/Bootstrap，未同步其它 visualize 内容。
 - 上游基线为 `6fc732bae4f8fd498834aff9ce9b54e399188d32`，来源为未提交源码 TREE，当前 OID 和归档摘要见 [08-source-import.json](08-source-import.json)。TREE 不是 commit 或发布，63 个导入文件均记录了 blob、mode 和来源方式。
-- 先更新 spec 01，再导入 LibreOffice 限定增量。四份 helper/profile 字节相同；保留现有 office-runtime 构建、viewer Skill、workspace 隔离、许可和无关公式指导。目标版本 documents/presentations/spreadsheets 0.2.2、pdf 0.2.3；所有实际版本权威和必需资产已对齐，image-search 未变。
+- 先更新 spec 01，再导入 LibreOffice 限定增量。四份 helper/profile 字节相同；保留现有 office-runtime 构建、viewer Skill、workspace 隔离、许可和无关公式指导。目标版本 documents/presentations/spreadsheets 0.2.2、pdf 0.2.3；所有实际版本权威和必需资产已对齐。
 - 候选最低版本只约束受管系统回退；非受管旧版、开发版与原安装示例保留。公共 CLI 回归先证实 7.6 被误拒绝，再修复分支。
 - PDF 转换只接纳本轮生成的文件，再替换交付副本；回归证实旧实现会接受同名旧 PDF 并允许覆盖输入，两者已修复。PDF/XLSX CLI 共用 SIGTERM 收尾，受控真实进程证明旧入口会遗留子进程、标记与配置；创建进程与交付句柄之间的取消窗口也已红→绿，句柄取得并收尾前保留归属。
 - 通过：根 typecheck、lint（172 项既有 warning，0 error）、architecture（0 violation）；CLI typecheck 33/33、lint（71 项既有 warning，0 error）；上游运行回归 24/24、打包 3/3、36 插件 validate；Bootstrap 58/58、SEA 45/45、Bash/执行器 17/17、工程 52/52。四个 viewer 沿用 office-runtime 构建；远端资产合同确认 28 个 helper/profile 路径及 scripts 白名单。

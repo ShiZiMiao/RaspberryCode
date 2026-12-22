@@ -280,6 +280,12 @@ For a plugin root, RaspberryCode reads the first manifest that exists:
 
 1. `.raspberrycode-plugin/plugin.json`
 2. `.claude-plugin/plugin.json`
+3. `.codex-plugin/plugin.json`
+4. `.zcode-plugin/plugin.json`
+
+`.zcode-plugin/plugin.json` 用于兼容上游 ZCode 插件包，排在最后：同一插件已有前三种
+清单时行为不变。ZCode 官方市场（`zcode-plugins-official`）不是产品自有 official 市场，
+但作为默认启用的第三方市场写入 `DEFAULT_PLUGIN_MARKETPLACES`。
 
 `.raspberrycode-plugin/plugin.json` intentionally uses the same field names as Claude
 Code. P0 supports these fields:
@@ -579,6 +585,7 @@ operation through an Uninstall control with a confirmation dialog.
 Minimum P0 coverage:
 
 - Prefers `.raspberrycode-plugin/plugin.json` over `.claude-plugin/plugin.json`.
+- Falls back to `.zcode-plugin/plugin.json` when no higher-priority manifest exists.
 - Loads local plugin `skills`, `commands`, and `.mcp.json`.
 - Infers stdio MCP type when `command` is present.
 - Expands Claude and RaspberryCode plugin variables.

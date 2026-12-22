@@ -21,6 +21,7 @@ import {
   openPluginManagementSettings,
   openPluginSettings,
   requirePluginManualReview,
+  selectCommunityMarketplaceThroughUi,
   setPluginPresentation,
   waitForPluginControl,
   waitUntilPluginOverview,
@@ -107,7 +108,7 @@ describe("PLM-LC-018/019/020 本地化与插件创建入口", () => {
     await setPluginPresentation({ locale: "en-US", theme: "dark", width: 480, height: 800 });
     await setRendererViewport(390, 844);
     // 添加来源失败后仍停留在默认公开分段；本地 fixture 属于个人来源，搜索只覆盖当前分段。
-    await clickPluginControl("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
     await setInputValueByTestIdDom("plugin-store-search", "smzq");
     await waitForPluginControl("plugin-store-card", { pluginId: PLUGIN_LIFECYCLE_ID });
     await openAddMenu("plugin-store-create");

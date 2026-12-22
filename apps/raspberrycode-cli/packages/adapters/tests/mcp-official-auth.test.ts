@@ -16,7 +16,7 @@ import {
 } from "../src/mcp/official-auth.js";
 
 const PLUGIN_ID = "raspberrycode-tools@raspberrycode-plugins-official";
-const MCP_KEY = "image-search";
+const MCP_KEY = "documents";
 const JWT_HEADERS = {
   Authorization: "Bearer jwt-current",
   "Bigmodel-Target-Type": "PERSONAL",

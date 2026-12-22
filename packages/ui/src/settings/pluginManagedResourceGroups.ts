@@ -85,6 +85,8 @@ export interface PluginMcpServerItem {
   authorization?: RaspberryCodeMcpServerStatusSnapshot["authorization"];
   error?: string;
   failureKind?: RaspberryCodeMcpServerStatusSnapshot["failureKind"];
+  /** 由宿主注入的 MCP（如 browser-use 的 node_repl），不属于插件 manifest 声明。 */
+  hostProvided?: boolean;
   id: string;
   name: string;
   pluginEnabled: boolean;
@@ -217,6 +219,9 @@ export function buildPluginMcpServerItems(
   statusSnapshots: Record<string, RaspberryCodeMcpServerStatusSnapshot> = {},
 ): PluginMcpServerItem[] {
   return plugins.flatMap((plugin) => {
+    // 宿主注入的 MCP（browser-use / computer-use 共用的 node_repl）不在插件 manifest 里，
+    // 但设置页要能看出来源；它不参与插件启用判断，状态按宿主自己的 runtime 名读取。
+    const hostNames = new Set(plugin.hostMcpServerNames ?? []);
     const activeNames = new Set(plugin.mcpServerNames);
     const activeDisplayNames = new Set(
       plugin.mcpServerNames.flatMap((serverName) => [
@@ -232,6 +237,7 @@ export function buildPluginMcpServerItems(
     // 插件 MCP 注入 runtime 时会加 plugin:<插件名>: 前缀，展示层需要用声明名判定 active，避免误报“未加载”。
     const serverNames = Array.from(
       new Set([
+        ...hostNames,
         ...declaredNames,
         ...plugin.mcpServerNames.map((serverName) =>
           toPluginMcpServerDisplayName(plugin, serverName),
@@ -241,14 +247,19 @@ export function buildPluginMcpServerItems(
     return serverNames
       .filter((serverName) => normalizedQueryMatches(query, [serverName, plugin.name, plugin.id]))
       .map((serverName) => {
-        const runtimeServerName = resolvePluginMcpRuntimeServerName(plugin, serverName);
-        const mappedStatus = plugin.enabled
-          ? mapPluginRuntimeStatus(statusSnapshots[runtimeServerName])
-          : {};
+        const hostProvided = hostNames.has(serverName);
+        const runtimeServerName = hostProvided
+          ? serverName
+          : resolvePluginMcpRuntimeServerName(plugin, serverName);
+        const mappedStatus =
+          hostProvided || plugin.enabled
+            ? mapPluginRuntimeStatus(statusSnapshots[runtimeServerName])
+            : {};
         return {
           ...mappedStatus,
-          active: activeNames.has(serverName) || activeDisplayNames.has(serverName),
+          active: hostProvided || activeNames.has(serverName) || activeDisplayNames.has(serverName),
           id: `${plugin.id}:${serverName}`,
+          ...(hostProvided ? { hostProvided: true } : {}),
           name: serverName,
           pluginEnabled: plugin.enabled,
           pluginId: plugin.id,

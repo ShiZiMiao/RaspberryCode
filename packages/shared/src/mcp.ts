@@ -8,6 +8,11 @@ import type { McpServerFailureKind, WorkspaceMcpTrustReview } from "./raspberryc
 
 // CUA official plugin 身份常量（port 自 feat；UI 设置面板 + bootstrap 复用以避免字面量漂移）。
 export const RASPBERRYCODE_CUA_OFFICIAL_PLUGIN_ID = "computer-use@raspberrycode-plugins-official";
+// node-repl-host 是 Browser Use 与 Computer Use 共用的运行时宿主：必须留在官方 manifest 里
+// 才能被发现和 seed，但它没有 skill、没有 listing，不对用户露出。市场计数与商店列表
+// 必须用同一个身份排除它，否则会出现「计数比列表少一个」的口径不一致。
+export const RASPBERRYCODE_NODE_REPL_HOST_PLUGIN_ID =
+  "node-repl-host@raspberrycode-plugins-official";
 // CUA server 身份串（port 自 feat mcp.ts）：server key = 模型可见工具前缀段（刻意不带 raspberrycode-）；
 // namespace name = official plugin 运行时命名空间 plugin:<pluginId>:<serverKey>。
 export const RASPBERRYCODE_CUA_OFFICIAL_MCP_NAMESPACE_NAME = "plugin:computer-use:computer-use";

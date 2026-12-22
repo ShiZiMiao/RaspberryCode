@@ -455,6 +455,12 @@ export async function waitForDisplayedPluginControl(
   );
 }
 
+/** 切到社区分段并选中指定第三方市场 tab。 */
+export async function selectCommunityMarketplaceThroughUi(marketplaceId: string): Promise<void> {
+  await clickPluginControl("plugin-store-segment-community");
+  await clickPluginControl("plugin-store-community-marketplace", { marketplaceId });
+}
+
 export async function addMarketplaceSourceThroughUi(source: string): Promise<void> {
   await waitForPluginControl("plugin-store-create");
   await browser.execute(() => {
@@ -587,7 +593,7 @@ export async function configureLifecyclePluginThroughUi(value: string): Promise<
     await clickPluginControl("plugin-settings-detail-back");
     // 管理页「浏览全部」按钮已改为返回图标。
     await clickPluginControl("plugin-store-manage-back");
-    await clickPluginControl("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
     await openPluginCard(PLUGIN_LIFECYCLE_ID);
   }
 }

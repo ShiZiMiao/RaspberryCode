@@ -39,9 +39,13 @@ import {
   isPluginUpdatePending,
   resolveItemDisplayName,
   resolvePluginDisplayName,
+  sortMarketplaceSources,
   type StorePluginItem,
 } from "@/settings/pluginStoreListing.js";
-import { RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID } from "@raspberrycode/shared";
+import {
+  RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  isPublicStoreMarketplaceId,
+} from "@raspberrycode/shared";
 import { PluginUninstallConfirmDialog } from "@/settings/PluginUninstallConfirmDialog.js";
 import { usePluginUninstall } from "@/settings/usePluginUninstall.js";
 import { claimMarketplaceAutoRefresh } from "@/settings/officialMarketplaceAutoRefresh.js";
@@ -139,7 +143,8 @@ export function PluginStorePage({
   }, [pluginManagementService, embedded, isMobileOverlay, view]);
 
   const [detailPluginId, setDetailPluginId] = useState<string | null>(null);
-  const [segment, setSegment] = useState<PluginStoreSegment>("public");
+  const [segment, setSegment] = useState<PluginStoreSegment>("official");
+  const [selectedMarketplace, setSelectedMarketplace] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -209,6 +214,30 @@ export function PluginStorePage({
     ],
   );
   const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
+  const communityMarketplaceIds = useMemo(() => {
+    const byId = new Map(
+      marketplaces
+        .filter((marketplace) => !isPublicStoreMarketplaceId(marketplace.id))
+        .map((marketplace) => [marketplace.id, marketplace] as const),
+    );
+    // inline 与来源已移除的孤立安装没有 marketplace 记录，也要保留为可选 tab。
+    for (const item of items) {
+      if (isPublicStoreMarketplaceId(item.marketplace) || byId.has(item.marketplace)) continue;
+      byId.set(item.marketplace, {
+        id: item.marketplace,
+        name: item.marketplace,
+        source: {},
+        pluginCount: 0,
+      });
+    }
+    return sortMarketplaceSources([...byId.values()], locale).map((marketplace) => marketplace.id);
+  }, [items, locale, marketplaces]);
+  // 社区分段始终有一个有效市场 tab；市场被移除或首次进入时回退到第一个第三方市场。
+  useEffect(() => {
+    if (segment !== "community") return;
+    if (selectedMarketplace && communityMarketplaceIds.includes(selectedMarketplace)) return;
+    setSelectedMarketplace(communityMarketplaceIds[0] ?? null);
+  }, [communityMarketplaceIds, segment, selectedMarketplace]);
   const detailItem = detailPluginId ? (itemById.get(detailPluginId) ?? null) : null;
   useEffect(() => {
     const root = rootRef.current;
@@ -411,16 +440,25 @@ export function PluginStorePage({
 
   const handleAddMarketplace = useCallback(
     async (source: string) => {
+      const beforeIds = new Set(
+        usePluginManagementStore.getState().marketplaces.map((marketplace) => marketplace.id),
+      );
       const succeeded = await addMarketplace(source, operationService);
       // 添加市场源的错误要和提交入口同层展示；否则全局错误条会被 Dialog 遮罩压到下面。
       setAddMarketplaceError(
         succeeded ? null : (usePluginManagementStore.getState().error ?? null),
       );
-      // 自定义市场不属于公开分段；添加成功后直接切到「个人」，让用户立刻看到刚加的来源。
-      if (succeeded) setSegment("personal");
+      // 自定义市场属于社区分段；添加成功后切到社区并选中刚加的来源。
+      if (succeeded) {
+        const added = usePluginManagementStore
+          .getState()
+          .marketplaces.find((marketplace) => !beforeIds.has(marketplace.id));
+        setSegment("community");
+        if (added) setSelectedMarketplace(added.id);
+      }
       return succeeded;
     },
-    [addMarketplace, operationService],
+    [addMarketplace, operationService, usePluginManagementStore],
   );
 
   const handleUsePrompt = useCallback(
@@ -764,6 +802,12 @@ export function PluginStorePage({
           }}
           segment={segment}
           onSegmentChange={setSegment}
+          selectedMarketplace={selectedMarketplace}
+          onMarketplaceChange={setSelectedMarketplace}
+          onAddMarketplace={() => {
+            setAddMarketplaceError(null);
+            setAddSourceOpen(true);
+          }}
         />
       </div>
 

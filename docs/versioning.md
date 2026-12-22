@@ -194,6 +194,8 @@ R2 作为后续备选：`scripts/publish-r2.mjs` 已预留（生成 `releases.at
 
 ## 发版检查清单
 
+> 操作级命令、验收动作与已知坑见 [发版 Runbook](../.agents/skills/release/SKILL.md)。
+
 1. 确认变更类别 → 决定升哪一位（见上表）。
 2. **去掉 rc 段**：`0.2.8-rc.3` → `0.2.8`。同时改
    `packages/desktop/package.json` 与根 `package.json` 的 `version`。

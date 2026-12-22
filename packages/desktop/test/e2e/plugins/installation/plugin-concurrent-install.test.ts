@@ -11,6 +11,7 @@ import {
   openPluginCard,
   openPluginSettings,
   requirePluginManualReview,
+  selectCommunityMarketplaceThroughUi,
   waitForPluginCard,
   waitForPluginControl,
 } from "#e2e/helpers/plugin-management-lifecycle";
@@ -134,7 +135,7 @@ async function prepareGatedMarketplace(port: number): Promise<void> {
   );
   await openPluginSettings();
   await addMarketplaceSourceThroughUi(fixture);
-  await clickPluginControl("plugin-store-segment-personal");
+  await selectCommunityMarketplaceThroughUi(marketplace);
   for (const name of [...names, localName])
     await waitForPluginCard(`${name}@${marketplace}`, 60000);
 }

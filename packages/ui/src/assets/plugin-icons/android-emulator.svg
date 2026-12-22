@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="android-head" x1="64" y1="42" x2="64" y2="84" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7BE8A8"/>
+      <stop offset="1" stop-color="#2FBF71"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#2FBF71" stroke-width="6" stroke-linecap="round">
+    <path d="M44 46 34 30"/>
+    <path d="M84 46 94 30"/>
+  </g>
+  <path d="M22 84a42 42 0 0 1 84 0Z" fill="url(#android-head)"/>
+  <circle cx="48" cy="66" r="5.5" fill="#FFFFFF"/>
+  <circle cx="80" cy="66" r="5.5" fill="#FFFFFF"/>
+</svg>

@@ -31,6 +31,7 @@ const PLUGIN_MANIFEST_RELATIVE_PATHS = [
   ".raspberrycode-plugin/plugin.json",
   ".claude-plugin/plugin.json",
   ".codex-plugin/plugin.json",
+  ".zcode-plugin/plugin.json",
   ".cursor-plugin/plugin.json",
 ] as const;
 

@@ -15,10 +15,18 @@ export const RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID = "raspberrycode-plugi
  */
 export const CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID = "claude-plugins-official";
 
+/**
+ * 上游 ZCode 官方市场。按默认启用的第三方市场对待：进入默认市场列表，
+ * 但不算产品自有 official 市场。目录条目使用 zip + sha256，
+ * 插件包清单为 .zcode-plugin/plugin.json。
+ */
+export const ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID = "zcode-plugins-official";
+export const ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_SOURCE =
+  "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json";
+
 /** Settings 三类资源发现共用；Bootstrap 单测与官方 definition 的 defaultEnabled 机械对照。 */
 export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set([
   "browser-use@raspberrycode-plugins-official",
-  "image-search@raspberrycode-plugins-official",
   "documents@raspberrycode-plugins-official",
   "pdf@raspberrycode-plugins-official",
   "presentations@raspberrycode-plugins-official",
@@ -33,7 +41,6 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
   // visualize（交互视图）随 UI 插件合入时 CLI 定义已标 defaultEnabled，但这里漏加，
   // Settings 会把它当成默认关闭，与 CLI 实际启用状态不一致。
   "visualize@raspberrycode-plugins-official",
-  "raspberrycode-site@raspberrycode-plugins-official",
   // 电脑控制和交互视图默认关闭，故 computer-use、visualize 不在此名单内。
   // 该集合必须与 official-plugin-definitions.ts 里标了 defaultEnabled 的插件逐一对应，
   // bootstrap 的「Settings 默认启用集合与 CLI 的官方插件声明一致」单测机械对照两者。
@@ -47,6 +54,15 @@ export const DEFAULT_PLUGIN_MARKETPLACES: DefaultPluginMarketplace[] = [
     source: "",
     name: RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
     description: "Official RaspberryCode plugins marketplace: built-in and community plugins for RaspberryCode.",
+    pluginCount: 0,
+  },
+  {
+    // 上游 ZCode 官方市场：默认启用的第三方市场，不算产品自有 official 市场。
+    // 目录条目使用 zip + sha256，插件包清单为 .zcode-plugin/plugin.json。
+    id: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+    source: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_SOURCE,
+    name: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+    description: "Official ZCode plugins marketplace: built-in and community plugins for ZCode.",
     pluginCount: 0,
   },
   {

@@ -16,6 +16,7 @@ import {
   installPluginThroughUi,
   openPluginSettings,
   requirePluginManualReview,
+  selectCommunityMarketplaceThroughUi,
   setPluginPresentation,
   setPluginEnabledThroughUi,
   waitForPluginCard,
@@ -37,7 +38,7 @@ describe("PLM-MANIFEST-ISOLATION 插件清单兼容候选 E2E", () => {
     await writeFile(path, JSON.stringify(manifest));
     await openPluginSettings();
     await addLifecycleMarketplaceThroughUi(fixture);
-    await clickPluginControl("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
     await installPluginThroughUi(PLUGIN_LIFECYCLE_ID);
     await setPluginEnabledThroughUi(PLUGIN_LIFECYCLE_ID, false, "market");
     await setPluginEnabledThroughUi(PLUGIN_LIFECYCLE_ID, true, "market");

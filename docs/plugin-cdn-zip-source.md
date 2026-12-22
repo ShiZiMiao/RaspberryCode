@@ -12,8 +12,8 @@
   `{ "source": "url", "type": "zip", ... }`。无 `type` 的 `{ "source": "url" }`
   继续保持 legacy git clone 语义；不要靠 URL 后缀推断 zip。
 - 下载、校验、解压后仍返回 plain directory tree。最终安装产物继续是包含
-  `.raspberrycode-plugin/plugin.json`、`.claude-plugin/plugin.json` 或 `.codex-plugin/plugin.json`
-  的目录，不长期保留 zip archive。
+  `.raspberrycode-plugin/plugin.json`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`
+  或 `.zcode-plugin/plugin.json` 的目录，不长期保留 zip archive。
 - 下载链路要对齐现有 marketplace/git 网络出口策略。现有 git 子进程通过
   `buildMarketplaceGitEnv()` 和 `applyNetworkEgressEnv()` 注入 `RASPBERRYCODE_HTTP_PROXY` 等显式网络环境；
   zip 下载应使用同一网络出口语义，而不是绕过代理配置。

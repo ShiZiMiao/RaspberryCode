@@ -53,7 +53,6 @@ const defaultItems =
             "pdf",
             "presentations",
             "spreadsheets",
-            "image-search",
             "repairable",
           ].map((name) => ({
             id: `${name}@${official}`,
@@ -92,10 +91,11 @@ const defaultItems =
           item("personal-b", "productivity", "personal"),
           item("personal-a", "productivity", "personal"),
         ];
+const communityMarketplace = "personal";
 const items =
   params.get("uiGroups") === "1"
-    ? ["public", "community", "personal"].flatMap((segment) => {
-        const marketplace = segment === "personal" ? "personal" : official;
+    ? ["official", "community"].flatMap((segment) => {
+        const marketplace = segment === "community" ? communityMarketplace : official;
         return Array.from({ length: 9 }, (_, index) => {
           const entry = item(
             `${segment}-${index < 8 ? `panel-${index}` : "regular"}`,
@@ -104,11 +104,6 @@ const items =
           );
           return {
             ...entry,
-            listing: {
-              ...entry.listing,
-              publisherType:
-                segment === "community" ? ("community" as const) : ("official" as const),
-            },
             summary: {
               id: entry.id,
               name: entry.name,
@@ -135,7 +130,10 @@ const services = {
 function Fixture() {
   const { order, refresh } = usePluginStoreOrder();
   const [query, setQuery] = useState("");
-  const [segment, setSegment] = useState<PluginStoreSegment>("public");
+  const [segment, setSegment] = useState<PluginStoreSegment>("official");
+  const [selectedMarketplace, setSelectedMarketplace] = useState<string | null>(
+    communityMarketplace,
+  );
   const [enabled, setEnabled] = useState(true);
   const [action, setAction] = useState("");
   const visibleItems =
@@ -173,12 +171,21 @@ function Fixture() {
             pluginCount: 10,
             featured: ["p1", "restore-legacy-sessions", "p0"],
           },
+          {
+            id: communityMarketplace,
+            name: communityMarketplace,
+            source: {},
+            pluginCount: 2,
+          },
         ]}
         loading={false}
         query={query}
         onQueryChange={setQuery}
         segment={segment}
         onSegmentChange={setSegment}
+        selectedMarketplace={selectedMarketplace}
+        onMarketplaceChange={setSelectedMarketplace}
+        onAddMarketplace={() => setAction("add-marketplace")}
         actions={{
           onOpenDetail: () => setAction("detail"),
           onUpdate: () => {},

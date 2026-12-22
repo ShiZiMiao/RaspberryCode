@@ -33,6 +33,8 @@ function sdkRoots(env: NodeJS.ProcessEnv = process.env): string[] {
   );
   return unique([
     ...configured,
+    // 插件自动安装的 SDK 落在自有目录，优先于系统路径，保证安装后立即可发现。
+    path.join(os.homedir(), ".raspberrycode", "android-sdk"),
     path.join(os.homedir(), "Library", "Android", "sdk"),
     path.join(os.homedir(), "Android", "Sdk"),
     ...windowsSdkRoots(env),
@@ -176,6 +178,9 @@ function windowsSdkRoots(env: NodeJS.ProcessEnv): string[] {
 
 async function javaHomes(version: string): Promise<string[]> {
   const fixed = [
+    // 修复：自动安装把 JDK 放在插件自有 SDK 目录，这里必须优先识别，
+    // 否则安装完成后新进程仍找不到 java，sdkmanager/avdmanager 全部报 JAVA_HOME 未设置。
+    path.join(os.homedir(), ".raspberrycode", "android-sdk", `jdk-${version}`),
     `/opt/homebrew/opt/openjdk@${version}/libexec/openjdk.jdk/Contents/Home`,
     `/Library/Java/JavaVirtualMachines/openjdk-${version}.jdk/Contents/Home`,
     path.join(process.env.ProgramFiles || "", "Eclipse Adoptium", `jdk-${version}`),

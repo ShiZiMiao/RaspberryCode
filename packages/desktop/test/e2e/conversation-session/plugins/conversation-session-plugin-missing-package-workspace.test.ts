@@ -1,6 +1,6 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { clearAppData, clickTestIdByDom, getE2EAppDataPaths } from "#e2e/helpers/desktop-app";
+import { clearAppData, getE2EAppDataPaths } from "#e2e/helpers/desktop-app";
 import {
   addLifecycleMarketplaceThroughUi,
   createPluginLifecycleFixture,
@@ -13,6 +13,7 @@ import {
   PLUGIN_LIFECYCLE_MCP_TOOL_NAME,
   PLUGIN_LIFECYCLE_RUNTIME_MARKER,
   pluginStoragePath,
+  selectCommunityMarketplaceThroughUi,
   waitForPluginCard,
 } from "#e2e/helpers/plugin-management-lifecycle";
 import {
@@ -55,7 +56,7 @@ describe("WPL-006 Workspace Plugin missing package E2E", () => {
 
     await openPluginSettings();
     await addLifecycleMarketplaceThroughUi(fixture);
-    await clickTestIdByDom("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
     await waitForPluginCard(PLUGIN_LIFECYCLE_ID);
 
     const beforeInstall = await getPluginOverview();

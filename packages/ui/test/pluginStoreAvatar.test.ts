@@ -6,13 +6,22 @@ import { describe, expect, it } from "vitest";
 import { PluginStoreAvatar } from "../src/settings/PluginStoreAvatar.js";
 
 describe("PluginStoreAvatar", () => {
+  // SVG 资源在测试环境会被内联成 data URL，因此用图形内的唯一标识断言，而不是文件名。
   it.each([
     ["documents", "documents.png"],
     ["pdf", "pdf.png"],
     ["presentations", "presentations.png"],
     ["spreadsheets", "spreadsheets.png"],
-    ["image-search", "image-search.png"],
-  ])("uses bundled artwork for the official %s plugin", (name, assetName) => {
+    ["android-emulator", "android-head"],
+    ["ios-simulator", "ios-body"],
+    ["raspberrycode-guide", "guide-cover"],
+    ["browser-use", "browser-use.png"],
+    // computer-use 复用 raspberrycode-cua 的图形，资源名与插件标识不同。
+    ["computer-use", "raspberrycode-cua.png"],
+    ["skill-creator", "skill-creator.png"],
+    ["design", "design.png"],
+    ["visualize", "visualize.png"],
+  ])("uses bundled artwork for the official %s plugin", (name, assetMarker) => {
     const staleIcon = "https://cdn.example.com/old-document-skills.png";
     const render = (id: string) =>
       renderToStaticMarkup(
@@ -21,7 +30,7 @@ describe("PluginStoreAvatar", () => {
         }),
       );
 
-    expect(render(`${name}@raspberrycode-plugins-official`)).toContain(assetName);
+    expect(render(`${name}@raspberrycode-plugins-official`)).toContain(assetMarker);
     expect(render(`${name}@raspberrycode-plugins-official`)).not.toContain(staleIcon);
     expect(render(`${name}@personal`)).toContain(staleIcon);
   });

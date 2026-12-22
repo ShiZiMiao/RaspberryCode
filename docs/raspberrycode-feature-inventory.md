@@ -110,7 +110,7 @@
 
 - **MCP**：stdio / http 服务器增删改查；多来源导入（mcp / raspberrycodeagentmcp / claudeclimcp / geminiclimcp / codexclimcp / opencodemcp）；官方 MCP 信任/授权通道。
 - **插件系统**：含 **UI Plugin**（经 MCP Apps 提供可交互页面，如 Excalidraw 画布协作）；插件管理（暂停/卸载/恢复内置）、来源管理（git/URL/本地目录）。
-- **插件商店**：官方 Marketplace，公开/社区/个人分段、策展推荐、目录自动刷新。
+- **插件商店**：官方 Marketplace，官方/社区分段（社区内按 ZCode、Claude、自加市场 tab 切换）、策展推荐、目录自动刷新。
 - **技能（Skills）**：列表/发现/管理、远程同步、技能锁（skills-lock.json）。
 
 ## 七、自托管服务端（packages/server + raspberrycode-server-cli）

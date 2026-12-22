@@ -14,6 +14,7 @@ import {
   openPluginCard,
   openPluginSettings,
   requirePluginManualReview,
+  selectCommunityMarketplaceThroughUi,
   setPluginPresentation,
   waitForPluginControl,
 } from "#e2e/helpers/plugin-management-lifecycle";
@@ -34,10 +35,10 @@ describe("PLM-LC-001/002 插件商店发现、入口与展示 E2E", () => {
     await openPluginSettings();
     await setPluginPresentation({ locale: "zh-CN", theme: "light", width: 1440, height: 720 });
 
-    expect(await isPressed("plugin-store-segment-public")).toBe(true);
+    expect(await isPressed("plugin-store-segment-official")).toBe(true);
     await addLifecycleMarketplaceThroughUi(fixture);
-    await clickPluginControl("plugin-store-segment-personal");
-    expect(await isPressed("plugin-store-segment-personal")).toBe(true);
+    await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
+    expect(await isPressed("plugin-store-segment-community")).toBe(true);
 
     await setInputValueByTestIdDom("plugin-store-search", "生命周期测试插件");
     await waitForPluginControl("plugin-store-card", { pluginId: PLUGIN_LIFECYCLE_ID });
@@ -58,7 +59,7 @@ describe("PLM-LC-001/002 插件商店发现、入口与展示 E2E", () => {
     await capturePluginManualReview("PLM-LC-001", "detail-from-card");
     await clickPluginControl("plugin-store-detail-back");
     expect(await inputValue("plugin-store-search")).toBe("生命周期测试插件");
-    expect(await isPressed("plugin-store-segment-personal")).toBe(true);
+    expect(await isPressed("plugin-store-segment-community")).toBe(true);
     expect(await mainScrollTop()).toBeGreaterThanOrEqual(0);
 
     await installPluginThroughUi(PLUGIN_LIFECYCLE_ID);

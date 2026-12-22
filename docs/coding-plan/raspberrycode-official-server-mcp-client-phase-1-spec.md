@@ -592,7 +592,7 @@ interaction/requestOfficialMcpAuthHeaders
     "workspaceIdentity": "optional-remote-identity"
   },
   "pluginId": "raspberrycode-tools@raspberrycode-plugins-official",
-  "mcpKey": "image-search",
+  "mcpKey": "<mcp-group>",
   "targetOrigin": "https://mcp.raspberrycode.example"
 }
 ```

@@ -36,23 +36,20 @@ _Avoid_: 刷新、检查更新（口语可用，文档统一"手动刷新"）
 
 ### 商店页结构
 
-**Public Segment（公开）**:
-商店列表页的分段之一，展示官方市场中由产品团队维护的条目；发布字段 `publisherType` 为 `official`，旧目录未提供时默认公开。
-_Avoid_: 官方 tab、商店 tab
+**Official Segment（官方）**:
+商店列表页的分段之一，只展示产品自有官方市场 `raspberrycode-plugins-official` 的条目。
+_Avoid_: 公开 tab、商店 tab
 
 **Community Segment（社区）**:
-官方市场收录的外部维护插件；从 `external_plugins/` 发布为 `publisherType: community`，与用途分类独立。
-
-**Personal Segment（个人）**:
-商店列表页的另一分段，展示全部个人来源的目录，按市场分组。
-_Avoid_: 第三方 tab、我的 tab
+商店列表页的第三方市场区域。顶部是市场 tab（ZCode、Claude、用户添加的市场）和「+」添加按钮；选中某个市场后展示该市场的插件。Claude 与 ZCode 是默认启用的第三方市场，不算产品自有 official 市场。
+_Avoid_: 个人 tab、第三方 tab（口语可用，文档统一「社区」）
 
 **Featured（精选）**:
-公开分段顶部的策展区，名单由官方 CDN 目录的 `featured` 字段远程控制。仅存在于公开分段。
+官方分段顶部的策展区，名单由官方 CDN 目录的 `featured` 字段远程控制。仅存在于官方分段。
 _Avoid_: 与 Recommended 混用
 
 **Recommended（推荐）**:
-个人分段顶部的策展区，名单由仓内 `recommendedPlugins.json` 维护（当前推 claude-plugins-official 的精选插件）。仅存在于个人分段。
+社区分段顶部的策展区（当前已下线），名单由仓内 `recommendedPlugins.json` 维护。仅存在于社区分段。
 _Avoid_: 与 Featured 混用
 
 **Manage Installed View（插件管理）**:
@@ -85,7 +82,7 @@ _Avoid_: 快捷指令、prompt 模板、立即试用
 _Avoid_: 仅把“安装成功”称为完整生命周期
 
 **Restorable Builtin（可恢复内置插件）**:
-被用户卸载并进入持久化抑制状态的 Builtin Plugin。应用重启不得自动重新播种；它继续出现在 Public Segment，并通过“安装”入口执行干净恢复。
+被用户卸载并进入持久化抑制状态的 Builtin Plugin。应用重启不得自动重新播种；它继续出现在 Official Segment，并通过“安装”入口执行干净恢复。
 _Avoid_: 未安装 CDN 插件、临时禁用的内置插件
 
 **Orphaned Installed Plugin（孤立已安装插件）**:

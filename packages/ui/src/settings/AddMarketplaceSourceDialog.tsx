@@ -1,5 +1,9 @@
 import { useEffect, useId, useRef, useState, type DragEvent } from "react";
-import { FolderOpen, LoaderCircle, Plus } from "lucide-react";
+import { FolderOpen, LoaderCircle, Plus, Store } from "lucide-react";
+import {
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_SOURCE,
+} from "@raspberrycode/shared";
 import { Button } from "@/components/ui/button.js";
 import { Checkbox } from "@/components/ui/checkbox.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.js";
@@ -129,6 +133,23 @@ export function AddMarketplaceSourceDialog({
             {error}
           </div>
         ) : null}
+        <div className="flex flex-col gap-2">
+          <p className="text-ui-base text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.plugins.marketplaces.recommendedSources" })}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            data-testid="plugin-store-add-source-zcode"
+            data-marketplace-id={ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID}
+            onClick={() => setSource(ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_SOURCE)}
+            disabled={adding}
+          >
+            <Store data-icon="inline-start" aria-hidden="true" />
+            {intl.formatMessage({ id: "settings.plugins.marketplaces.zcodeSource" })}
+          </Button>
+        </div>
         <Input
           type="text"
           data-testid="plugin-store-add-source-input"

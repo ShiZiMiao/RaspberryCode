@@ -2,7 +2,9 @@
 
 Use this procedure only when `android_preflight` reports that the Android development environment is not ready.
 
-The goal is to make the environment ready with deterministic shell commands, then return to MCP tools. Do not call removed setup tools such as `android_ensure_environment`.
+The plugin installs the missing environment automatically in the background when it starts: JDK, Android command-line tools, SDK packages, and a default AVD go into `~/.raspberrycode/android-sdk` (or the configured `sdk_path`). Call `android_ensure_environment` to run the same installation synchronously and get the step-by-step result. Set the `auto_install` user config to `0` to disable the background install.
+
+If automatic installation cannot finish (for example a download is blocked or the host needs administrator approval), fall back to the deterministic shell commands below, then return to MCP tools.
 
 ## Configurable Defaults
 

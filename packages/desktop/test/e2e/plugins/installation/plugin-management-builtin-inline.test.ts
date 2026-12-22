@@ -17,6 +17,7 @@ import {
   requirePluginManualReview,
   restartPluginLifecycleApp,
   seedInlineLifecyclePlugin,
+  selectCommunityMarketplaceThroughUi,
   uninstallPluginThroughUi,
   waitForPluginCard,
   waitForPluginControl,
@@ -32,7 +33,7 @@ describe("PLM-LC-006/009 Builtin 抑制恢复与 inline smoke E2E", () => {
     await clearAppData();
   });
 
-  it("Builtin 卸载跨重启抑制并干净恢复，inline 在 Personal/Detail/Manage 可见", async function () {
+  it("Builtin 卸载跨重启抑制并干净恢复，inline 在 Community/Detail/Manage 可见", async function () {
     this.timeout(BUILTIN_TIMEOUT_MS);
     requirePluginManualReview();
 
@@ -79,7 +80,7 @@ describe("PLM-LC-006/009 Builtin 抑制恢复与 inline smoke E2E", () => {
     await seedInlineLifecyclePlugin();
     await restartPluginLifecycleApp();
     await openPluginSettings();
-    await clickPluginControl("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi("inline");
     await waitForPluginCard(PLUGIN_INLINE_ID, 60000);
     await openPluginCard(PLUGIN_INLINE_ID);
     await waitForPluginControl("plugin-store-component-section", { componentKind: "skill" });

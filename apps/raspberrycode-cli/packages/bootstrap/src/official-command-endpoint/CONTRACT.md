@@ -1,6 +1,6 @@
 # cli-official-command-endpoint
 
-官方插件命令（目前只有 raspberrycode-site）要调用 raspberrycode-server，但不能持有用户凭证（RaspberryCode Sites 技术方案 5.8）。agent 进程起一个本地 HTTP 端点（POSIX 为私有目录下的 UDS，Windows 为命名管道），把地址和每个 session 的随机 token 经 `RASPBERRYCODE_OFFICIAL_ENDPOINT` / `RASPBERRYCODE_OFFICIAL_ENDPOINT_TOKEN` 注入该 session 的命令进程。
+官方插件命令要调用 raspberrycode-server，但不能持有用户凭证（RaspberryCode Sites 技术方案 5.8）。agent 进程起一个本地 HTTP 端点（POSIX 为私有目录下的 UDS，Windows 为命名管道），把地址和每个 session 的随机 token 经 `RASPBERRYCODE_OFFICIAL_ENDPOINT` / `RASPBERRYCODE_OFFICIAL_ENDPOINT_TOKEN` 注入该 session 的命令进程。
 
 ```text
 CLI ──token──▶ 端点 ──认出 session、只放行 /api/v1/sites/*──▶ host 现取身份头（consumer=plugin-command）

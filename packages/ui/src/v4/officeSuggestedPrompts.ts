@@ -16,7 +16,7 @@ import corporateDueDiligenceIcon from "@/assets/plugin-icons/corporate-due-dilig
 import businessAnalysisIcon from "@/assets/plugin-icons/business-analysis.png";
 import portfolioTrackingIcon from "@/assets/plugin-icons/portfolio-tracking.png";
 import skillCreatorIcon from "@/assets/plugin-icons/skill-creator.png";
-import raspberrycodeGuideIcon from "@/assets/plugin-icons/raspberrycode-guide.png";
+import raspberrycodeGuideIcon from "@/assets/plugin-icons/raspberrycode-guide.svg";
 import cloudbaseIcon from "@/assets/plugin-icons/cloudbase.png";
 import type { DraftSuggestedPromptItem } from "@/v4/draftSuggestedPromptItems.js";
 

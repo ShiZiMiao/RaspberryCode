@@ -86,6 +86,16 @@ for (const [platform, width] of [
           const checkbox = page.getByTestId("plugin-store-add-source-risk-acknowledgement");
           const submit = page.getByTestId("plugin-store-add-source-submit");
           const warning = page.getByTestId("plugin-store-add-source-risk-warning");
+          const zcode = page.getByTestId("plugin-store-add-source-zcode");
+          await zcode.click();
+          assert.equal(
+            await input.inputValue(),
+            "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
+          );
+          assert.match(
+            await zcode.innerText(),
+            locale === "zh-CN" ? /ZCode 插件市场/ : /ZCode Plugins/,
+          );
           await input.fill("  example/marketplace  ");
           assert.equal(await checkbox.isChecked(), false);
           assert.equal(await submit.isDisabled(), true);

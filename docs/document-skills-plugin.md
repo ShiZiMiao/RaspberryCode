@@ -1,6 +1,6 @@
 # 文档类官方插件
 
-原 `document-skills` 按格式拆为四个独立内容插件，并内置独立 `image-search` 搜图插件，随客户端默认启用：
+原 `document-skills` 按格式拆为四个独立内容插件，随客户端默认启用：
 
 | 插件          | Skill | 源码目录                                       |
 | ------------- | ----- | ---------------------------------------------- |
@@ -21,9 +21,9 @@
 
 当前版本：documents、presentations、spreadsheets 为 `0.2.10`，pdf 为 `0.2.11`。这一版起不再提供视觉验收子代理（见下文），内容与此前的 `0.2.9`、`0.2.10` 不同，因此再升一版；新版本换新缓存目录，老用户升级后也不再加载旧缓存里的子代理。系统程序保留符号链接调用名，避免多入口分派失效。
 
-许可证：四个文档插件与搜图插件均为 Apache-2.0。本次保留既有许可文件，不从旧上游导入不同授权文本，也不改变任何许可授予。
+许可证：四个文档插件均为 Apache-2.0。本次保留既有许可文件，不从旧上游导入不同授权文本，也不改变任何许可授予。
 
-展示名对应：Documents / Word文档、Presentations / 演示文档、PDF / PDF、Spreadsheets / 电子表格、Image Search / 搜图。
+展示名对应：Documents / Word文档、Presentations / 演示文档、PDF / PDF、Spreadsheets / 电子表格。
 
 ## 发现、启用与升级
 
@@ -38,14 +38,12 @@ Bootstrap 官方 definition 是内置目录与默认启用的权威来源；Sett
 `agents/visual-judge.md`，manifest 不再声明 `agents`，Settings 子智能体列表中不再出现
 `<插件名>:visual-judge`。生成文档时不派子代理做视觉验收；需要视觉检查时，Agent 把产物渲染成图片后
 自己看图检查一次，不调用外部 VLM。不提供插件子代理的单独开关。
-原 `judge` 名称同样不再提供。每个插件只携带自己的格式 skill；四个插件本身不再声明
-`image_search` MCP，图片搜索由默认启用的 `image-search` 插件提供，版本为 `0.1.1`，通过既有官方 JWT 认证访问 `${RASPBERRYCODE_BASE_URL}/api/v1/mcp/server/image_search`；不新增本地 MCP runtime。
-`image-search` 缓存路径为 `~/.raspberrycode/cli/plugins/cache/raspberrycode-plugins-official/image-search/0.1.1/`。
+原 `judge` 名称同样不再提供。每个插件只携带自己的格式 skill，不声明 MCP server。
 
 ## 打包与验收
 
 filesystem seed、SEA、Electron Node bundle、remote prebuild、server remote 部署与容器评测
-必须使用五个目录。四个文档插件还须保留 `scripts/raspberrycode_libreoffice.py` 和完整 `scripts/libreoffice-profile/`；四份内容必须逐字节一致，由工程门禁检查。每个发布单元必须校验自己的 `skills/<格式>/SKILL.md`
+必须使用四个目录。四个文档插件还须保留 `scripts/raspberrycode_libreoffice.py` 和完整 `scripts/libreoffice-profile/`；四份内容必须逐字节一致，由工程门禁检查。每个发布单元必须校验自己的 `skills/<格式>/SKILL.md`
 与 `skills/<格式>-viewer/SKILL.md`；缺少任意必需资产不得标记成完整缓存。四个文档插件不再携带 `agents/`，也不再把子代理文件列为必需资产。
 所有版本权威（package、manifest、Bootstrap、SEA）与缓存路径必须一致，内容变化必须升版。
 

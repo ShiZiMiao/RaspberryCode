@@ -130,15 +130,21 @@ import { OFFICIAL_PLUGIN_DEFINITIONS } from "../src/app/official-plugin-definiti
 import { resolveRaspberryCodePlugins } from "../src/plugins.js";
 
 const OFFICIAL_CACHE_ROOT = join("cache", "raspberrycode-plugins-official");
-const BROWSER_CACHE_SUFFIX = join(OFFICIAL_CACHE_ROOT, "browser-use", "0.5.1");
-const ANDROID_CACHE_SUFFIX = join(OFFICIAL_CACHE_ROOT, "android-emulator", "0.1.0");
-const SKILL_CREATOR_CACHE_SUFFIX = join(OFFICIAL_CACHE_ROOT, "skill-creator", "0.1.0");
+// 缓存路径必须从定义表推导：插件版本 bump 后，硬编码版本号会让断言指向不存在的目录。
+function officialCacheSuffix(name: string): string {
+  const definition = OFFICIAL_PLUGIN_DEFINITIONS.find((item) => item.name === name);
+  if (!definition) throw new Error(`${name} official plugin definition is missing`);
+  return join(OFFICIAL_CACHE_ROOT, definition.name, definition.version);
+}
+const BROWSER_CACHE_SUFFIX = officialCacheSuffix("browser-use");
+const ANDROID_CACHE_SUFFIX = officialCacheSuffix("android-emulator");
+const SKILL_CREATOR_CACHE_SUFFIX = officialCacheSuffix("skill-creator");
 const ANDROID_MANIFEST_SUFFIX = join(ANDROID_CACHE_SUFFIX, ".raspberrycode-plugin", "plugin.json");
-const CUA_DEFINITION = OFFICIAL_PLUGIN_DEFINITIONS.find(({ name }) => name === "computer-use");
-if (!CUA_DEFINITION) throw new Error("computer-use official plugin definition is missing");
-const CUA_CACHE_SUFFIX = join(OFFICIAL_CACHE_ROOT, CUA_DEFINITION.name, CUA_DEFINITION.version);
+const CUA_CACHE_SUFFIX = officialCacheSuffix("computer-use");
 
-describe("bundled official plugin cache resilience", () => {
+// 每条用例都会真实 seed 官方插件缓存并注入文件系统故障，Windows 上单条 5-7s；
+// 默认 5s 超时会让整个文件在门禁里变红。这里只放宽本文件，不抬高全局默认值。
+describe("bundled official plugin cache resilience", { timeout: 120_000 }, () => {
   const cleanups: string[] = [];
   const originalEntrypoint = process.argv[1];
 

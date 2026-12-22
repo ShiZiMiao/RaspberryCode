@@ -94,6 +94,9 @@ function installMinimalDom() {
       ownerDocument: documentMock,
       parentNode: null,
     }),
+    // IntlProvider 会把界面语言同步到 <html lang>；最小 DOM 必须提供 documentElement，
+    // 否则 createRoot 渲染后的 effect 会抛 TypeError。
+    documentElement: { lang: "" },
     nodeType: 9,
     removeEventListener: () => {},
   } as unknown as Document;

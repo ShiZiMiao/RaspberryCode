@@ -24,18 +24,19 @@ import type { RaspberryCodeAppOptions } from "../src/app/types.js";
 import {
   configureRaspberryCodePlugin,
   describeRaspberryCodePlugin,
-  enrichCachedClaudeMarketplaceIconsForOverview,
   getRaspberryCodePluginsOverview,
   installRaspberryCodeMarketplacePlugin,
   listRaspberryCodePlugins,
   resolveRaspberryCodePlugins,
   resetRaspberryCodePluginConfig,
   resolveMarketplaceRefreshTargetIds,
+  removeRaspberryCodePluginMarketplace,
   restoreBuiltinPlugin,
   setRaspberryCodePluginEnabled,
   uninstallRaspberryCodeMarketplacePlugin,
   updateRaspberryCodePluginMarketplace,
   validateRaspberryCodePlugin,
+  validateRaspberryCodePluginPath,
   isWorkspacePluginConfigPath,
 } from "../src/plugins.js";
 import { StartupTimer } from "../src/startup-logging.js";
@@ -83,13 +84,13 @@ const OFFICIAL_PLUGIN_CACHE_PATH = join(
   "cache",
   "raspberrycode-plugins-official",
   "ios-simulator",
-  "0.1.0",
+  "0.2.0",
 );
 const OFFICIAL_ANDROID_PLUGIN_CACHE_PATH = join(
   "cache",
   "raspberrycode-plugins-official",
   "android-emulator",
-  "0.1.0",
+  "0.2.0",
 );
 const OFFICIAL_SKILL_CREATOR_PLUGIN_CACHE_PATH = join(
   "cache",
@@ -104,7 +105,9 @@ const BUNDLED_ANDROID_PLUGIN_DIST_PATH = fileURLToPath(
   new URL("../../android-emulator-plugin/dist/mcp/server.js", import.meta.url),
 );
 
-describe("RaspberryCode plugins", () => {
+// 该文件真实 seed 全部官方插件（含 node_modules 复制），单条用例在 Windows 上需要 5-10s；
+// 默认 5s 超时会让整个文件在门禁里变红。这里只放宽本文件，不抬高全局默认值。
+describe("RaspberryCode plugins", { timeout: 120_000 }, () => {
   it("keeps every bundled plugin package, manifest, and seed version aligned", async () => {
     const packagesRoot = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -163,7 +166,7 @@ describe("RaspberryCode plugins", () => {
     ).toEqual([OFFICIAL_BROWSER_USE_REQUIRED_SEED_PATHS.at(-1)]);
   });
 
-  it("can disable one document plugin without disabling the other formats or search", async () => {
+  it("can disable one document plugin without disabling the other formats", async () => {
     const root = await mkdtemp(join(tmpdir(), "raspberrycode-document-toggle-"));
     try {
       const userConfigPath = join(root, "config.json");
@@ -180,7 +183,7 @@ describe("RaspberryCode plugins", () => {
         workingDirectory: root,
       });
       expect(outcome.plugins.find((plugin) => plugin.name === "documents")?.enabled).toBe(false);
-      for (const name of ["pdf", "presentations", "spreadsheets", "image-search"])
+      for (const name of ["pdf", "presentations", "spreadsheets"])
         expect(outcome.plugins.find((plugin) => plugin.name === name)?.enabled).toBe(true);
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -536,7 +539,7 @@ describe("RaspberryCode plugins", () => {
     }
   });
 
-  it("includes the merged RaspberryCode official marketplace and Claude marketplace for empty storage", async () => {
+  it("includes the RaspberryCode official marketplace and default third-party marketplaces for empty storage", async () => {
     const root = await mkdtemp(join(tmpdir(), "raspberrycode-bootstrap-default-marketplace-"));
 
     try {
@@ -563,12 +566,22 @@ describe("RaspberryCode plugins", () => {
           }),
           expect.objectContaining({
             id: "claude-plugins-official",
-            isOfficial: true,
+            isOfficial: false,
             name: "claude-plugins-official",
             pluginCount: 0,
             source: {
               repo: "anthropics/claude-plugins-official",
               source: "github",
+            },
+          }),
+          expect.objectContaining({
+            id: "zcode-plugins-official",
+            isOfficial: false,
+            name: "zcode-plugins-official",
+            pluginCount: 0,
+            source: {
+              source: "url",
+              url: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
             },
           }),
         ]),
@@ -581,6 +594,9 @@ describe("RaspberryCode plugins", () => {
             id: "raspberrycode-plugins-official",
           }),
           expect.objectContaining({
+            id: "zcode-plugins-official",
+          }),
+          expect.objectContaining({
             id: "claude-plugins-official",
           }),
         ],
@@ -589,6 +605,130 @@ describe("RaspberryCode plugins", () => {
       await rm(root, { force: true, recursive: true });
     }
   });
+
+  it("removes a marketplace source through the facade", async () => {
+    const root = await mkdtemp(join(tmpdir(), "raspberrycode-bootstrap-remove-marketplace-"));
+    const pluginStorageRoot = join(root, "plugins");
+
+    try {
+      await writeKnownMarketplaces(pluginStorageRoot, [
+        {
+          id: "keep-market",
+          source: { source: "directory", path: join(root, "keep") },
+          name: "keep-market",
+          addedAt: "2026-01-01T00:00:00.000Z",
+          pluginCount: 0,
+        },
+        {
+          id: "drop-market",
+          source: { source: "directory", path: join(root, "drop") },
+          name: "drop-market",
+          addedAt: "2026-01-01T00:00:00.000Z",
+          pluginCount: 0,
+        },
+      ]);
+
+      await removeRaspberryCodePluginMarketplace({
+        marketplace: "drop-market",
+        pluginStorageRoot,
+        workingDirectory: root,
+      });
+
+      const known = JSON.parse(
+        await readFile(join(pluginStorageRoot, "known_marketplaces.json"), "utf8"),
+      ) as { marketplaces: Array<{ id: string }> };
+      expect(known.marketplaces.map((record) => record.id)).toEqual(["keep-market"]);
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("validates a local plugin path through the facade", async () => {
+    const root = await mkdtemp(join(tmpdir(), "raspberrycode-bootstrap-validate-path-"));
+    const pluginStorageRoot = join(root, "plugins");
+
+    try {
+      const missing = await validateRaspberryCodePluginPath({
+        path: join(root, "does-not-exist"),
+        pluginStorageRoot,
+        workingDirectory: root,
+      });
+      expect(missing).toEqual([
+        expect.objectContaining({ code: "plugin_manifest_not_found", severity: "error" }),
+      ]);
+
+      const pluginRoot = join(root, "local-plugin");
+      await writeTestFile(
+        join(pluginRoot, ".raspberrycode-plugin", "plugin.json"),
+        JSON.stringify({ name: "local-plugin", version: "0.1.0" }),
+      );
+      const valid = await validateRaspberryCodePluginPath({
+        path: pluginRoot,
+        pluginStorageRoot,
+        workingDirectory: root,
+      });
+      expect(valid.filter((item) => item.severity === "error")).toEqual([]);
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it(
+    "hides uninstalled paid-plan plugins from the catalog and marketplace count",
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), "raspberrycode-bootstrap-paid-plan-filter-"));
+      const pluginStorageRoot = join(root, "plugins");
+      const marketplaceRoot = join(root, "marketplace");
+
+      try {
+        await writeKnownMarketplaces(pluginStorageRoot, [
+          {
+            id: "paid-plan-market",
+            source: { source: "directory", path: marketplaceRoot },
+            name: "paid-plan-market",
+            addedAt: "2026-01-01T00:00:00.000Z",
+            pluginCount: 0,
+          },
+        ]);
+        // overview 读取的是 Host 已物化的 marketplace 快照，不是 source 目录本身。
+        await writeTestFile(
+          join(pluginStorageRoot, "marketplaces", "paid-plan-market", "marketplace.json"),
+          JSON.stringify({
+            name: "paid-plan-market",
+            plugins: [
+              { name: "free-plugin", source: "./plugins/free-plugin", version: "1.0.0" },
+              {
+                name: "paid-plugin",
+                source: "./plugins/paid-plugin",
+                version: "1.0.0",
+                requiresPaidPlan: true,
+              },
+            ],
+          }),
+        );
+
+        const overview = getRaspberryCodePluginsOverview({
+          pluginStorageRoot,
+          skipUserConfig: true,
+          workingDirectory: root,
+        });
+
+        expect(overview.availablePlugins.map((plugin) => plugin.id)).toContain(
+          "free-plugin@paid-plan-market",
+        );
+        expect(overview.availablePlugins.map((plugin) => plugin.id)).not.toContain(
+          "paid-plugin@paid-plan-market",
+        );
+        expect(
+          overview.marketplaces.find((marketplace) => marketplace.id === "paid-plan-market")
+            ?.pluginCount,
+        ).toBe(1);
+      } finally {
+        await rm(root, { force: true, recursive: true });
+      }
+    },
+    30_000,
+  );
 
   it("installs from a known marketplace by lazy-loading its missing manifest", async () => {
     const root = await mkdtemp(join(tmpdir(), "raspberrycode-bootstrap-lazy-marketplace-install-"));
@@ -1505,7 +1645,10 @@ describe("RaspberryCode plugins", () => {
     }
   });
 
-  it("reseeds official plugin cache when hook executable mode changes", async () => {
+  // Windows 没有 POSIX 执行位：stat().mode 恒为 0o666，chmod 不会改变它，
+  // 因此「源码执行位变化触发 reseed」这个场景只能在 POSIX 上验证。
+  const itPosixOnly = process.platform === "win32" ? it.skip : it;
+  itPosixOnly("reseeds official plugin cache when hook executable mode changes", async () => {
     const root = await mkdtemp(join(tmpdir(), "raspberrycode-bootstrap-plugin-mode-reseed-"));
     const entryRoot = join(root, "resources", "glm");
     const pluginStorageRoot = join(root, "plugins");
@@ -1611,15 +1754,9 @@ describe("RaspberryCode plugins", () => {
       });
       expect(server?.args?.at(-2)).toBe(RASPBERRYCODE_PLUGIN_HOST_COMMAND);
       expect(server?.args?.at(-1)).toContain(
-        join(
-          "cache",
-          "raspberrycode-plugins-official",
-          "ios-simulator",
-          "0.1.0",
-          "dist",
-          "mcp",
-          "server.js",
-        ),
+        // 产品按 manifest 里的 `${RASPBERRYCODE_PLUGIN_ROOT}/dist/mcp/server.js` 做字符串替换，
+        // 保留 `/` 分隔符；缓存根用 join 构造，后缀必须保持字面量，否则 Windows 上会误报。
+        `${join("cache", "raspberrycode-plugins-official", "ios-simulator", "0.2.0")}/dist/mcp/server.js`,
       );
       await expect(
         readFile(
@@ -1708,15 +1845,8 @@ describe("RaspberryCode plugins", () => {
       }
       expect(server?.args?.at(-2)).toBe(RASPBERRYCODE_PLUGIN_HOST_COMMAND);
       expect(server?.args?.at(-1)).toContain(
-        join(
-          "cache",
-          "raspberrycode-plugins-official",
-          "android-emulator",
-          "0.1.0",
-          "dist",
-          "mcp",
-          "server.js",
-        ),
+        // 同 iOS：manifest 后缀保留 `/`，缓存根用 join 构造。
+        `${join("cache", "raspberrycode-plugins-official", "android-emulator", "0.2.0")}/dist/mcp/server.js`,
       );
       expect(existsSync(join(expectedRoot, ".raspberrycode-plugin-seed.json"))).toBe(true);
       expect(existsSync(join(expectedRoot, "dist", "mcp", "server.js"))).toBe(
@@ -1843,11 +1973,18 @@ describe("RaspberryCode plugins", () => {
           options?: Record<string, Record<string, unknown>>;
         };
       };
+      // 现行契约：workspace 选项全部写入私有文件，仓库 config.json 不再承载运行时选项。
+      const secrets = JSON.parse(await readFile(join(root, "plugin-secrets.json"), "utf8")) as {
+        user?: Record<string, Record<string, unknown>>;
+        workspaces?: Record<string, Record<string, Record<string, unknown>>>;
+      };
+      const workspaceSecrets = Object.values(secrets.workspaces ?? {})[0]?.[pluginId];
       expect(userConfig.plugins?.options?.[pluginId]?.region).toBe("us-east-1");
       expect(userConfig.plugins?.options?.[pluginId]?.token).toBeUndefined();
       expect(workspaceConfig.plugins?.enabledPlugins?.[pluginId]).toBe(true);
-      expect(workspaceConfig.plugins?.options?.[pluginId]?.token).toBeUndefined();
-      expect(workspaceConfig.plugins?.options?.[pluginId]?.region).toBe("eu-west-1");
+      expect(workspaceConfig.plugins?.options?.[pluginId]?.region).toBeUndefined();
+      expect(workspaceSecrets?.region).toBe("eu-west-1");
+      expect(workspaceSecrets?.token).toBeUndefined();
     } finally {
       await rm(root, { force: true, recursive: true });
     }

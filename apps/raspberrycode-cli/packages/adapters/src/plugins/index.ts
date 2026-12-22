@@ -105,6 +105,8 @@ export {
 const RASPBERRYCODE_MANIFEST_PATH = join(".raspberrycode-plugin", "plugin.json");
 const CLAUDE_MANIFEST_PATH = join(".claude-plugin", "plugin.json");
 const CODEX_MANIFEST_PATH = join(".codex-plugin", "plugin.json");
+// 上游 ZCode 插件包使用 .zcode-plugin/plugin.json；放在最后，保证同名插件已有清单时行为不变。
+const ZCODE_MANIFEST_PATH = join(".zcode-plugin", "plugin.json");
 const DEFAULT_VERSION = "0.0.0";
 const FIRST_PLUGIN_PRIORITY = 1_000;
 const PRIORITY_STEP = 10;
@@ -944,7 +946,9 @@ function findManifest(rootPath: string): string | null {
     return claudePath;
   }
   const codexPath = join(rootPath, CODEX_MANIFEST_PATH);
-  return fileExists(codexPath) ? codexPath : null;
+  if (fileExists(codexPath)) return codexPath;
+  const zcodePath = join(rootPath, ZCODE_MANIFEST_PATH);
+  return fileExists(zcodePath) ? zcodePath : null;
 }
 
 function readManifest(path: string, diagnostics: PluginDiagnostic[]): PluginManifest | null {

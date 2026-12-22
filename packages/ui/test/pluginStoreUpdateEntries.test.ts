@@ -83,13 +83,18 @@ async function renderListView(item: StorePluginItem, actions: PluginStoreActions
   return renderToStaticMarkup(
     createElement(PluginStoreListView, {
       items: [item],
-      marketplaces: [],
+      marketplaces: [
+        { id: item.marketplace, name: item.marketplace, source: {}, pluginCount: 0 },
+      ],
       actions,
       loading: false,
       query: "",
       onQueryChange: () => {},
-      segment: "personal",
+      segment: "community",
       onSegmentChange: () => {},
+      selectedMarketplace: item.marketplace,
+      onMarketplaceChange: () => {},
+      onAddMarketplace: () => {},
     }),
   );
 }

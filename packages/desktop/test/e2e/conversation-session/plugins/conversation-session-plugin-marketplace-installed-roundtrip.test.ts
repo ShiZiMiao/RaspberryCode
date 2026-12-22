@@ -24,10 +24,12 @@ import {
   PLUGIN_LIFECYCLE_INHERITED_CONFIG_KEY,
   PLUGIN_LIFECYCLE_CONFIG_VALUE,
   PLUGIN_LIFECYCLE_ID,
+  PLUGIN_LIFECYCLE_MARKETPLACE_ID,
   waitForPluginCard,
   waitForPluginControl,
   waitForPluginSettingsScope,
   waitUntilPluginOverview,
+  selectCommunityMarketplaceThroughUi,
   selectPluginSettingsScope,
 } from "#e2e/helpers/plugin-management-lifecycle";
 
@@ -57,7 +59,7 @@ describe("WPL-015 Marketplace installed roundtrip E2E", () => {
     expect(await hasPluginControl("plugin-store-scope-trigger")).toBe(false);
     expect(await hasPluginControl("plugin-store-config")).toBe(false);
 
-    await clickPluginControl("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
     await waitForPluginCard(PLUGIN_LIFECYCLE_ID);
     expect(
       await hasPluginControl("plugin-store-enabled-switch", { pluginId: PLUGIN_LIFECYCLE_ID }),

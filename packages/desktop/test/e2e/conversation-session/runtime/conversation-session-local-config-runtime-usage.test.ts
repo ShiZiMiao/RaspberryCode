@@ -24,14 +24,15 @@ import {
 } from "#e2e/helpers/custom-openai-provider";
 import {
   addMarketplaceSourceThroughAgent,
-  clickPluginControl,
   createPluginLifecycleFixture,
   installPluginThroughUi,
   openPluginCard,
   openPluginSettings,
   PLUGIN_LIFECYCLE_ID,
+  PLUGIN_LIFECYCLE_MARKETPLACE_ID,
   PLUGIN_LIFECYCLE_MCP_TOOL_NAME,
   PLUGIN_LIFECYCLE_RUNTIME_MARKER,
+  selectCommunityMarketplaceThroughUi,
   waitUntilPluginOverview,
 } from "#e2e/helpers/plugin-management-lifecycle";
 import { startDraftFromProject } from "#e2e/helpers/project-sidebar";
@@ -681,7 +682,7 @@ describe(`${CASE_MARKER}: 本机配置变更在本机会话中的生效时机`, 
     );
     await openPluginSettings();
     // 本地目录添加的 marketplace 在商店的「个人」分段。
-    await clickPluginControl("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
     await openPluginCard(PLUGIN_LIFECYCLE_ID);
     await installPluginThroughUi(PLUGIN_LIFECYCLE_ID);
     await selectV4TaskById(taskAId, 30_000);

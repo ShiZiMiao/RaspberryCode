@@ -15,6 +15,7 @@ import {
   openPluginCard,
   openPluginSettings,
   requirePluginManualReview,
+  selectCommunityMarketplaceThroughUi,
   selectPluginSettingsScope,
   setPluginPresentation,
   waitForPluginCard,
@@ -211,7 +212,7 @@ describe("PLM-EXT-STORE 商店按插件 API 版本挡住不兼容的扩展插件
     // (a) 列表：不兼容的插件按钮是不能点的「需要更新 RaspberryCode」；兼容的与普通的照常「安装」。
     await setPluginPresentation({ locale: "zh-CN", theme: "light", width: 1400, height: 900 });
     await openPluginSettings();
-    await clickPluginControl("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi(MARKET);
     await waitForPluginCard(FUTURE);
     expect(await readInstallButton(FUTURE)).toEqual({
       disabled: true,

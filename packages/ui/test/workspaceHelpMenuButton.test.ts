@@ -220,7 +220,22 @@ describe("WorkspaceHelpMenuButton", () => {
             ]
           : [],
       );
-      expect((html.match(/<hr/g) ?? []).length).toBe(desktop ? 1 : 0);
+      // 漏洞入口缺失时桌面菜单顶部不能残留悬空分隔线。
+      expect((html.match(/<hr/g) ?? []).length).toBe(0);
+    }
+  });
+
+  it("漏洞入口存在时桌面端在帮助项与桌面项之间渲染唯一分隔线", async () => {
+    captured.zsrcUrl = "https://security.example.test/report";
+    try {
+      const html = await render(true);
+      expect((html.match(/<hr/g) ?? []).length).toBe(1);
+      expect(html.indexOf("workspaceHeader.help.reportVulnerability")).toBeLessThan(
+        html.indexOf("<hr"),
+      );
+      expect(html.indexOf("<hr")).toBeLessThan(html.indexOf("titleBar.menu.help.exportLogs"));
+    } finally {
+      captured.zsrcUrl = null;
     }
   });
 

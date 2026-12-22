@@ -20,7 +20,7 @@ describe("cli-official-command-endpoint contract", () => {
     expect(typeof contract.createOfficialCommandEndpoint).toBe("function");
   });
 
-  it("only lends identity to the Sites API", () => {
-    expect(OFFICIAL_COMMAND_ROUTES).toEqual([{ prefix: "/api/v1/sites", pluginId: "raspberrycode-site" }]);
+  it("lends identity to no path while no official command plugin is installed", () => {
+    expect(OFFICIAL_COMMAND_ROUTES).toEqual([]);
   });
 });

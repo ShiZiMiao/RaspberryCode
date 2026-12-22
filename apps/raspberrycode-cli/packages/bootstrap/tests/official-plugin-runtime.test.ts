@@ -65,7 +65,9 @@ describe("official plugin runtime manifest", () => {
     const contents = await readFile(manifestPath, "utf8");
     const manifest = JSON.parse(contents);
     expect(manifest.mcpServers.pdf.args.slice(-2)).toEqual([
-      join(root, "dist/server.mjs"),
+      // 产品代码只做占位符字符串替换，保留 manifest 里的 `/` 分隔符；
+      // 用 join 构造期望值会在 Windows 上得到反斜杠而误报。
+      `${root}/dist/server.mjs`,
       "--flag",
     ]);
     expect(manifest.mcpServers.pdf.env.ELECTRON_RUN_AS_NODE).toBe("1");

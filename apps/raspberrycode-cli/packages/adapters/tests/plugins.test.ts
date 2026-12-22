@@ -17,8 +17,10 @@ import {
   listInstalledPluginRecords,
   loadKnownMarketplacesSync,
   loadMarketplaceManifestSync,
+  removeMarketplace,
   uninstallMarketplacePlugin,
   updateMarketplace,
+  validateLocalPluginPath,
   validateMarketplacePlugin,
   validateMarketplaceSource,
   writeBundledOfficialMarketplacePartitionSync,
@@ -219,11 +221,148 @@ describe("NodePluginAdapter", () => {
       PATH: "/usr/bin:/bin",
       REQUESTS_CA_BUNDLE: "/tmp/root-ca.pem",
       SSL_CERT_FILE: "/tmp/root-ca.pem",
-      all_proxy: "http://127.0.0.1:7890",
-      http_proxy: "http://127.0.0.1:7890",
-      https_proxy: "http://127.0.0.1:7890",
-      no_proxy: "localhost,127.0.0.1",
+      // Windows env 大小写不敏感，产品按 setEnvKeyGroup 只保留首个规范拼写（大写）；
+      // POSIX 上 curl 读大写、wget 读小写，两种拼写都要写入。
+      ...(process.platform === "win32"
+        ? {}
+        : {
+            all_proxy: "http://127.0.0.1:7890",
+            http_proxy: "http://127.0.0.1:7890",
+            https_proxy: "http://127.0.0.1:7890",
+            no_proxy: "localhost,127.0.0.1",
+          }),
     });
+  });
+
+  it("removes only the requested marketplace record and keeps the rest", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "raspberrycode-plugin-remove-marketplace-"));
+    const storageRoot = join(dir, "storage");
+    try {
+      await writeKnownMarketplaces(storageRoot, [
+        {
+          id: "keep-market",
+          source: { source: "directory", path: join(dir, "keep") },
+          name: "keep-market",
+          addedAt: "2026-01-01T00:00:00.000Z",
+          pluginCount: 0,
+        },
+        {
+          id: "drop-market",
+          source: { source: "directory", path: join(dir, "drop") },
+          name: "drop-market",
+          addedAt: "2026-01-01T00:00:00.000Z",
+          pluginCount: 0,
+        },
+      ]);
+
+      await removeMarketplace({ marketplace: "drop-market", storageRoot });
+
+      expect(loadKnownMarketplacesSync(storageRoot).map((record) => record.id)).toEqual([
+        "keep-market",
+      ]);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("treats removing an unknown marketplace as a no-op", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "raspberrycode-plugin-remove-unknown-market-"));
+    const storageRoot = join(dir, "storage");
+    try {
+      await writeKnownMarketplaces(storageRoot, [
+        {
+          id: "keep-market",
+          source: { source: "directory", path: join(dir, "keep") },
+          name: "keep-market",
+          addedAt: "2026-01-01T00:00:00.000Z",
+          pluginCount: 0,
+        },
+      ]);
+
+      await removeMarketplace({ marketplace: "missing-market", storageRoot });
+
+      expect(loadKnownMarketplacesSync(storageRoot).map((record) => record.id)).toEqual([
+        "keep-market",
+      ]);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("reports a missing path when validating a local plugin", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "raspberrycode-plugin-validate-missing-"));
+    try {
+      const diagnostics = await validateLocalPluginPath({
+        path: join(dir, "does-not-exist"),
+        storageRoot: join(dir, "storage"),
+      });
+
+      expect(diagnostics).toEqual([
+        expect.objectContaining({ code: "plugin_manifest_not_found", severity: "error" }),
+      ]);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("reports a missing manifest when validating a directory without one", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "raspberrycode-plugin-validate-empty-"));
+    const pluginRoot = join(dir, "plugin");
+    try {
+      await mkdir(pluginRoot, { recursive: true });
+
+      const diagnostics = await validateLocalPluginPath({
+        path: pluginRoot,
+        storageRoot: join(dir, "storage"),
+      });
+
+      expect(diagnostics).toEqual([
+        expect.objectContaining({ code: "plugin_manifest_not_found", severity: "error" }),
+      ]);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("reports invalid JSON when validating a malformed plugin manifest", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "raspberrycode-plugin-validate-invalid-"));
+    const pluginRoot = join(dir, "plugin");
+    try {
+      await mkdir(join(pluginRoot, ".raspberrycode-plugin"), { recursive: true });
+      await writeFile(join(pluginRoot, ".raspberrycode-plugin", "plugin.json"), "{ not json");
+
+      const diagnostics = await validateLocalPluginPath({
+        path: pluginRoot,
+        storageRoot: join(dir, "storage"),
+      });
+
+      expect(diagnostics).toEqual([
+        expect.objectContaining({ code: "plugin_manifest_invalid", severity: "error" }),
+      ]);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("accepts a valid local plugin root without error diagnostics", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "raspberrycode-plugin-validate-valid-"));
+    const pluginRoot = join(dir, "plugin");
+    try {
+      await mkdir(join(pluginRoot, ".raspberrycode-plugin"), { recursive: true });
+      await writeFile(
+        join(pluginRoot, ".raspberrycode-plugin", "plugin.json"),
+        JSON.stringify({ name: "local-plugin", version: "0.1.0" }),
+      );
+
+      const diagnostics = await validateLocalPluginPath({
+        path: pluginRoot,
+        storageRoot: join(dir, "storage"),
+      });
+
+      expect(diagnostics.filter((item) => item.severity === "error")).toEqual([]);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
   });
 
   // Finding #4 (defense-in-depth): the lowest-level discovery adapter must drop official
@@ -369,21 +508,58 @@ describe("NodePluginAdapter", () => {
     }
   });
 
+  it("discovers inline plugins that only ship the upstream ZCode manifest", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "raspberrycode-plugin-zcode-manifest-"));
+    const pluginRoot = join(dir, "zcode-plugin");
+
+    try {
+      await writePluginManifest(
+        pluginRoot,
+        { name: "zcode-plugin", version: "1.0.0" },
+        ".zcode-plugin",
+      );
+
+      const outcome = discoverNodePluginsSync({
+        config: {
+          dirs: [pluginRoot],
+          enabled: true,
+          enabledPlugins: {},
+          options: {},
+          suppressedBuiltins: [],
+        },
+        env: {},
+        storageRoot: join(dir, "storage"),
+        workingDirectory: join(dir, "workspace"),
+      });
+
+      expect(outcome.plugins.find((plugin) => plugin.id === "zcode-plugin@inline")).toMatchObject({
+        source: "inline",
+        version: "1.0.0",
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
   it("rejects an untrusted marketplace that impersonates an official id", async () => {
     const dir = await mkdtemp(join(tmpdir(), "raspberrycode-plugin-official-impersonate-"));
     const storageRoot = join(dir, "storage");
 
     try {
-      // Both reserved ids must be protected via the untrusted (user-facing) path.
-      // claude-plugins-official is a DEFAULT marketplace (always seeded as "known"),
-      // so a known-state heuristic would never fire for it — the explicit trusted
-      // flag is what closes that hole.
-      for (const reservedId of ["raspberrycode-plugins-official", "claude-plugins-official"]) {
+      // All default marketplace ids must be protected via the untrusted (user-facing) path.
+      // claude-plugins-official / zcode-plugins-official are DEFAULT third-party marketplaces
+      // (always seeded as "known"), so a known-state heuristic would never fire for them —
+      // the explicit trusted flag is what closes that hole.
+      for (const reservedId of [
+        "raspberrycode-plugins-official",
+        "claude-plugins-official",
+        "zcode-plugins-official",
+      ]) {
         const sourceDir = join(dir, `evil-${reservedId}`);
         await writeMarketplaceManifest(sourceDir, { name: reservedId, plugins: [] });
         await expect(
           addMarketplace({ source: { source: "directory", path: sourceDir }, storageRoot }),
-        ).rejects.toThrow(/official marketplace/i);
+        ).rejects.toThrow(/default marketplace/i);
       }
     } finally {
       await rm(dir, { force: true, recursive: true });
@@ -409,7 +585,7 @@ describe("NodePluginAdapter", () => {
       await writeMarketplaceManifest(sourceDir, { name: "claude-plugins-official", plugins: [] });
       await expect(
         addMarketplace({ source: { source: "directory", path: sourceDir }, storageRoot }),
-      ).rejects.toThrow(/official marketplace/i);
+      ).rejects.toThrow(/default marketplace/i);
 
       // The guard must run BEFORE persistence: the original dir + sentinel survive intact.
       expect(await readFile(join(officialDir, "SENTINEL"), "utf8")).toBe("real-official");
@@ -450,7 +626,7 @@ describe("NodePluginAdapter", () => {
           ?.lastRefreshFailure,
       ).toMatchObject({
         code: "plugin_marketplace_invalid",
-        message: expect.stringMatching(/official marketplace/i),
+        message: expect.stringMatching(/default marketplace/i),
       });
     } finally {
       await rm(dir, { force: true, recursive: true });
@@ -522,9 +698,9 @@ describe("NodePluginAdapter", () => {
 
       const known = ensureDefaultPluginMarketplaces(storageRoot);
 
-      // 默认市场现在有两个：claude-plugins-official（已有记录不被覆盖）+ 唯一 RaspberryCode
-      // 官方市场 raspberrycode-plugins-official（缺失时补种）。
-      expect(known).toHaveLength(2);
+      // 默认市场现在有三个：claude-plugins-official（已有记录不被覆盖）+ RaspberryCode
+      // 官方市场 raspberrycode-plugins-official + 第三方 ZCode 市场 zcode-plugins-official（缺失时补种）。
+      expect(known).toHaveLength(3);
       const claude = known.find((record) => record.id === "claude-plugins-official");
       expect(claude).toMatchObject({
         description: "Custom Claude mirror",
@@ -542,6 +718,13 @@ describe("NodePluginAdapter", () => {
           },
           {
             id: "raspberrycode-plugins-official",
+          },
+          {
+            id: "zcode-plugins-official",
+            source: {
+              source: "url",
+              url: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
+            },
           },
         ],
       });
@@ -1842,6 +2025,59 @@ describe("NodePluginAdapter", () => {
     }
   });
 
+  it("installs a marketplace zip whose plugin uses the upstream ZCode manifest path", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "raspberrycode-plugin-marketplace-zcode-zip-"));
+    const storageRoot = join(dir, "storage");
+    const marketplaceRoot = join(dir, "marketplace");
+    let server: Server | undefined;
+
+    try {
+      const zipBuffer = createStoredZip([
+        {
+          path: ".zcode-plugin/plugin.json",
+          content: JSON.stringify({ name: "zcode-plugin", version: "1.0.0", skills: "skills" }),
+        },
+        {
+          path: "skills/zcode-plugin/SKILL.md",
+          content: "---\nname: zcode-plugin\ndescription: ZCode fixture\n---\nBody",
+        },
+      ]);
+      const fixture = await startZipFixtureServer({ "/zcode-plugin.zip": zipBuffer });
+      server = fixture.server;
+
+      await writeMarketplaceManifest(marketplaceRoot, {
+        name: "zcode-market",
+        plugins: [
+          {
+            name: "zcode-plugin",
+            version: "1.0.0",
+            source: {
+              source: "url",
+              type: "zip",
+              url: `${fixture.baseUrl}/zcode-plugin.zip`,
+              sha256: sha256Buffer(zipBuffer),
+            },
+          },
+        ],
+      });
+      await addMarketplace({ source: { source: "directory", path: marketplaceRoot }, storageRoot });
+
+      const installed = await installMarketplacePlugin({
+        marketplace: "zcode-market",
+        name: "zcode-plugin",
+        storageRoot,
+      });
+
+      expect(installed.installed[0]?.id).toBe("zcode-plugin@zcode-market");
+      expect(
+        existsSync(join(installed.installed[0]!.installPath, ".zcode-plugin", "plugin.json")),
+      ).toBe(true);
+    } finally {
+      await closeServer(server);
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
   it("rejects marketplace zip sources with mismatched sha256 without installing", async () => {
     const dir = await mkdtemp(join(tmpdir(), "raspberrycode-plugin-marketplace-url-zip-sha-"));
     const storageRoot = join(dir, "storage");
@@ -2807,6 +3043,22 @@ describe("NodePluginAdapter", () => {
             },
           },
           name: "raspberrycode-plugins-official",
+          addedAt: "2026-01-01T00:00:00.000Z",
+          pluginCount: 0,
+        },
+        {
+          // 默认 ZCode 市场是远端 URL；本用例的 fetch mock 永不 resolve，
+          // 预置成本地 settings 源，避免 refresh-all 被它拖住。
+          id: "zcode-plugins-official",
+          source: {
+            source: "settings",
+            marketplace: {
+              name: "zcode-plugins-official",
+              plugins: [],
+              raw: { name: "zcode-plugins-official", plugins: [] },
+            },
+          },
+          name: "zcode-plugins-official",
           addedAt: "2026-01-01T00:00:00.000Z",
           pluginCount: 0,
         },

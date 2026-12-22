@@ -1,4 +1,7 @@
-import type { RaspberryCodePluginMarketplaceSummary } from "@raspberrycode/shared";
+import {
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  type RaspberryCodePluginMarketplaceSummary,
+} from "@raspberrycode/shared";
 import { DEFAULT_MARKETPLACE_ID } from "@/settings/recommendedPlugins.js";
 
 // 官方插件在 agent 侧的 source 取值；其余取值（如 inline 本地目录）一律按「内置」处理。
@@ -17,6 +20,10 @@ export function resolveMarketplaceDisplayName(
 ): string {
   if (marketplaceId === DEFAULT_MARKETPLACE_ID) {
     return claudeCodePluginsLabel;
+  }
+  // ZCode 是品牌名，各语言保持一致；社区市场 tab 直接显示短名。
+  if (marketplaceId === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID) {
+    return "ZCode";
   }
   const matched = marketplaces.find((marketplace) => marketplace.id === marketplaceId);
   return matched?.name ?? marketplaceId;

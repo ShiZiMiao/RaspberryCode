@@ -50,12 +50,19 @@ import type {
   PluginMetadata,
   PluginStoreListing,
 } from "@raspberrycode/contracts";
-import { RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE, isOfficialMarketplaceId } from "@raspberrycode/contracts";
-import { RASPBERRYCODE_CUA_OFFICIAL_PLUGIN_ID, isRaspberryCodeCuaInternalFeatureEnabled } from "@raspberrycode/shared";
+import {
+  RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE,
+  isOfficialMarketplaceId,
+  isReservedMarketplaceId,
+} from "@raspberrycode/contracts";
+import {
+  RASPBERRYCODE_CUA_OFFICIAL_PLUGIN_ID,
+  RASPBERRYCODE_NODE_REPL_HOST_PLUGIN_ID,
+  isRaspberryCodeCuaInternalFeatureEnabled,
+} from "@raspberrycode/shared";
 import { resolveOfficialPluginRoots } from "./app/bundled-plugins.js";
 import {
   DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS,
-  OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME,
   OFFICIAL_PLUGIN_DEFINITIONS,
 } from "./app/official-plugin-definitions.js";
 import { getCliStorageRoot, getPluginStorageRoot } from "./app/paths.js";
@@ -245,14 +252,30 @@ export interface RaspberryCodePluginInstallData {
  *
  * 判据故意是「官方市场里的这个具名条目」，而不是「没有 listing 的条目」—— 后者会误伤第三方
  * 市场：自定义 manifest 里的条目本来就可以不带 listing，它们是真实可见的插件。
+ * 商店列表（packages/ui 的 buildStoreItems）用同一个 id 常量剔除，保证计数与列表同口径。
  */
 function countVisibleMarketplacePlugins(
   marketplaceId: string,
-  plugins: readonly { name: string }[] | undefined,
+  plugins: readonly { listing?: { requiresPaidPlan?: boolean }; name: string }[] | undefined,
 ): number | undefined {
   if (!plugins) return undefined;
-  if (marketplaceId !== RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE) return plugins.length;
-  return plugins.filter((entry) => entry.name !== OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME).length;
+  // 编程套餐插件依赖 ZCode 账号 JWT / ToolHub，RaspberryCode 无法提供对应鉴权与额度，
+  // 不进入可安装目录，也不计入市场插件数。
+  const visible = plugins.filter((entry) => entry.listing?.requiresPaidPlan !== true);
+  if (marketplaceId !== RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE) return visible.length;
+  return visible.filter(
+    (entry) => `${entry.name}@${marketplaceId}` !== RASPBERRYCODE_NODE_REPL_HOST_PLUGIN_ID,
+  ).length;
+}
+
+/**
+ * 编程套餐插件在 RaspberryCode 中不可用：目录条目声明 `requiresPaidPlan: true` 时，
+ * 其 MCP 配置依赖 ZCode 账号 JWT 与 `${ZCODE_BASE_URL}` ToolHub 网关，当前运行时既没有
+ * 登录链也不识别 `zcode_official` 鉴权。未安装条目不进入可安装目录；已安装条目保留，
+ * 避免用户无法在管理视图里找到并卸载它。
+ */
+function isUnavailablePaidPlanEntry(entry: PluginMarketplaceEntry): boolean {
+  return entry.listing?.requiresPaidPlan === true;
 }
 
 export function resolveRaspberryCodePlugins(options: ResolveRaspberryCodePluginsOptions = {}): PluginLoadOutcome {
@@ -347,7 +370,7 @@ export function getRaspberryCodePluginsOverview(
   // 同时按 id 收集目录条目的商店信息，供已安装插件 join（详情/图标条/管理视图共用）。
   const listingByPluginId = new Map<string, PluginStoreListing>();
   const availablePlugins = catalogs.flatMap((catalog) =>
-    catalog.entries.map((entry) => {
+    catalog.entries.flatMap((entry) => {
       const data = toAvailablePluginData(entry, catalog.summary.id, installedIds);
       latestPinByPluginId.set(data.id, {
         ...(entry.version ? { version: entry.version } : {}),
@@ -356,7 +379,9 @@ export function getRaspberryCodePluginsOverview(
           : {}),
       });
       if (entry.listing) listingByPluginId.set(data.id, entry.listing);
-      return data;
+      // 已安装条目继续投影，保证管理视图能展示、更新和卸载；未安装的编程套餐插件不露出。
+      if (isUnavailablePaidPlanEntry(entry) && !installedIds.has(data.id)) return [];
+      return [data];
     }),
   );
   const loadedById = new Map(outcome.plugins.map((plugin) => [plugin.id, plugin]));
@@ -1125,9 +1150,9 @@ function resolveEffectiveMarketplaceRecords(input: {
     if (isDeepStrictEqual(record.source, declarationSource)) {
       return { record, useCachedManifest: true };
     }
-    // 官方 marketplace id 是 Host 保留身份。Workspace 声明同 id 异 source
-    // 只能产生诊断，不能把官方缓存投影替换成 pluginCount=0 的空目录。
-    if (isOfficialMarketplaceId(record.id)) {
+    // 默认 marketplace id 是 Host 保留身份。Workspace 声明同 id 异 source
+    // 只能产生诊断，不能把默认缓存投影替换成 pluginCount=0 的空目录。
+    if (isReservedMarketplaceId(record.id)) {
       return { record, useCachedManifest: true };
     }
     return {
@@ -1137,7 +1162,7 @@ function resolveEffectiveMarketplaceRecords(input: {
   });
   for (const [marketplaceId, source] of declared) {
     if (knownIds.has(marketplaceId)) continue;
-    if (isOfficialMarketplaceId(marketplaceId)) continue;
+    if (isReservedMarketplaceId(marketplaceId)) continue;
     records.push({
       record: createDeclaredMarketplaceRecord(marketplaceId, source),
       useCachedManifest: false,
@@ -1154,7 +1179,7 @@ function resolveMarketplaceDeclarationDiagnostics(input: {
   const declared = resolveDeclaredMarketplaceSources(input);
   const knownById = new Map(input.known.map((record) => [record.id, record]));
   return [...declared.entries()].flatMap(([marketplaceId, source]) => {
-    if (!isOfficialMarketplaceId(marketplaceId)) return [];
+    if (!isReservedMarketplaceId(marketplaceId)) return [];
     const known = knownById.get(marketplaceId);
     if (known && isDeepStrictEqual(known.source, source)) return [];
     return [createReservedMarketplaceDeclarationDiagnostic(marketplaceId)];
@@ -1408,7 +1433,7 @@ function createReservedMarketplaceDeclarationDiagnostic(
   return {
     code: "plugin_marketplace_declaration_reserved",
     message:
-      `Workspace marketplace declaration "${marketplaceId}" uses a reserved official id and was ignored. ` +
+      `Workspace marketplace declaration "${marketplaceId}" uses a reserved default marketplace id and was ignored. ` +
       "Use a different marketplace id for project declarations.",
     pluginId: marketplaceId,
     severity: "warning",

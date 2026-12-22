@@ -133,13 +133,6 @@ const officialPluginPackages = [
     stagedPath: "packages/documents-plugin",
   },
   {
-    packageName: "@raspberrycode/image-search-plugin",
-    relativePath: "apps/raspberrycode-cli/packages/image-search-plugin",
-    requiresRuntime: false,
-    requiredSeedPaths: [".mcp.json"],
-    stagedPath: "packages/image-search-plugin",
-  },
-  {
     packageName: "@raspberrycode/pdf-plugin",
     relativePath: "apps/raspberrycode-cli/packages/pdf-plugin",
     requiresRuntime: true,
@@ -249,16 +242,6 @@ const officialPluginPackages = [
     relativePath: "apps/raspberrycode-cli/packages/raspberrycode-guide-plugin",
     requiresRuntime: false,
     stagedPath: "packages/raspberrycode-guide-plugin",
-  },
-  {
-    // RaspberryCode Sites（默认开启）。漏 stage 会让生产桌面包里找不到它；Sites 面板的 MCP server 与页面由插件自己的
-    // build 脚本构建进 dist/。
-    packageName: "@raspberrycode/raspberrycode-site-plugin",
-    relativePath: "apps/raspberrycode-cli/packages/raspberrycode-site-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/server.mjs", "dist/ui/panel.html"],
-    runtimeBuildScript: "scripts/build.mjs",
-    stagedPath: "packages/raspberrycode-site-plugin",
   },
   {
     // node_repl 宿主：Browser Use 与 Computer Use 共用的 MCP runtime，本轮抽成独立包。

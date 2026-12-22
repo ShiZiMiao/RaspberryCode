@@ -1,6 +1,6 @@
 {
   "name": "android-emulator",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Provides Android development workflows and emulator automation for RaspberryCode.",
   "author": { "name": "RaspberryCode" },
   "license": "MIT",
@@ -19,7 +19,8 @@
         "ANDROID_PLUGIN_BUILD_TOOLS_VERSION": "${user_config.build_tools_version}",
         "ANDROID_PLUGIN_SYSTEM_IMAGE_VARIANT": "${user_config.system_image_variant}",
         "ANDROID_PLUGIN_SYSTEM_IMAGE_ABI": "${user_config.system_image_abi}",
-        "ANDROID_PLUGIN_JDK_MAJOR": "${user_config.jdk_major}"
+        "ANDROID_PLUGIN_JDK_MAJOR": "${user_config.jdk_major}",
+        "ANDROID_PLUGIN_AUTO_INSTALL": "${user_config.auto_install}"
       }
     }
   },
@@ -28,6 +29,11 @@
       "type": "string",
       "default": "",
       "description": "Optional Android SDK root directory. When empty, falls back to ANDROID_HOME, ANDROID_SDK_ROOT, or common system paths."
+    },
+    "auto_install": {
+      "type": "string",
+      "default": "1",
+      "description": "Automatically install the missing Android SDK, JDK, and default AVD into ~/.raspberrycode/android-sdk when the plugin starts. Set to 0 to disable."
     },
     "default_avd": {
       "type": "string",

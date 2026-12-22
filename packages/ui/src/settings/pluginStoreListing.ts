@@ -16,6 +16,8 @@ import {
   resolveLocalizedText,
   resolvePluginDisplayName,
   RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  RASPBERRYCODE_NODE_REPL_HOST_PLUGIN_ID,
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
 } from "@raspberrycode/shared";
 import { DEFAULT_MARKETPLACE_ID } from "@/settings/recommendedPlugins.js";
 import { pluginSearchMatches } from "@/settings/pluginSearch.js";
@@ -215,11 +217,14 @@ export interface StoreCategoryGroup {
   items: StorePluginItem[];
 }
 
-export type PluginStoreSegment = "public" | "community" | "personal";
+export type PluginStoreSegment = "official" | "community";
 
+/**
+ * 官方分段只放产品自有官方市场；其余（Claude、ZCode、用户添加的市场）都归社区。
+ * 社区内部再按市场 tab 过滤，不再使用 publisherType 拆分。
+ */
 export function resolvePluginStoreSegment(item: StorePluginItem): PluginStoreSegment {
-  if (!isPublicStoreMarketplaceId(item.marketplace)) return "personal";
-  return item.listing?.publisherType === "community" ? "community" : "public";
+  return isPublicStoreMarketplaceId(item.marketplace) ? "official" : "community";
 }
 
 export function isUiPluginItem(item: StorePluginItem): boolean {
@@ -230,30 +235,31 @@ export function isUiPluginItem(item: StorePluginItem): boolean {
   );
 }
 
-/** 个人分段的市场分组：marketplace 是排序键，title 是展示名。 */
+/** 社区分段的市场分组：marketplace 是排序键，title 是展示名。 */
 export interface PersonalMarketplaceGroup {
   marketplace: string;
   title: string;
   items: StorePluginItem[];
 }
 
-const OFFICIAL_MARKETPLACE_ORDER = [
+const DEFAULT_MARKETPLACE_ORDER = [
   RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
   DEFAULT_MARKETPLACE_ID,
 ] as const;
 
 /**
- * 市场源管理排序：官方源固定置顶；自定义源按最近刷新时间倒序，未刷新过的沉底。
+ * 市场源管理排序：默认源固定置顶；自定义源按最近刷新时间倒序，未刷新过的沉底。
  * 同一时间使用本地化名称稳定兜底，避免市场源顺序随持久化数组历史漂移。
  */
 export function sortMarketplaceSources(
   marketplaces: readonly RaspberryCodePluginMarketplaceSummary[],
   locale: string,
 ): RaspberryCodePluginMarketplaceSummary[] {
-  const officialRank = new Map(OFFICIAL_MARKETPLACE_ORDER.map((id, index) => [id, index]));
+  const defaultRank = new Map(DEFAULT_MARKETPLACE_ORDER.map((id, index) => [id, index]));
   return marketplaces.toSorted((left, right) => {
-    const leftRank = officialRank.get(left.id);
-    const rightRank = officialRank.get(right.id);
+    const leftRank = defaultRank.get(left.id);
+    const rightRank = defaultRank.get(right.id);
     if (leftRank !== undefined || rightRank !== undefined) {
       if (leftRank === undefined) return 1;
       if (rightRank === undefined) return -1;
@@ -269,7 +275,7 @@ export function sortMarketplaceSources(
 }
 
 /**
- * 个人分段市场分组排序：按 lastUpdated 倒序——最近刷新/添加的市场在最上，
+ * 社区分段市场分组排序：按 lastUpdated 倒序——最近刷新/添加的市场在最上，
  * 用户添加成功跳转过来第一眼就能看到；无 lastUpdated（官方 seed 未刷新过）的沉底，
  * 同刻或都缺失时按显示名字母序稳定兜底。ISO 时间串的字典序即时间序。
  */
@@ -378,10 +384,15 @@ export function buildStoreItems(input: {
       ...(metaById.get(info.id) ? { installedMeta: metaById.get(info.id) } : {}),
     });
   }
-  return [...items.values()];
+  return [...items.values()].filter(
+    // node-repl-host 是 Browser Use / Computer Use 共用的运行时宿主，没有 skill 也没有 listing，
+    // 不对用户露出。它同时会从目录条目和运行时发现两条路径进入 items，必须在这里统一剔除，
+    // 否则商店会多出一个「其他 / Node Repl Host」条目，且开关对注册没有任何影响。
+    (item) => item.id !== RASPBERRYCODE_NODE_REPL_HOST_PLUGIN_ID,
+  );
 }
 
-/** 公开分段：Featured（CDN featured 名单按序）+ 分类聚合（无分类归 other，排最后）。 */
+/** 官方分段：Featured（CDN featured 名单按序）+ 分类聚合（无分类归 other，排最后）。 */
 export function selectFeaturedItems(
   publicItems: StorePluginItem[],
   marketplaces: RaspberryCodePluginMarketplaceSummary[],

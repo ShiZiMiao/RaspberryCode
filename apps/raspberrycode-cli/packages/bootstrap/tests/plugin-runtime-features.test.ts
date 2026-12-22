@@ -1,19 +1,28 @@
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { PluginLoadOutcome, PluginMetadata } from "@raspberrycode/contracts";
 import { resolvePluginRuntimeFeatures } from "../src/app/plugin-runtime-features.js";
 import { resolveBuiltInNodeReplMcpServers } from "../src/app/built-in-node-repl.js";
 
-function plugin(id: string, enabled: boolean, rootPath = "/tmp/plugin"): PluginMetadata {
+// 夹具路径必须用 join 构造：产品代码用 path.join 拼路径，硬编码 POSIX 字符串在 Windows 上
+// 会得到反斜杠，断言会误报失败。
+const PLUGIN_ROOT = join("/tmp", "plugin");
+const HOST_ROOT = join("/tmp", "host");
+const CUA_ROOT = join("/tmp", "cua-plugin");
+const BROWSER_ROOT = join("/tmp", "browser-plugin");
+const WORKSPACE = join("/workspace");
+
+function plugin(id: string, enabled: boolean, rootPath = PLUGIN_ROOT): PluginMetadata {
   const [name = id, marketplace = "test"] = id.split("@");
   return {
     commandRootCount: 0,
     components: [],
-    dataPath: "/tmp/plugin-data",
+    dataPath: join("/tmp", "plugin-data"),
     declaredMcpServerNames: [],
     enabled,
     hookDetails: [],
     id,
-    manifestPath: `${rootPath}/.raspberrycode-plugin/plugin.json`,
+    manifestPath: join(rootPath, ".raspberrycode-plugin", "plugin.json"),
     marketplace,
     mcpServerNames: [],
     name,
@@ -34,22 +43,22 @@ describe("resolvePluginRuntimeFeatures", () => {
       resolvePluginRuntimeFeatures(outcome([plugin("browser-use@raspberrycode-plugins-official", true)])),
     ).toEqual({
       browserUse: true,
-      browserDocumentationRoot: "/tmp/plugin/docs",
+      browserDocumentationRoot: join(PLUGIN_ROOT, "docs"),
     });
   });
 
   it("exposes only the stateless modern node_repl runtime, served from the host root", () => {
     const enabledServers = resolveBuiltInNodeReplMcpServers({
       pluginOutcome: outcome([
-        plugin("node-repl-host@raspberrycode-plugins-official", true, "/tmp/host"),
+        plugin("node-repl-host@raspberrycode-plugins-official", true, HOST_ROOT),
         plugin("browser-use@raspberrycode-plugins-official", true),
       ]),
-      workingDirectory: "/workspace",
+      workingDirectory: WORKSPACE,
     });
     expect(enabledServers.node_repl).toMatchObject({
       command: process.execPath,
-      cwd: "/workspace",
-      env: { ELECTRON_RUN_AS_NODE: "1", RASPBERRYCODE_PLUGIN_ROOT: "/tmp/plugin" },
+      cwd: WORKSPACE,
+      env: { ELECTRON_RUN_AS_NODE: "1", RASPBERRYCODE_PLUGIN_ROOT: PLUGIN_ROOT },
       timeoutMs: 600_000,
       isolation: "workspace",
       protocolVersion: "2026-07-28",
@@ -60,7 +69,7 @@ describe("resolvePluginRuntimeFeatures", () => {
       enabledServers.node_repl?.type === "stdio"
         ? enabledServers.node_repl.args?.at(-1)
         : undefined,
-    ).toBe("/tmp/host/dist/mcp/server.js");
+    ).toBe(join(HOST_ROOT, "dist", "mcp", "server.js"));
     expect(enabledServers.browser_use).toBeUndefined();
   });
 
@@ -69,7 +78,7 @@ describe("resolvePluginRuntimeFeatures", () => {
     expect(
       resolveBuiltInNodeReplMcpServers({
         pluginOutcome: outcome([plugin("browser-use@raspberrycode-plugins-official", true)]),
-        workingDirectory: "/workspace",
+        workingDirectory: WORKSPACE,
       }),
     ).toEqual({});
   });
@@ -79,13 +88,13 @@ describe("resolvePluginRuntimeFeatures", () => {
     // 即便 CUA 启用也拿不到宿主。三个包独立后两个能力对称。
     const servers = resolveBuiltInNodeReplMcpServers({
       pluginOutcome: outcome([
-        plugin("node-repl-host@raspberrycode-plugins-official", true, "/tmp/host"),
-        plugin("computer-use@raspberrycode-plugins-official", true, "/tmp/cua-plugin"),
+        plugin("node-repl-host@raspberrycode-plugins-official", true, HOST_ROOT),
+        plugin("computer-use@raspberrycode-plugins-official", true, CUA_ROOT),
       ]),
       workingDirectory: "/workspace",
     });
     expect(servers.node_repl).toMatchObject({
-      env: { RASPBERRYCODE_CUA_PLUGIN_ROOT: "/tmp/cua-plugin" },
+      env: { RASPBERRYCODE_CUA_PLUGIN_ROOT: CUA_ROOT },
       type: "stdio",
     });
     // browser-use 不在时不注入它的 root，宿主据此知道浏览器那半边不可用。
@@ -109,10 +118,10 @@ describe("resolvePluginRuntimeFeatures", () => {
     expect(
       resolveBuiltInNodeReplMcpServers({
         pluginOutcome: outcome([
-          plugin("node-repl-host@raspberrycode-plugins-official", true, "/tmp/host"),
+          plugin("node-repl-host@raspberrycode-plugins-official", true, HOST_ROOT),
           plugin("browser-use@raspberrycode-plugins-official", false),
         ]),
-        workingDirectory: "/workspace",
+        workingDirectory: WORKSPACE,
       }),
     ).toEqual({});
   });
@@ -120,16 +129,16 @@ describe("resolvePluginRuntimeFeatures", () => {
   it("keeps the shared host and CUA runtime roots separate", () => {
     const servers = resolveBuiltInNodeReplMcpServers({
       pluginOutcome: outcome([
-        plugin("node-repl-host@raspberrycode-plugins-official", true, "/tmp/host"),
-        plugin("browser-use@raspberrycode-plugins-official", false, "/tmp/browser-plugin"),
-        plugin("computer-use@raspberrycode-plugins-official", true, "/tmp/cua-plugin"),
+        plugin("node-repl-host@raspberrycode-plugins-official", true, HOST_ROOT),
+        plugin("browser-use@raspberrycode-plugins-official", false, BROWSER_ROOT),
+        plugin("computer-use@raspberrycode-plugins-official", true, CUA_ROOT),
       ]),
       workingDirectory: "/workspace",
     });
 
     // browser-use 已停用：只注入 CUA 的 root，两个领域各自独立。
     expect(servers.node_repl).toMatchObject({
-      env: { RASPBERRYCODE_CUA_PLUGIN_ROOT: "/tmp/cua-plugin" },
+      env: { RASPBERRYCODE_CUA_PLUGIN_ROOT: CUA_ROOT },
       type: "stdio",
     });
     expect(
@@ -141,7 +150,7 @@ describe("resolvePluginRuntimeFeatures", () => {
     expect(
       resolveBuiltInNodeReplMcpServers({
         pluginOutcome: outcome([plugin("browser@third-party", true)]),
-        workingDirectory: "/workspace",
+        workingDirectory: WORKSPACE,
       }),
     ).toEqual({});
   });

@@ -13,7 +13,7 @@ RaspberryCode 需要最大努力兼容 Claude Code Marketplace 插件，但不�
 
 - 支持 marketplace `add/list/update/remove`。
 - 支持 plugin `install/uninstall/update`。
-- 默认注册 Claude 官方 marketplace source：`claude-plugins-official` 指向
+- 默认注册 Claude 第三方 marketplace source：`claude-plugins-official` 指向
   `anthropics/claude-plugins-official`。默认市场只提供 catalog 来源，不自动安装、
   不自动启用任何 Claude 插件。
 - 新增 `installed_plugins.json` 保存安装态；继续用现有 `plugins.enabledPlugins`
@@ -177,6 +177,26 @@ Plugin entry `source` 的 V1 支持范围：
 
 Manifest 解析必须保留这些字段的原始信息或显式声明为 `unknown`，否则无法对
 diagnostic-only 能力做可见诊断。
+
+## ZCode 插件兼容（默认启用的第三方市场）
+
+ZCode（`zai-org/ZCode`）是与本仓库同源的上游运行时，其插件包使用
+`.zcode-plugin/plugin.json` 清单，官方市场 id 为 `zcode-plugins-official`，目录地址为
+`https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json`。
+
+- 清单发现顺序在现有三种之后追加 `.zcode-plugin/plugin.json`：
+  `.raspberrycode-plugin` > `.claude-plugin` > `.codex-plugin` > `.zcode-plugin`。
+  同一插件同时存在多种清单时，仍以更靠前的清单为准，不改变既有插件行为。
+- `zcode-plugins-official` 不是产品自有 official 市场，但作为默认启用的第三方市场写入
+  `DEFAULT_PLUGIN_MARKETPLACES`；目录地址为
+  `https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json`。
+- ZCode 目录条目使用 `{source:"url", type:"zip", url, sha256, path}`，复用现有 zip 来源
+  安装与 sha256 校验；zip 内 `.zcode-plugin/plugin.json` 由上述清单发现顺序识别。
+- `requiresPaidPlan: true` 的条目依赖 ZCode 账号 JWT 与 ToolHub 网关，RaspberryCode 无法提供
+  对应鉴权与额度，因此不进入可安装目录，也不计入市场插件数；已安装条目仍保留在管理视图，
+  便于查看和卸载。
+- 官方市场仍无默认远端源；Claude 与 ZCode 作为默认启用的第三方市场，与产品自有 official 市场分开。
+- 第三方插件的 hook/MCP 信任边界与 Claude 市场一致：已启用即注入，尚无逐插件 trust。
 
 ## 协议接口
 

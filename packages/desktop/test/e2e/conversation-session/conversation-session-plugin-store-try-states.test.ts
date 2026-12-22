@@ -23,6 +23,7 @@ import {
   openPluginSettings,
   pluginStoragePath,
   requirePluginManualReview,
+  selectCommunityMarketplaceThroughUi,
   getPluginList,
   waitUntilPluginList,
   waitForPluginControl,
@@ -52,7 +53,7 @@ describe("PLG12 Plugin 商店试用状态视觉验收", () => {
     const fixture = await createPluginLifecycleFixture("1.0.0");
     await seedLifecycleMarketplaceCache(fixture.marketplaceRoot);
     await openPluginSettings();
-    await clickPluginControl("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
     await openPluginCard(PLUGIN_LIFECYCLE_ID);
     await waitForPluginControl("plugin-store-example-prompt", {
       pluginId: PLUGIN_LIFECYCLE_ID,
@@ -97,7 +98,7 @@ describe("PLG12 Plugin 商店试用状态视觉验收", () => {
 
       // disabled：仍允许生成同形草稿；disabled_in_session 只在真正发送时由 Agent 判定。
       await openPluginSettings();
-      await clickPluginControl("plugin-store-segment-personal");
+      await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
       await openPluginCard(PLUGIN_LIFECYCLE_ID);
       // 详情页启停已进入真实菜单，旧独立开关仅保留在管理页。
       await clickPluginControl("plugin-store-item-menu", { pluginId: PLUGIN_LIFECYCLE_ID });

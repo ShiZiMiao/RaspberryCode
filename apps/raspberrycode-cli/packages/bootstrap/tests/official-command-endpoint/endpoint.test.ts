@@ -1,6 +1,7 @@
 /* 官方插件命令进程的代理端点（技术方案 5.8）：CLI 不持有凭证，端点按 session token 认出会话、
- * 只放行 Sites 接口、向 host 现取身份头后转发给 raspberrycode-server。这里用真实的 UDS 和一个本地
- * 假 raspberrycode-server 验证转发细节，凭证解析由 host 侧测试覆盖。 */
+ * 只放行 OFFICIAL_COMMAND_ROUTES 里的接口、向 host 现取身份头后转发给 raspberrycode-server。
+ * 官方插件移除后放行清单为空，端点只保留 token 隔离、拒绝与关闭语义；这里用真实的 UDS 验证这些
+ * 行为，凭证解析由 host 侧测试覆盖。 */
 import { stat } from "node:fs/promises";
 import { createServer, request, type IncomingHttpHeaders, type Server } from "node:http";
 import { dirname } from "node:path";
@@ -29,12 +30,7 @@ const WORKSPACE_B = { workspacePath: "/w/b", workspaceIdentity: "remote:b" };
 
 type Seen = { method: string; url: string; headers: IncomingHttpHeaders; body: Buffer };
 
-async function startUpstream(
-  reply: (seen: Seen) => { status: number; body: string } = () => ({
-    status: 200,
-    body: JSON.stringify({ code: 0, msg: "success", data: { ok: true }, logid: "l" }),
-  }),
-): Promise<{ origin: string; seen: Seen[]; server: Server }> {
+async function startUpstream(): Promise<{ origin: string; seen: Seen[]; server: Server }> {
   const seen: Seen[] = [];
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -47,8 +43,9 @@ async function startUpstream(
         url: req.url ?? "",
       };
       seen.push(entry);
-      const { status, body } = reply(entry);
-      res.writeHead(status, { "content-type": "application/json", "set-cookie": "a=b" }).end(body);
+      res
+        .writeHead(200, { "content-type": "application/json", "set-cookie": "a=b" })
+        .end(JSON.stringify({ code: 0, msg: "success", data: { ok: true }, logid: "l" }));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -102,14 +99,8 @@ describe("official command endpoint", () => {
     while (cleanups.length > 0) await cleanups.pop()!();
   });
 
-  async function setup(
-    options: {
-      reply?: Parameters<typeof startUpstream>[0];
-      resolveHeaders?: ReturnType<typeof vi.fn>;
-      origin?: string;
-    } = {},
-  ) {
-    const upstream = await startUpstream(options.reply);
+  async function setup(options: { resolveHeaders?: ReturnType<typeof vi.fn> } = {}) {
+    const upstream = await startUpstream();
     cleanups.push(() => new Promise((resolve) => upstream.server.close(() => resolve())));
     const resolveHeaders =
       options.resolveHeaders ?? vi.fn(async () => ({ ok: true as const, headers: IDENTITY }));
@@ -117,7 +108,7 @@ describe("official command endpoint", () => {
       appVersion: "3.16.0",
       fetch: globalThis.fetch,
       resolveHeaders,
-      resolveRaspberryCodeApiOrigin: () => options.origin ?? upstream.origin,
+      resolveRaspberryCodeApiOrigin: () => upstream.origin,
     });
     cleanups.push(() => endpoint.close());
     return { endpoint, resolveHeaders, upstream };
@@ -140,29 +131,16 @@ describe("official command endpoint", () => {
     }
   });
 
-  it("asks for identity with the workspace of the session that owns the token", async () => {
-    const { endpoint, resolveHeaders } = await setup();
-    const a = await endpoint.envForSession("session-a", WORKSPACE_A);
-    const b = await endpoint.envForSession("session-b", WORKSPACE_B);
-
-    expect((await call(b, "/api/v1/sites/usage")).status).toBe(200);
-    expect((await call(a, "/api/v1/sites/usage")).status).toBe(200);
-
-    expect(resolveHeaders.mock.calls.map(([input]) => input.workspace)).toEqual([
-      WORKSPACE_B,
-      WORKSPACE_A,
-    ]);
-  });
-
-  it("rejects unknown tokens and paths outside the allowed prefix without asking for identity", async () => {
+  it("rejects unknown tokens and every path without asking for identity", async () => {
     const { endpoint, resolveHeaders, upstream } = await setup();
     const env = await endpoint.envForSession("session-a", WORKSPACE_A);
 
-    const badToken = await call(env, "/api/v1/sites", { token: "forged" });
+    const badToken = await call(env, "/api/v1/usage", { token: "forged" });
     expect(badToken.status).toBe(403);
     expect(badToken.headers["x-raspberrycode-official-endpoint-error"]).toBe("invalid");
 
-    for (const path of ["/api/v1/users/me", "/api/v1/sitesx", "/api/v1/sites/../mcp/usage", "/"]) {
+    // 官方插件移除后放行清单为空：任何路径都拿不到用户身份。
+    for (const path of ["/api/v1/usage", "/api/v1/users/me", "/api/v1/usagex", "/"]) {
       const res = await call(env, path);
       expect(res.status, path).toBe(403);
       expect(JSON.parse(res.body).code).toBe(2007);
@@ -171,77 +149,12 @@ describe("official command endpoint", () => {
     expect(upstream.seen).toHaveLength(0);
   });
 
-  it("replaces client credentials with the official identity and streams the body", async () => {
-    const { endpoint, resolveHeaders, upstream } = await setup();
-    const env = await endpoint.envForSession("session-a", WORKSPACE_A);
-    const pkg = Buffer.alloc(3 * 1024 * 1024, 7);
-
-    const res = await call(env, "/api/v1/sites/1/deployments/2/package?x=1", {
-      body: pkg,
-      headers: {
-        "Content-Type": "application/gzip",
-        Cookie: "c=d",
-        "X-Bigmodel-Authorization": "Bearer forged",
-        "X-RaspberryCode-App-Version": "0.0.1",
-        "X-Zcode-Plan": "max",
-      },
-      method: "PUT",
-    });
-
-    expect(res.status).toBe(200);
-    expect(JSON.parse(res.body)).toMatchObject({ code: 0, data: { ok: true } });
-    expect(res.headers["set-cookie"]).toBeUndefined();
-    expect(resolveHeaders).toHaveBeenCalledWith(
-      expect.objectContaining({ pluginId: "raspberrycode-site", targetOrigin: upstream.origin }),
-    );
-    const [seen] = upstream.seen;
-    expect(seen!.method).toBe("PUT");
-    expect(seen!.url).toBe("/api/v1/sites/1/deployments/2/package?x=1");
-    expect(seen!.headers.authorization).toBe("Bearer raspberrycode-jwt");
-    expect(seen!.headers["x-bigmodel-authorization"]).toBe("Bearer maas");
-    expect(seen!.headers["x-raspberrycode-app-version"]).toBe("3.16.0");
-    expect(seen!.headers["content-type"]).toBe("application/gzip");
-    expect(seen!.headers["content-length"]).toBe(String(pkg.length));
-    expect(seen!.headers["transfer-encoding"]).toBeUndefined();
-    expect(seen!.headers.cookie).toBeUndefined();
-    expect(seen!.headers["x-raspberrycode-plan"]).toBeUndefined();
-    expect(seen!.body.equals(pkg)).toBe(true);
-  });
-
-  it("answers 401 without identity and 2007 for other identity failures", async () => {
-    const resolveHeaders = vi
-      .fn()
-      .mockResolvedValueOnce({ ok: false, reason: "official_auth_unavailable" })
-      .mockResolvedValueOnce({ ok: false, reason: "official_mcp_origin_untrusted" })
-      .mockRejectedValueOnce(new Error("host gone"));
-    const { endpoint, upstream } = await setup({ resolveHeaders });
-    const env = await endpoint.envForSession("session-a", WORKSPACE_A);
-
-    const signedOut = await call(env, "/api/v1/sites/usage");
-    expect(signedOut.status).toBe(401);
-    expect(signedOut.body).toBe("");
-    const untrusted = await call(env, "/api/v1/sites/usage");
-    expect(untrusted.status).toBe(502);
-    expect(JSON.parse(untrusted.body).code).toBe(2007);
-    expect((await call(env, "/api/v1/sites/usage")).status).toBe(401);
-    expect(upstream.seen).toHaveLength(0);
-  });
-
-  it("marks an unreachable raspberrycode-server as a network error", async () => {
-    const { endpoint } = await setup({ origin: "http://127.0.0.1:1" });
-    const env = await endpoint.envForSession("session-a", WORKSPACE_A);
-
-    const res = await call(env, "/api/v1/sites/usage");
-    expect(res.status).toBe(502);
-    expect(res.headers["x-raspberrycode-official-endpoint-error"]).toBe("network");
-  });
-
   it("stops serving and removes the socket on close", async () => {
     const { endpoint } = await setup();
     const env = await endpoint.envForSession("session-a", WORKSPACE_A);
     await endpoint.close();
 
-    await expect(call(env, "/api/v1/sites/usage")).rejects.toThrow();
+    await expect(call(env, "/api/v1/usage")).rejects.toThrow();
     expect(await endpoint.envForSession("session-a", WORKSPACE_A)).toEqual({});
     if (process.platform !== "win32") {
       await expect(stat(dirname(env[RASPBERRYCODE_OFFICIAL_ENDPOINT_ENV_KEY]!))).rejects.toThrow();
@@ -410,7 +323,7 @@ describe("withOfficialCommandEnv", () => {
 
 describe("createOfficialCommandAuthHeadersPort", () => {
   const ask = (workspace: { workspacePath: string; workspaceIdentity?: string } = WORKSPACE_A) => ({
-    pluginId: "raspberrycode-site",
+    pluginId: "documents",
     targetOrigin: "https://raspberrycode.test",
     workspace,
   });
@@ -428,7 +341,7 @@ describe("createOfficialCommandAuthHeadersPort", () => {
     );
     expect(params[0]).toMatchObject({
       consumer: "plugin-command",
-      pluginId: "raspberrycode-site",
+      pluginId: "documents",
       targetOrigin: "https://raspberrycode.test",
       workspace: { workspaceKey: "/w/a", workspacePath: "/w/a" },
     });

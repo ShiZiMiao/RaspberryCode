@@ -43,6 +43,7 @@ import {
 } from "./raspberrycode-protocol/official-mcp-auth-port.js";
 import {
   createOfficialCommandEndpoint,
+  OFFICIAL_COMMAND_ROUTES,
   type OfficialCommandEndpoint,
 } from "./official-command-endpoint/index.js";
 import {
@@ -245,17 +246,22 @@ export async function runRaspberryCodeProtocolAgent(
     };
     // 官方插件命令进程的代理端点（技术方案 5.8）：CLI 不持有凭证，端点每个请求向 host 现取
     // 身份头后转发给 raspberrycode-server。和官方 MCP 用同一个 origin 表达式与网络配置。
+    // 路由表为空时不建端点：没有官方插件消费它，建 socket 与注入 env 都是纯开销，
+    // 且所有请求都会被 403。基础设施保留，后续官方插件接入时只需登记路由。
     const endpointEnv = options.env ?? process.env;
-    officialCommandEndpoint = createOfficialCommandEndpoint({
-      resolveHeaders: createOfficialCommandAuthHeadersPort({
-        resolveContext: () => officialMcpAuthContext,
-        logger,
-      }).resolveHeaders,
-      resolveRaspberryCodeApiOrigin,
-      appVersion: endpointEnv.RASPBERRYCODE_APP_VERSION?.trim() || options.version,
-      fetch: createMcpTransportFetch({ env: endpointEnv, network: configResult.config.network }),
-      logger,
-    });
+    officialCommandEndpoint =
+      OFFICIAL_COMMAND_ROUTES.length > 0
+        ? createOfficialCommandEndpoint({
+            resolveHeaders: createOfficialCommandAuthHeadersPort({
+              resolveContext: () => officialMcpAuthContext,
+              logger,
+            }).resolveHeaders,
+            resolveRaspberryCodeApiOrigin,
+            appVersion: endpointEnv.RASPBERRYCODE_APP_VERSION?.trim() || options.version,
+            fetch: createMcpTransportFetch({ env: endpointEnv, network: configResult.config.network }),
+            logger,
+          })
+        : undefined;
     const activeOfficialCommandEndpoint = officialCommandEndpoint;
     // MCP elicitation 归属到协议 server 的会话；pool 先于 server 创建，端口延迟绑定。
     let elicitationServer: {
@@ -332,8 +338,13 @@ export async function runRaspberryCodeProtocolAgent(
               }
             : {}),
           providerEndpointRoutingPort,
-          officialCommandEnv: (sessionId, workspace) =>
-            activeOfficialCommandEndpoint.envForSession(sessionId, workspace),
+          // 端点未创建（无官方命令路由）时不注入 env，避免子进程拿到不可用的端点地址。
+          ...(activeOfficialCommandEndpoint
+            ? {
+                officialCommandEnv: (sessionId, workspace) =>
+                  activeOfficialCommandEndpoint.envForSession(sessionId, workspace),
+              }
+            : {}),
           sourceTitle: "electron",
           onToolExecResource: (params) =>
             connection.send({ method: raspberrycodeProtocolNotifications.toolExecResource, params }),

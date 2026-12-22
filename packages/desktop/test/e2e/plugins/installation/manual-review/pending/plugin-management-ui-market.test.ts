@@ -17,6 +17,7 @@ import {
 } from "#e2e/helpers/v4-conversation.js";
 import {
   PLUGIN_LIFECYCLE_ID,
+  PLUGIN_LIFECYCLE_MARKETPLACE_ID,
   addLifecycleMarketplaceThroughUi,
   capturePluginManualReview,
   clickPluginControl,
@@ -28,6 +29,7 @@ import {
   openPluginSettings,
   requirePluginManualReview,
   removeLifecyclePluginPayload,
+  selectCommunityMarketplaceThroughUi,
   selectPluginSettingsScope,
   setPluginEnabledThroughUi,
   uninstallPluginThroughUi,
@@ -70,7 +72,7 @@ describe("PLM-UI-001 UI 插件市场与项目配置", () => {
       await addLifecycleMarketplaceThroughUi(fixture);
       await clickPluginControl("plugin-store-segment-community");
       await step("02-market-community");
-      await clickPluginControl("plugin-store-segment-personal");
+      await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
       await waitForPluginControl("plugin-store-ui-section");
       await step("03-market-personal-ui-section");
       // 缺失源包必须保留可重试错误，不能伪装成已安装或打开 UI。
@@ -120,7 +122,7 @@ describe("PLM-UI-001 UI 插件市场与项目配置", () => {
           await clickPluginControl("side-pane-plugin-market");
         }
         await waitForPluginControl("plugin-store-root");
-        await clickPluginControl("plugin-store-segment-personal");
+        await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
         await waitForPluginControl("plugin-store-open-ui", { pluginId: PLUGIN_LIFECYCLE_ID });
       };
       const openCardDetail = async () => {
@@ -149,7 +151,7 @@ describe("PLM-UI-001 UI 插件市场与项目配置", () => {
 
       // 主导航市场：已安装 UI 插件没有「打开」「详情」按钮，整行进入详情。
       await openPluginSettings();
-      await clickPluginControl("plugin-store-segment-personal");
+      await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
       await waitForPluginControl("plugin-store-card", { pluginId: PLUGIN_LIFECYCLE_ID });
       expect(await browser.$$('[data-testid="plugin-store-open-ui"]')).toHaveLength(0);
       expect(await browser.$$('[data-testid="plugin-store-ui-details"]')).toHaveLength(0);
@@ -212,7 +214,7 @@ describe("PLM-UI-001 UI 插件市场与项目配置", () => {
       await browser.$('[data-testid="plugin-store-browse-all"]').scrollIntoView();
       await step("12-project-override");
       await clickPluginControl("plugin-store-browse-all");
-      await clickPluginControl("plugin-store-segment-personal");
+      await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
       await openCardDetail();
       expect(
         (await getPluginList()).plugins.find((plugin) => plugin.id === PLUGIN_LIFECYCLE_ID)

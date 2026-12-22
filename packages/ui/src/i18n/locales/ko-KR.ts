@@ -1399,7 +1399,6 @@ const koKR: Record<string, string> = {
   "sidePane.subagent": "하위 에이전트",
   "sidePane.subagentDirectory": "하위 에이전트",
   "sidePane.selectionChat": "사이드 대화",
-  "sidePane.sites": "사이트",
   "sidePane.workflowRun": "워크플로 실행",
   "sidePane.workflowDirectory": "워크플로 실행",
   "sidePane.workflowActor": "워크플로 하위 에이전트",
@@ -1455,7 +1454,6 @@ const koKR: Record<string, string> = {
   "chat.selections.limit.count": "주석은 최대 8개까지 추가할 수 있습니다.",
   "chat.selections.limit.total": "주석 원문은 합계 최대 16,000자까지 인용할 수 있습니다.",
   "sidePane.launcher.selection-side-conversation": "사이드 패널에서 대화를 이어 갑니다.",
-  "sidePane.launcher.sites": "사이트, 배포, 사용량을 확인합니다.",
   "sidePane.launcher.review": "코드 변경 사항과 Diff를 리뷰합니다.",
   "sidePane.launcher.terminal": "명령을 실행하고 출력을 확인합니다.",
   "sidePane.launcher.browser": "웹사이트를 탐색하고 앱을 미리 봅니다.",
@@ -2303,14 +2301,16 @@ const koKR: Record<string, string> = {
   "workspaceFileTree.upload.remoteUnsupported":
     "원격 워크스페이스에서는 로컬 파일 선택 업로드를 지원하지 않습니다. 파일을 트리로 끌어다 놓으세요.",
   "workspaceFileTree.delete.fileTitle": "파일 삭제",
-  "workspaceFileTree.delete.fileDescription": "{name}을(를) 삭제할까요? 이 작업은 되돌릴 수 없습니다.",
+  "workspaceFileTree.delete.fileDescription":
+    "{name}을(를) 삭제할까요? 이 작업은 되돌릴 수 없습니다.",
   "workspaceFileTree.delete.directoryTitle": "폴더 삭제",
   "workspaceFileTree.delete.directoryDescription":
     "폴더 {name}과(와) 그 안의 모든 내용을 삭제할까요? 이 작업은 되돌릴 수 없습니다.",
   "workspaceFileTree.name.empty": "이름을 입력해야 합니다.",
   "workspaceFileTree.name.pathSeparator": "이름에 경로 구분자를 사용할 수 없습니다.",
   "workspaceFileTree.name.dot": "이름은 . 또는 ..일 수 없습니다.",
-  "workspaceFileTree.name.invalidCharacters": "이 시스템에서 허용하지 않는 문자가 포함되어 있습니다.",
+  "workspaceFileTree.name.invalidCharacters":
+    "이 시스템에서 허용하지 않는 문자가 포함되어 있습니다.",
   "workspaceFileTree.name.duplicate": "같은 이름의 항목이 이미 있습니다. 다른 이름을 사용하세요.",
   // SSH dialog
   "ssh.trigger": "SSH 연결",
@@ -3114,8 +3114,7 @@ const koKR: Record<string, string> = {
   "settings.compactThreshold.tokensPlaceholder": "예: 166000",
   "settings.compactThreshold.percentLabel": "트리거 임계값(%)",
   "settings.compactThreshold.percentPlaceholder": "예: 80",
-  "settings.compactThreshold.tokensHint":
-    "모델 컨텍스트 창을 초과하면 기본값으로 되돌아갑니다.",
+  "settings.compactThreshold.tokensHint": "모델 컨텍스트 창을 초과하면 기본값으로 되돌아갑니다.",
   "settings.compactThreshold.percentHint":
     "모델 컨텍스트 창의 비율로 계산하며, 유효 창을 초과하면 유효 창으로 상한을 적용합니다.",
   "settings.compactThreshold.modelOverrides": "모델별 재정의",
@@ -4569,6 +4568,9 @@ const koKR: Record<string, string> = {
   "settings.plugins.store.manageInstalled": "플러그인 관리",
   "settings.plugins.store.segment.community": "커뮤니티",
   "settings.plugins.store.communityEmpty": "아직 커뮤니티 플러그인이 없습니다",
+  "settings.plugins.store.communityNoMarketplaces":
+    "아직 타사 마켓플레이스가 없습니다. + 를 클릭하여 추가하세요.",
+  "settings.plugins.store.communityAddMarketplace": "마켓플레이스 추가",
   "settings.plugins.store.ui.open": "열기",
   "settings.plugins.store.ui.unsupported":
     "플러그인 UI는 로컬 데스크톱 프로젝트에서만 사용할 수 있습니다.",
@@ -4582,8 +4584,7 @@ const koKR: Record<string, string> = {
   "settings.plugins.store.ui.preview": "미리 보기 확대",
   "settings.plugins.store.ui.capability": "사이드 패널에서 열리는 대화형 인터페이스를 제공합니다.",
   "settings.plugins.store.ui.title": "앱 플러그인",
-  "settings.plugins.store.segment.public": "공개",
-  "settings.plugins.store.segment.personal": "개인",
+  "settings.plugins.store.segment.official": "공식",
   "settings.plugins.store.featured": "추천",
   "settings.plugins.store.category.developerTools": "개발자 도구",
   "settings.plugins.store.category.productivity": "생산성",
@@ -4654,6 +4655,8 @@ const koKR: Record<string, string> = {
     "비공식 플러그인 마켓플레이스에는 기기에 해를 끼칠 수 있는 악성 플러그인이 포함되어 있을 수 있습니다. 추가하기 전에 출처를 확인하고 예방 조치를 취하세요.",
   "settings.plugins.marketplaces.riskAcknowledgement":
     "위험을 이해했으며 출처를 확인하고 예방 조치를 취했습니다.",
+  "settings.plugins.marketplaces.recommendedSources": "추천 소스",
+  "settings.plugins.marketplaces.zcodeSource": "ZCode 플러그인",
   "settings.plugins.marketplaces.update": "마켓플레이스 업데이트",
   "settings.plugins.marketplaces.remove": "마켓플레이스 제거",
   "settings.plugins.marketplaces.empty": "추가된 마켓플레이스가 없습니다",
@@ -4666,7 +4669,8 @@ const koKR: Record<string, string> = {
   "settings.plugins.marketplacePlugins.installed": "설치됨",
   "settings.plugins.marketplace.searchPlaceholder": "플러그인, 스킬, MCP 검색...",
   "settings.plugins.marketplace.recommendTitle": "추천",
-  "settings.plugins.marketplace.claudeCodePlugins": "Claude Code 플러그인",
+  "settings.plugins.marketplace.claudeCodePlugins": "Claude",
+  "settings.plugins.marketplace.inlinePlugins": "로컬 플러그인",
   "settings.plugins.marketplace.catalogLoading": "플러그인 불러오는 중…",
   "settings.plugins.marketplace.sourceInfo.label": "둘러보기 출처 정보",
   "settings.plugins.marketplace.sourceInfo.title": "둘러보기는 GitHub 마켓플레이스를 사용합니다",

@@ -2,7 +2,10 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID } from "@raspberrycode/shared";
+import {
+  RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  type RaspberryCodePluginMarketplaceSummary,
+} from "@raspberrycode/shared";
 import type { PluginStoreActions } from "../src/settings/PluginStoreCard.js";
 import type { StorePluginItem } from "../src/settings/pluginStoreListing.js";
 
@@ -27,12 +30,53 @@ afterEach(async () => {
   root = undefined;
 });
 
+const COMMUNITY_MARKETPLACE = "custom";
+const makeMarketplace = (id: string): RaspberryCodePluginMarketplaceSummary => ({
+  id,
+  name: id,
+  source: {},
+  pluginCount: 0,
+});
+
+function renderList(input: {
+  items: StorePluginItem[];
+  segment: "official" | "community";
+  query?: string;
+  marketplaces?: RaspberryCodePluginMarketplaceSummary[];
+  selectedMarketplace?: string | null;
+}) {
+  const container = document.createElement("div");
+  root = createRoot(container);
+  const render = (query = input.query ?? "") =>
+    act(() =>
+      root?.render(
+        createElement(PluginStoreListView, {
+          items: input.items,
+          marketplaces: input.marketplaces ?? [],
+          actions: {} as PluginStoreActions,
+          loading: false,
+          query,
+          segment: input.segment,
+          onQueryChange: vi.fn(),
+          onSegmentChange: vi.fn(),
+          selectedMarketplace: input.selectedMarketplace ?? null,
+          onMarketplaceChange: vi.fn(),
+          onAddMarketplace: vi.fn(),
+        }),
+      ),
+    );
+  return { container, render };
+}
+
 describe.each(["zh-CN", "en-US"])("plugin groups in %s", (locale) => {
-  it.each(["public", "community", "personal"] as const)(
+  it.each(["official", "community"] as const)(
     "expands UI plugins inline in %s and preserves the group during search",
     async (segment) => {
       state.locale = locale;
-      const marketplace = segment === "personal" ? "custom" : RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID;
+      const marketplace =
+        segment === "official"
+          ? RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID
+          : COMMUNITY_MARKETPLACE;
       const items: StorePluginItem[] = Array.from({ length: 9 }, (_, index) => {
         const name = index < 8 ? `panel-${index}` : "panel-regular";
         return {
@@ -42,10 +86,7 @@ describe.each(["zh-CN", "en-US"])("plugin groups in %s", (locale) => {
           installed: false,
           restorable: false,
           orphaned: false,
-          listing: {
-            category: "utilities",
-            publisherType: segment === "community" ? "community" : "official",
-          },
+          listing: { category: "utilities" },
           summary: {
             id: `${name}@${marketplace}`,
             name,
@@ -55,23 +96,12 @@ describe.each(["zh-CN", "en-US"])("plugin groups in %s", (locale) => {
           },
         };
       });
-      const container = document.createElement("div");
-      root = createRoot(container);
-      const render = (query = "") =>
-        act(() =>
-          root?.render(
-            createElement(PluginStoreListView, {
-              items,
-              marketplaces: [],
-              actions: {} as PluginStoreActions,
-              loading: false,
-              query,
-              segment,
-              onQueryChange: vi.fn(),
-              onSegmentChange: vi.fn(),
-            }),
-          ),
-        );
+      const { container, render } = renderList({
+        items,
+        segment,
+        marketplaces: segment === "community" ? [makeMarketplace(COMMUNITY_MARKETPLACE)] : [],
+        selectedMarketplace: segment === "community" ? COMMUNITY_MARKETPLACE : null,
+      });
       const uiSection = () => container.querySelector('[data-testid="plugin-store-ui-section"]')!;
       const toggle = () =>
         act(() =>
@@ -96,49 +126,51 @@ describe.each(["zh-CN", "en-US"])("plugin groups in %s", (locale) => {
     },
   );
 
-  it.each(["public", "community", "personal"] as const)(
-    "limits %s search to its publisher/source segment",
+  it.each(["official", "community"] as const)(
+    "limits %s search to its current segment",
     async (segment) => {
-      const items: StorePluginItem[] = ["public", "community", "personal"].map((source) => ({
-        id: `${source}@${source === "personal" ? "custom" : RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID}`,
-        name: source,
-        marketplace: source === "personal" ? "custom" : RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+      const officialItem: StorePluginItem = {
+        id: `official@${RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID}`,
+        name: "official",
+        marketplace: RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
         installed: false,
         restorable: false,
         orphaned: false,
-        listing: {
-          category: "utilities",
-          publisherType: source === "public" ? "official" : "community",
-          displayName: "needle",
-        },
-      }));
-      const container = document.createElement("div");
-      root = createRoot(container);
-      await act(() =>
-        root?.render(
-          createElement(PluginStoreListView, {
-            items,
-            marketplaces: [],
-            actions: {} as PluginStoreActions,
-            loading: false,
-            query: "needle",
-            segment,
-            onQueryChange: vi.fn(),
-            onSegmentChange: vi.fn(),
-          }),
-        ),
-      );
+        listing: { category: "utilities", displayName: "needle" },
+      };
+      const communityItem: StorePluginItem = {
+        id: `community@${COMMUNITY_MARKETPLACE}`,
+        name: "community",
+        marketplace: COMMUNITY_MARKETPLACE,
+        installed: false,
+        restorable: false,
+        orphaned: false,
+        listing: { category: "utilities", displayName: "needle" },
+      };
+      const { container, render } = renderList({
+        items: [officialItem, communityItem],
+        segment,
+        query: "needle",
+        marketplaces: [makeMarketplace(COMMUNITY_MARKETPLACE)],
+        selectedMarketplace: COMMUNITY_MARKETPLACE,
+      });
+      await render();
       const cards = [...container.querySelectorAll('[data-testid="card"]')];
       expect(cards).toHaveLength(1);
-      expect(cards[0]?.textContent).toBe(items.find((item) => item.name === segment)?.id);
+      expect(cards[0]?.textContent).toBe(
+        segment === "official" ? officialItem.id : communityItem.id,
+      );
     },
   );
 
-  it.each(["public", "personal"] as const)(
+  it.each(["official", "community"] as const)(
     "shows all %s cards by default and retains manual toggling",
     async (segment) => {
       state.locale = locale;
-      const marketplace = segment === "public" ? RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID : "my-market";
+      const marketplace =
+        segment === "official"
+          ? RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID
+          : COMMUNITY_MARKETPLACE;
       const items: StorePluginItem[] = Array.from({ length: 8 }, (_, index) => ({
         id: `item-${index}@${marketplace}`,
         name: `item-${index}`,
@@ -148,23 +180,12 @@ describe.each(["zh-CN", "en-US"])("plugin groups in %s", (locale) => {
         orphaned: false,
         listing: { category: "utilities" },
       }));
-      const container = document.createElement("div");
-      root = createRoot(container);
-      const render = (query = "") =>
-        act(() =>
-          root?.render(
-            createElement(PluginStoreListView, {
-              items,
-              marketplaces: [],
-              actions: {} as PluginStoreActions,
-              loading: false,
-              query,
-              segment,
-              onQueryChange: vi.fn(),
-              onSegmentChange: vi.fn(),
-            }),
-          ),
-        );
+      const { container, render } = renderList({
+        items,
+        segment,
+        marketplaces: segment === "community" ? [makeMarketplace(COMMUNITY_MARKETPLACE)] : [],
+        selectedMarketplace: segment === "community" ? COMMUNITY_MARKETPLACE : null,
+      });
       const count = () => container.querySelectorAll('[data-testid="card"]').length;
       const toggle = () =>
         act(() =>

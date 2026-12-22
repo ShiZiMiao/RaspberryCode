@@ -1,3 +1,4 @@
+import { DEFAULT_PLUGIN_MARKETPLACES } from "@raspberrycode/shared";
 import type {
   DataSyncBlockedReason,
   DataSyncListItem,
@@ -14,8 +15,8 @@ import type {
 
 /** marketplace 来源在目标端的准备方式。 */
 export type MarketplaceSourcePlan =
-  /** 官方 marketplace：两端默认存在，不 add（官方 id 也不允许用户添加）。 */
-  | { kind: "official" }
+  /** 默认 marketplace：两端默认存在，不 add（默认 id 也不允许用户添加）。 */
+  | { kind: "default" }
   /** 网络来源（github / git / url）：在目标端直接 add。 */
   | { kind: "network"; input: string }
   /** Personal Source 的本地目录类来源（file / directory / settings）：先镜像到目标端再 add。 */
@@ -23,6 +24,9 @@ export type MarketplaceSourcePlan =
   | { kind: "unsupported" };
 
 const MIRROR_SOURCE_KINDS = new Set(["file", "directory", "settings"]);
+const DEFAULT_MARKETPLACE_IDS = new Set(
+  DEFAULT_PLUGIN_MARKETPLACES.map((marketplace) => marketplace.id),
+);
 
 function readTrimmed(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -32,7 +36,7 @@ function readTrimmed(value: unknown): string | undefined {
 export function resolveMarketplaceSourcePlan(
   marketplace: RaspberryCodePluginMarketplaceSummary,
 ): MarketplaceSourcePlan {
-  if (marketplace.isOfficial) return { kind: "official" };
+  if (DEFAULT_MARKETPLACE_IDS.has(marketplace.id)) return { kind: "default" };
   const source = marketplace.source;
   const kind = readTrimmed(source.source) ?? "";
   const ref = readTrimmed(source.ref);

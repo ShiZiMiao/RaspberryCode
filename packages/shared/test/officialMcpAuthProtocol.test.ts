@@ -8,7 +8,7 @@ import {
 } from "../src/raspberrycode-protocol/index.js";
 
 const VALID_REQUEST = {
-  mcpKey: "image-search",
+  mcpKey: "documents",
   pluginId: "raspberrycode-tools@raspberrycode-plugins-official",
   requestId: "mcp-auth-1",
   targetOrigin: "https://mcp.raspberrycode.example",
@@ -24,7 +24,7 @@ describe("official mcp auth headers protocol", () => {
 
   it("accepts a minimal request and a remote workspace identity", () => {
     expect(raspberrycodeOfficialMcpAuthHeadersRequestParamsSchema.parse(VALID_REQUEST)).toMatchObject({
-      mcpKey: "image-search",
+      mcpKey: "documents",
       targetOrigin: "https://mcp.raspberrycode.example",
     });
     expect(

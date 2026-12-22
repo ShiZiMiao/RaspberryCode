@@ -33,6 +33,7 @@ import {
   openPluginCard,
   openPluginSettings,
   requirePluginManualReview,
+  selectCommunityMarketplaceThroughUi,
   selectPluginSettingsScope,
   setPluginEnabledThroughUi,
   uninstallPluginThroughUi,
@@ -57,7 +58,7 @@ describe("PLM-LC-003 Personal Source 插件主生命周期 E2E", () => {
     let fixture = await createPluginLifecycleFixture("1.0.0");
     await openPluginSettings();
     await addLifecycleMarketplaceThroughUi(fixture);
-    await clickPluginControl("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
     await openPluginCard(PLUGIN_LIFECYCLE_ID);
 
     for (const kind of [
@@ -140,7 +141,7 @@ describe("PLM-LC-003 Personal Source 插件主生命周期 E2E", () => {
     expect(await countCapturedRequestsContaining(PLUGIN_LIFECYCLE_EXAMPLE_PROMPT)).toBe(0);
 
     await openPluginSettings();
-    await clickPluginControl("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
     await openPluginCard(PLUGIN_LIFECYCLE_ID);
     await configureLifecyclePluginThroughUi(PLUGIN_LIFECYCLE_CONFIG_VALUE);
     // 市场菜单会修改当前项目；用户级生命周期必须显式选全局管理范围。
@@ -227,7 +228,7 @@ describe("PLM-LC-003 Personal Source 插件主生命周期 E2E", () => {
     );
 
     await openPluginSettings();
-    await clickPluginControl("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
     await openPluginCard(PLUGIN_LIFECYCLE_ID);
     await uninstallPluginThroughUi(PLUGIN_LIFECYCLE_ID, false);
     expect(

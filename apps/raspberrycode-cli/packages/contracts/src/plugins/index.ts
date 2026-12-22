@@ -1,3 +1,4 @@
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID } from "@raspberrycode/shared";
 import type { CustomCommandRoot } from "../commands/index.js";
 import type { HookEventName, HookMatcherConfig } from "../hooks/index.js";
 import type { McpServerConfig } from "../interfaces/mcp.port.js";
@@ -20,8 +21,24 @@ export const RASPBERRYCODE_PLUGIN_HOST_COMMAND = "__raspberrycode-plugin-host";
  */
 export const RASPBERRYCODE_DWF_CHILD_COMMAND = "__raspberrycode-dwf-child";
 
+/**
+ * 产品自有官方市场：只有 RaspberryCode 官方市场算 official。
+ * Claude 与 ZCode 是默认启用的第三方市场，不参与 official 分类。
+ */
 export function isOfficialMarketplaceId(id: string): boolean {
-  return id === RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE || id === CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE;
+  return id === RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE;
+}
+
+/**
+ * 默认市场 id 保留：防止用户用同名 id 冒充默认来源。
+ * 与 official 分类分开，Claude / ZCode 仍受保留 id 保护。
+ */
+export function isReservedMarketplaceId(id: string): boolean {
+  return (
+    id === RASPBERRYCODE_OFFICIAL_PLUGIN_MARKETPLACE ||
+    id === CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE ||
+    id === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID
+  );
 }
 
 export type PluginSource = "official" | "inline" | "cache";

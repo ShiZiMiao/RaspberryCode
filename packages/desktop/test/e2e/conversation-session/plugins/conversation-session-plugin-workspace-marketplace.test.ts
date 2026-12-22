@@ -21,6 +21,7 @@ import {
   PLUGIN_LIFECYCLE_ID,
   PLUGIN_LIFECYCLE_MARKETPLACE_ID,
   pluginStoragePath,
+  selectCommunityMarketplaceThroughUi,
   setPluginEnabledThroughUi,
   waitForPluginCard,
   waitForPluginControl,
@@ -66,7 +67,7 @@ describe("WPL-009 Global Plugin Marketplace install E2E", () => {
     await openPluginSettings();
     expect(await hasPluginControl("plugin-store-scope-trigger")).toBe(false);
     expect(await hasPluginControl("plugin-store-config")).toBe(false);
-    await clickPluginControl("plugin-store-segment-personal");
+    await selectCommunityMarketplaceThroughUi(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
     await waitForPluginCard(PLUGIN_LIFECYCLE_ID);
     expect(
       await hasPluginControl("plugin-store-enabled-switch", { pluginId: PLUGIN_LIFECYCLE_ID }),

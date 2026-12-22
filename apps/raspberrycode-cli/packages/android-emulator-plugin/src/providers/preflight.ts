@@ -26,6 +26,9 @@ const READY_TARGET_OPTIONAL_CHECKS = new Set([
   "Android Virtual Devices",
   "Emulator acceleration",
 ]);
+// 环境安装只负责 SDK/JDK/AVD 等本机依赖；Gradle 属于具体 Android 项目，
+// 已连接设备属于运行态，二者缺失不应让自动安装判定为失败。
+const ENVIRONMENT_EXCLUDED_CHECKS = new Set(["Gradle", ADB_DEVICES_CHECK]);
 
 export function preflightOk(checks: Check[], input: { hasReadyTarget: boolean }): boolean {
   return checks.every(
@@ -34,6 +37,10 @@ export function preflightOk(checks: Check[], input: { hasReadyTarget: boolean })
       item.name === ADB_DEVICES_CHECK ||
       (input.hasReadyTarget && READY_TARGET_OPTIONAL_CHECKS.has(item.name)),
   );
+}
+
+export function environmentReady(checks: Check[]): boolean {
+  return checks.every((item) => item.ok || ENVIRONMENT_EXCLUDED_CHECKS.has(item.name));
 }
 
 export async function preflight() {

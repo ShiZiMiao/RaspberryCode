@@ -1436,7 +1436,6 @@ const ruRU: Record<string, string> = {
   "sidePane.subagent": "Субагент",
   "sidePane.subagentDirectory": "Субагенты",
   "sidePane.selectionChat": "Побочный диалог",
-  "sidePane.sites": "Сайты",
   "sidePane.workflowRun": "Запуск рабочего процесса",
   "sidePane.workflowDirectory": "Запуски рабочих процессов",
   "sidePane.workflowActor": "Субагент рабочего процесса",
@@ -1495,7 +1494,6 @@ const ruRU: Record<string, string> = {
   "chat.selections.limit.count": "Можно добавить не более 8 аннотаций.",
   "chat.selections.limit.total": "Аннотации могут цитировать не более 16 000 символов в сумме.",
   "sidePane.launcher.selection-side-conversation": "Продолжить диалог в боковой панели.",
-  "sidePane.launcher.sites": "Сайты, развёртывания и использование.",
   "sidePane.launcher.review": "Ревью изменений кода и diff.",
   "sidePane.launcher.terminal": "Выполнять команды и смотреть вывод.",
   "sidePane.launcher.browser": "Просматривать сайты и приложения.",
@@ -3141,8 +3139,7 @@ const ruRU: Record<string, string> = {
   "settings.uiFontSizeDescription":
     "Меняет размер текста интерфейса без изменения значков и размеров макета.",
   "settings.uiZoom": "Масштаб интерфейса",
-  "settings.uiZoomDescription":
-    "Масштабирует весь интерфейс, включая текст, значки и макет.",
+  "settings.uiZoomDescription": "Масштабирует весь интерфейс, включая текст, значки и макет.",
   "settings.agentBehavior.title": "Поведение и инструменты",
   "settings.systemTitle": "Общие",
   "settings.systemDescription": "Эти параметры влияют на работу текущего окна.",
@@ -4649,6 +4646,9 @@ const ruRU: Record<string, string> = {
   "settings.plugins.store.manageInstalled": "Управление плагинами",
   "settings.plugins.store.segment.community": "Сообщество",
   "settings.plugins.store.communityEmpty": "Плагинов сообщества пока нет",
+  "settings.plugins.store.communityNoMarketplaces":
+    "Сторонних маркетплейсов пока нет. Нажмите +, чтобы добавить.",
+  "settings.plugins.store.communityAddMarketplace": "Добавить маркетплейс",
   "settings.plugins.store.ui.open": "Открыть",
   "settings.plugins.store.ui.unsupported":
     "Интерфейс плагинов доступен только в локальных десктопных проектах.",
@@ -4663,8 +4663,7 @@ const ruRU: Record<string, string> = {
   "settings.plugins.store.ui.capability":
     "Предоставляет интерактивные интерфейсы, открывающиеся на боковой панели.",
   "settings.plugins.store.ui.title": "Плагины-приложения",
-  "settings.plugins.store.segment.public": "Публичные",
-  "settings.plugins.store.segment.personal": "Личные",
+  "settings.plugins.store.segment.official": "Официальные",
   "settings.plugins.store.featured": "Рекомендуемые",
   "settings.plugins.store.category.developerTools": "Инструменты разработчика",
   "settings.plugins.store.category.productivity": "Продуктивность",
@@ -4734,6 +4733,8 @@ const ruRU: Record<string, string> = {
     "Неофициальные маркетплейсы плагинов могут содержать вредоносные плагины, способные навредить устройству. Перед добавлением проверьте источник и примите меры предосторожности.",
   "settings.plugins.marketplaces.riskAcknowledgement":
     "Я понимаю риски, проверил источник и принял меры предосторожности.",
+  "settings.plugins.marketplaces.recommendedSources": "Рекомендуемые источники",
+  "settings.plugins.marketplaces.zcodeSource": "Плагины ZCode",
   "settings.plugins.marketplaces.update": "Обновить маркетплейс",
   "settings.plugins.marketplaces.remove": "Удалить маркетплейс",
   "settings.plugins.marketplaces.empty": "Маркетплейсы не добавлены",
@@ -4747,7 +4748,8 @@ const ruRU: Record<string, string> = {
   "settings.plugins.marketplacePlugins.installed": "Установлен",
   "settings.plugins.marketplace.searchPlaceholder": "Поиск плагинов, навыков, MCP...",
   "settings.plugins.marketplace.recommendTitle": "Рекомендуем",
-  "settings.plugins.marketplace.claudeCodePlugins": "Плагины Claude Code",
+  "settings.plugins.marketplace.claudeCodePlugins": "Claude",
+  "settings.plugins.marketplace.inlinePlugins": "Локальные плагины",
   "settings.plugins.marketplace.catalogLoading": "Загрузка плагинов…",
   "settings.plugins.marketplace.sourceInfo.label": "Сведения об источнике обзора",
   "settings.plugins.marketplace.sourceInfo.title": "Обзор использует маркетплейсы на GitHub",

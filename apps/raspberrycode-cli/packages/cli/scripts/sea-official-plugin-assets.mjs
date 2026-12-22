@@ -73,7 +73,7 @@ export const officialSeaPlugins = [
     requiresRuntime: true,
     requiredRuntimePaths: ["dist/mcp/server.js"],
     rootPath: join("packages", "android-emulator-plugin"),
-    version: "0.1.0",
+    version: "0.2.0",
   },
   {
     marketplace: "raspberrycode-plugins-official",
@@ -90,16 +90,6 @@ export const officialSeaPlugins = [
     rootPath: join("packages", "documents-plugin"),
     // 修复原因：SEA manifest 必须与 package、plugin manifest 和官方 definition 同步，避免发布产物嵌入旧版本。
     version: "0.2.1",
-  },
-  {
-    marketplace: "raspberrycode-plugins-official",
-    name: "image-search",
-    packageName: "@raspberrycode/image-search-plugin",
-    requiresRuntime: false,
-    requiredSeedPaths: [".mcp.json"],
-    rootPath: join("packages", "image-search-plugin"),
-    // 修复原因：SEA manifest 必须与 package、plugin manifest 和官方 definition 同步，避免发布产物嵌入旧版本。
-    version: "0.1.1",
   },
   {
     marketplace: "raspberrycode-plugins-official",
@@ -170,7 +160,7 @@ export const officialSeaPlugins = [
     requiresRuntime: true,
     requiredRuntimePaths: ["dist/mcp/server.js"],
     rootPath: join("packages", "ios-simulator-plugin"),
-    version: "0.1.0",
+    version: "0.2.0",
   },
   {
     marketplace: "raspberrycode-plugins-official",
@@ -201,22 +191,6 @@ export const officialSeaPlugins = [
     requiredSeedPaths: ["skills/raspberrycode-configuration-guide/SKILL.md"],
     rootPath: join("packages", "raspberrycode-guide-plugin"),
     version: "0.3.0",
-  },
-  {
-    // skill + start.sh 模板 + 零依赖的 raspberrycode-site CLI，加上 Sites 面板（dist/ 下的 MCP server 与页面，
-    // 由插件自己的 build 脚本构建）。版本与 package.json / plugin.json / official-plugin-definitions.ts 同步 bump。
-    marketplace: "raspberrycode-plugins-official",
-    name: "raspberrycode-site",
-    packageName: "@raspberrycode/raspberrycode-site-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/server.mjs", "dist/ui/panel.html"],
-    requiredSeedPaths: [
-      "scripts/raspberrycode-site.mjs",
-      "scripts/stage.mjs",
-      "skills/site-deploy/SKILL.md",
-    ],
-    rootPath: join("packages", "raspberrycode-site-plugin"),
-    version: "0.4.2",
   },
   // superpowers 已从内置插件下线，改走 UI 推荐区按需安装；这里不再打入 SEA 资源清单。
 ];
