@@ -1736,6 +1736,13 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     updateState?.kind === "update-available" ||
     updateState?.kind === "download-progress" ||
     updateState?.kind === "update-downloaded";
+  // 侧栏收起时左上角浮层盖在内容区顶栏上；完整视图 tab 栏和自动化/插件市场顶栏共用同一份留白。
+  const topOverlayLeadingInsetClassName = resolveTopOverlayLeadingPaddingClass({
+    isSidebarVisible,
+    isMacDesktop,
+    isMacFullscreen,
+    hasUpdateReady: hasUpdateStatusButton,
+  });
   const renderSidePanePanel = (options: { mobileOverlay?: boolean } = {}) => (
     <AnimatedSidePanePanel
       services={services}
@@ -1774,12 +1781,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
           ? {
               surface: activeFullView.surface,
               conversationTitle: fullViewConversationTitle,
-              leadingInsetClassName: resolveTopOverlayLeadingPaddingClass({
-                isSidebarVisible,
-                isMacDesktop,
-                isMacFullscreen,
-                hasUpdateReady: hasUpdateStatusButton,
-              }),
+              leadingInsetClassName: topOverlayLeadingInsetClassName,
               onSelectSurface: fullViewController.setSurface,
             }
           : null
@@ -2147,6 +2149,8 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                           >
                             <AutomationsMainBreadcrumbFrame
                               isDesktop={Boolean(isDesktop)}
+                              leadingInsetClassName={topOverlayLeadingInsetClassName}
+                              showWindowControls={usesInlineWindowControls}
                               sectionLabel={intl.formatMessage({
                                 id: "settings.automations.title",
                               })}
@@ -2199,6 +2203,8 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                           <main className="flex h-full min-h-0 flex-1 flex-col bg-background">
                             <AutomationsMainBreadcrumbFrame
                               isDesktop={Boolean(isDesktop)}
+                              leadingInsetClassName={topOverlayLeadingInsetClassName}
+                              showWindowControls={usesInlineWindowControls}
                               sectionLabel={intl.formatMessage({
                                 id: "workspace.openPluginsSettings",
                               })}
