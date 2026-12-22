@@ -123,7 +123,10 @@ export function ProviderCardHeader({
           />
         ) : (
           <>
-            <div className="min-w-0 truncate text-ui-lg font-semibold text-foreground">
+            <div
+              className="min-w-0 truncate text-ui-lg font-semibold text-foreground"
+              onDoubleClick={nameEditable ? onStartEditName : undefined}
+            >
               {providerName}
             </div>
           </>

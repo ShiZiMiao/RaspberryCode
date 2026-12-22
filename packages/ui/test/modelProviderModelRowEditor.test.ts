@@ -643,6 +643,10 @@ describe("ProviderModelsSection compact model rows", () => {
     );
     fireEvent.keyDown(screen.getByTestId("model-provider-actions-button"), { key: "Enter" });
     fireEvent.click(screen.getByTestId(TID_MODEL_PROVIDER_NAME_EDIT_BUTTON));
+    // Radix FocusScope 在卸载后的 setTimeout(0) 才触发 onCloseAutoFocus，需推进假定时器。
+    await act(async () => {
+      vi.advanceTimersByTime(0);
+    });
     const nameInput = screen.getByTestId(TID_MODEL_PROVIDER_NAME_INPUT);
     fireEvent.compositionStart(nameInput);
     fireEvent.change(nameInput, {
@@ -670,6 +674,9 @@ describe("ProviderModelsSection compact model rows", () => {
     );
     fireEvent.keyDown(screen.getByTestId("model-provider-actions-button"), { key: "Enter" });
     fireEvent.click(screen.getByTestId(TID_MODEL_PROVIDER_NAME_EDIT_BUTTON));
+    await act(async () => {
+      vi.advanceTimersByTime(0);
+    });
     const input = screen.getByTestId(TID_MODEL_PROVIDER_NAME_INPUT);
     fireEvent.change(input, { target: { value: "Cancelled" } });
     fireEvent.change(screen.getByTestId(TID_MODEL_PROVIDER_API_KEY_INPUT), {
@@ -699,7 +706,7 @@ describe("ProviderModelsSection compact model rows", () => {
     fireEvent.keyDown(screen.getByTestId("model-provider-actions-button"), { key: "Enter" });
     expect(onSave).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId(TID_MODEL_PROVIDER_NAME_EDIT_BUTTON));
-    const input = screen.getByTestId(TID_MODEL_PROVIDER_NAME_INPUT);
+    const input = await screen.findByTestId(TID_MODEL_PROVIDER_NAME_INPUT);
     input.focus();
     fireEvent.change(input, { target: { value: "Confirmed" } });
     fireEvent.compositionStart(input);
@@ -740,6 +747,35 @@ describe("ProviderModelsSection compact model rows", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it("双击供应商名称进入重命名，预置供应商双击不进入编辑", async () => {
+    const onSave = vi.fn(async () => undefined);
+    const view = render(
+      createElement(InlineEditableProviderCard, {
+        provider: createProvider(),
+        onSave,
+        nameEditable: true,
+      }),
+    );
+    fireEvent.doubleClick(screen.getByText("DeepSeek"));
+    const input = screen.getByTestId(TID_MODEL_PROVIDER_NAME_INPUT);
+    fireEvent.change(input, { target: { value: "Double Click Renamed" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.blur(input);
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0]?.[0].providerNameUpdate).toBe("Double Click Renamed");
+
+    view.rerender(
+      createElement(InlineEditableProviderCard, {
+        provider: createProvider(),
+        onSave,
+        nameEditable: false,
+      }),
+    );
+    fireEvent.doubleClick(screen.getByText("DeepSeek"));
+    expect(screen.queryByTestId(TID_MODEL_PROVIDER_NAME_INPUT)).toBeNull();
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
   it("名称保存失败可重试同一次确认，切换供应商后不补发未确认名称", async () => {
     const onSave = vi
       .fn<() => Promise<void>>()
@@ -751,7 +787,7 @@ describe("ProviderModelsSection compact model rows", () => {
     );
     fireEvent.keyDown(screen.getByTestId("model-provider-actions-button"), { key: "Enter" });
     fireEvent.click(screen.getByTestId(TID_MODEL_PROVIDER_NAME_EDIT_BUTTON));
-    const input = screen.getByTestId(TID_MODEL_PROVIDER_NAME_INPUT);
+    const input = await screen.findByTestId(TID_MODEL_PROVIDER_NAME_INPUT);
     fireEvent.change(input, { target: { value: "Retry name" } });
     fireEvent.blur(input);
     await screen.findByText("DeepSeek 保存失败：disk full");
@@ -760,7 +796,7 @@ describe("ProviderModelsSection compact model rows", () => {
     expect(onSave.mock.calls[0]?.[0]).toEqual(onSave.mock.calls[1]?.[0]);
     fireEvent.keyDown(screen.getByTestId("model-provider-actions-button"), { key: "Enter" });
     fireEvent.click(screen.getByTestId(TID_MODEL_PROVIDER_NAME_EDIT_BUTTON));
-    fireEvent.change(screen.getByTestId(TID_MODEL_PROVIDER_NAME_INPUT), {
+    fireEvent.change(await screen.findByTestId(TID_MODEL_PROVIDER_NAME_INPUT), {
       target: { value: "Discard on switch" },
     });
     view.rerender(
