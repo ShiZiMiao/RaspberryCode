@@ -176,6 +176,12 @@ interface CreateRaspberryCodeTaskIndexSyncerOptions {
   agentService: IRaspberryCodeAgentService;
   taskIndexRepo: TaskIndexRepo;
   reportActiveSessionCount?: (count: number) => void;
+  /**
+   * 修复原因：automation 会话以 deferred persistence 创建，createTask 时 tasks-index 尚无行，
+   * adapter 的 cronAutomationId 写入会因行不存在而落空；首条 prompt 落库后行才由 syncer 创建。
+   * 行创建/更新时必须带上 adapter 内存中保留的权威归属，否则 cron_automation_id 永久丢失。
+   */
+  resolveCronAutomationId?: (taskId: string) => string | undefined;
 }
 
 /** phase 终态集合（sessions-index 的 conflated 最新态里判定迁移用）。 */
@@ -273,6 +279,7 @@ export function createRaspberryCodeTaskIndexSyncer(
   options: CreateRaspberryCodeTaskIndexSyncerOptions,
 ): RaspberryCodeTaskIndexSyncer {
   const { agentService, taskIndexRepo } = options;
+  const resolveCronAutomationId = options.resolveCronAutomationId;
   // task index 的事件摄入从旧协议 shadow 订阅（session/subscribe +
   // session/event + state.updated）整体迁到 v4 帧——sessions-index topic 提供
   // status(phase)/title/lastActivity 的 workspace 级 conflated 最新态，
@@ -589,6 +596,7 @@ export function createRaspberryCodeTaskIndexSyncer(
       },
     },
     changed: ({ target, meta, reason }) => emitWorkspaceTaskListChanged(target, meta, reason),
+    ...(resolveCronAutomationId ? { resolveCronAutomationId } : {}),
   });
 
   async function reconcileSnapshotOmissions(
@@ -1751,7 +1759,11 @@ export function createRaspberryCodeTaskIndexSyncer(
         sessionId: snapshot.session.sessionId,
       });
     }
-    const presentation = buildPresentationFromSnapshot(snapshot, options);
+    const cronAutomationId = resolveCronAutomationId?.(target.taskId);
+    const presentation = {
+      ...buildPresentationFromSnapshot(snapshot, options),
+      ...(cronAutomationId ? { cronAutomationId } : {}),
+    };
     // Bugfix: 同时把 snapshot.messages 里可见的聊天正文索引下去，
     // 让 TaskSearchDialog 正文搜索能命中；旧 sqlite 行下次到这里时自然回填。
     const searchableText = buildSearchableTextFromSnapshot(snapshot);

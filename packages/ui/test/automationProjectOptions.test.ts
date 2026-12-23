@@ -6,6 +6,7 @@ import {
   resolveAutomationProjectOptions,
   useAutomationProjectOptions,
 } from "@/hooks/useAutomationProjectOptions.js";
+import { resolveRemoteAutomationWorkspaceOptions } from "@/settings/automationRemoteWorkspaceOptions.js";
 const service = vi.hoisted(() => ({
   readProjects: vi.fn(),
   readTree: vi.fn(async () => {
@@ -66,5 +67,63 @@ describe("automation virtual project options", () => {
         project("remote", [], { hostId: "remote:server:s" }),
       ]),
     ).toEqual([]);
+  });
+});
+
+describe("remote automation workspace options", () => {
+  it("lists current remote workspace first and same-host online remote projects only", () => {
+    const options = resolveRemoteAutomationWorkspaceOptions({
+      workspacePath: "/home/dev/app",
+      workspaceIdentity: "remote:ssh:host:22:dev:/home/dev/app",
+      remoteSessionId: "rs-1",
+      remoteTarget: { kind: "ssh", host: "host", port: 22, username: "dev" },
+      projects: [
+        {
+          id: "local",
+          hostId: "local",
+          name: "local",
+          roots: [{ rootPath: "/local", isPrimary: true }],
+        },
+        {
+          id: "app",
+          hostId: "remote:ssh:host:22:dev",
+          name: "app",
+          roots: [{ rootPath: "/home/dev/app", isPrimary: true }],
+        },
+        {
+          id: "other",
+          hostId: "remote:ssh:host:22:dev",
+          name: "other",
+          roots: [{ rootPath: "/home/dev/other", isPrimary: true }],
+        },
+        {
+          id: "other-host",
+          hostId: "remote:ssh:other:22:dev",
+          name: "other-host",
+          roots: [{ rootPath: "/home/dev/app", isPrimary: true }],
+        },
+        {
+          id: "offline",
+          hostId: "remote:ssh:host:22:dev",
+          name: "offline",
+          roots: [{ rootPath: "/home/dev/offline", isPrimary: true }],
+          online: false,
+        },
+      ],
+    });
+    expect(options.map((option) => option.label)).toEqual(["app", "other"]);
+    expect(options[0]).toMatchObject({
+      workspacePath: "/home/dev/app",
+      workspaceIdentity: "remote:ssh:host:22:dev:/home/dev/app",
+      projectId: "app",
+      hostId: "remote:ssh:host:22:dev",
+      remoteSessionId: "rs-1",
+    });
+    expect(options[1]).toMatchObject({
+      workspacePath: "/home/dev/other",
+      workspaceIdentity: "remote:ssh:host:22:dev:/home/dev/other",
+      projectId: "other",
+      hostId: "remote:ssh:host:22:dev",
+    });
   });
 });

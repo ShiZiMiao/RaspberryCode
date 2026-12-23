@@ -6,50 +6,29 @@
 //   - 把到期任务的派发请求发回 main（main 再翻译成 CronRun 转给 workspace host 执行 createTask+sendPrompt）
 //   - 收到 main 回报后结算 automation + automation_runs
 // 本进程只读写 tasks-index，不碰 UI / agent runtime；createTask 由 host 域执行。
-import {
-  AutomationRepo,
-  computeAutomationNextRunAt,
-  isOneShotAutomation,
-} from "@raspberrycode/services/node";
-import {
-  resolveWorkspaceKey,
-  type RaspberryCodeAutomation,
-  type RaspberryCodeAutomationTrigger,
-  type RaspberryCodeAutomationRun,
-} from "@raspberrycode/shared";
+// 状态机本体在 @raspberrycode/services/node 的 createAutomationScheduler，与远程 Source Server daemon 共用。
+import { AutomationRepo, createAutomationScheduler } from "@raspberrycode/services/node";
 import type { MainToSchedulerMessage, SchedulerToMainMessage } from "./schedulerProtocol.js";
-import { settleManualClaimForDispatchResult } from "./manualClaimRelease.js";
 import {
   startSchedulerResourceTelemetry,
   type SchedulerResourceTelemetry,
 } from "./schedulerResourceTelemetry.js";
 
-/** 轮询间隔：cron 最小粒度是分钟，20s 轮询足以按时命中且开销低。 */
-const POLL_INTERVAL_MS = 20_000;
-/**
- * misfire 宽限：next_run_at 早于 now 超过该值，视为「关机/休眠/退出期间错过的窗口」→ 记 skipped 不补跑。
- * 取值需明显大于一次正常轮询延迟（避免把正常到点误判成 misfire），又能覆盖短暂卡顿。
- */
-const MISFIRE_GRACE_MS = 5 * 60_000;
-
 const { parentPort } = process;
 
-type InFlight = {
-  automationId: string;
-  workspaceKey: string;
-  trigger: RaspberryCodeAutomationTrigger;
-};
-
 const repo = new AutomationRepo();
-/** runId → 在途派发上下文；等 main 回报后结算。scheduler 重启丢失时靠 claimDue 的僵尸回收兜底。 */
-const inFlight = new Map<string, InFlight>();
-
-let ticking = false;
-let tickRequested = false;
-let schedulerReady = false;
-let disposed = false;
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-/** 资源遥测：本进程唯一的自采定时器。 */
+/** runId → 等待 main 回报的派发 Promise resolver。 */
+const pendingDispatchResults = new Map<
+  string,
+  (result: {
+    runId: string;
+    ok: boolean;
+    taskId?: string;
+    sessionId?: string;
+    error?: string;
+    failureKind?: "transient" | "permanent";
+  }) => void
+>();
 let resourceTelemetry: SchedulerResourceTelemetry | null = null;
 
 function log(level: "info" | "warn" | "error", message: string): void {
@@ -62,226 +41,44 @@ function log(level: "info" | "warn" | "error", message: string): void {
   }
 }
 
-/** 派发时间戳：优先用 next_run_at（重试期间不变，保证 runId 稳定），退到 retry_at / now。 */
-function resolveScheduledAt(automation: RaspberryCodeAutomation, now: number): number {
-  return automation.nextRunAt ?? automation.retryAt ?? now;
-}
-
-function buildRunId(automationId: string, scheduledAt: number): string {
-  return `${automationId}:${scheduledAt}`;
-}
-
-async function tick(): Promise<void> {
-  if (disposed || !schedulerReady || ticking) return;
-  ticking = true;
-  try {
-    do {
-      tickRequested = false;
+const scheduler = createAutomationScheduler({
+  repo,
+  log,
+  dispatch: (request) => {
+    const message: SchedulerToMainMessage = {
+      type: "cron-dispatch-request",
+      ...request,
+    };
+    return new Promise((resolve) => {
+      pendingDispatchResults.set(request.runId, resolve);
       try {
-        const now = Date.now();
-        const claimed = await repo.claimDue(now);
-        for (const automation of claimed) {
-          await handleClaimed(automation, now);
-        }
-        const manualRuns = await repo.claimManualRuns(now);
-        for (const manualRun of manualRuns) {
-          await handleClaimedManual(manualRun.automation, manualRun.run);
-        }
+        parentPort?.postMessage(message);
       } catch (error) {
-        log("error", `tick failed: ${error instanceof Error ? error.message : String(error)}`);
+        pendingDispatchResults.delete(request.runId);
+        resolve({
+          runId: request.runId,
+          ok: false,
+          failureKind: "transient",
+          error: error instanceof Error ? error.message : String(error),
+        });
       }
-      // manual run 的唤醒可能与当前 tick 重叠；因 ticking=true 直接丢弃会让
-      // 用户仍需等待下一轮 20 秒轮询。记录 pending，并在本轮完成后立即补跑。
-    } while (tickRequested && !disposed);
-  } finally {
-    ticking = false;
-  }
-}
-
-function requestTick(): void {
-  if (disposed) return;
-  if (!schedulerReady || ticking) {
-    tickRequested = true;
-    return;
-  }
-  void tick();
-}
-
-async function handleClaimed(automation: RaspberryCodeAutomation, now: number): Promise<void> {
-  const scheduledAt = resolveScheduledAt(automation, now);
-  const runId = buildRunId(automation.automationId, scheduledAt);
-  const workspaceKey = resolveWorkspaceKey({
-    workspacePath: automation.workspacePath,
-    workspaceIdentity: automation.workspaceIdentity,
-  });
-  const isRetry = automation.dispatchAttempts > 0;
-
-  // misfire：首轮（非重试）且计划触发时间已远早于 now → 认定错过窗口，跳过不补跑。
-  const missed =
-    !isRetry && automation.nextRunAt != null && automation.nextRunAt <= now - MISFIRE_GRACE_MS;
-  if (missed) {
-    // 纯一次性任务（如 delayMinutes 落成的 minute scheduleRule）错过窗口后，
-    // 通用重算会给出 anchorAt + k*interval 的下一周期，让“只跑一次”的提醒在后续周期
-    // 继续执行。一次性语义是确定的目标时刻，错过即终态，不得再排程新的执行承诺。
-    const finalize = isOneShotAutomation(automation);
-    const nextRunAt = finalize ? null : computeAutomationNextRunAt(automation, now);
-    await repo.skipAndReschedule({
-      automationId: automation.automationId,
-      runId,
-      workspaceKey,
-      scheduledAt,
-      reason: "computer_asleep_or_app_not_running",
-      nextRunAt,
-      finalize,
     });
-    log(
-      "info",
-      `skip missed window automation=${automation.automationId} scheduledAt=${scheduledAt}${finalize ? " finalized=one-shot" : ""}`,
-    );
-    return;
-  }
-
-  // 正常派发：先落/更新 run 台账（claimed），再把请求发回 main。
-  await repo.upsertRunClaimed({
-    runId,
-    automationId: automation.automationId,
-    workspaceKey,
-    scheduledAt,
-    trigger: "schedule",
-    // 原意图在 dispatch request 中传递，首次有效选择由目标 Host 固定；此处不提前冻结。
-  });
-  inFlight.set(runId, {
-    automationId: automation.automationId,
-    workspaceKey,
-    trigger: "schedule",
-  });
-  const run = await repo.getRun(runId);
-  postDispatchRequest(automation, runId, run?.modelSelection);
-}
-
-function postDispatchRequest(
-  automation: RaspberryCodeAutomation,
-  runId: string,
-  fixedSelection?: RaspberryCodeAutomationRun["modelSelection"],
-): void {
-  const request: SchedulerToMainMessage = {
-    type: "cron-dispatch-request",
-    automationId: automation.automationId,
-    runId,
-    prompt: automation.prompt,
-    ...(automation.targetTaskId ? { targetTaskId: automation.targetTaskId } : {}),
-    ...((fixedSelection ?? automation.modelSelection)
-      ? { modelSelection: fixedSelection ?? automation.modelSelection }
-      : {}),
-    ...(automation.mode ? { mode: automation.mode } : {}),
-    workspacePath: automation.workspacePath,
-    projectId: automation.projectId,
-    hostId: automation.hostId,
-    additionalDirectories: automation.additionalDirectories,
-    ...(automation.workspaceIdentity ? { workspaceIdentity: automation.workspaceIdentity } : {}),
-  };
-  parentPort?.postMessage(request);
-}
-
-async function handleClaimedManual(
-  automation: RaspberryCodeAutomation,
-  run: RaspberryCodeAutomationRun,
-): Promise<void> {
-  inFlight.set(run.runId, {
-    automationId: automation.automationId,
-    workspaceKey: resolveWorkspaceKey({
-      workspacePath: automation.workspacePath,
-      workspaceIdentity: automation.workspaceIdentity,
-    }),
-    trigger: "manual",
-  });
-  postDispatchRequest(automation, run.runId, run.modelSelection);
-}
-
-async function settleDispatchResult(
-  msg: Extract<MainToSchedulerMessage, { type: "cron-dispatch-result" }>,
-): Promise<void> {
-  const context = inFlight.get(msg.runId);
-  inFlight.delete(msg.runId);
-  const now = Date.now();
-  // 从 runId 还原 automationId（context 丢失时兜底，如 scheduler 重启后收到迟到回报）。
-  const automationId = context?.automationId ?? msg.runId.split(":")[0]!;
-  const workspaceKey = context?.workspaceKey;
-  const trigger: RaspberryCodeAutomationTrigger =
-    context?.trigger ?? (msg.runId.includes(":manual:") ? "manual" : "schedule");
-  const settleManualClaim = async (ok: boolean): Promise<void> => {
-    await settleManualClaimForDispatchResult({
-      repo,
-      automationId,
-      runId: msg.runId,
-      workspaceKey,
-      ok,
-      logError: (message) => log("error", message),
-    });
-  };
-
-  if (msg.ok) {
-    if (trigger === "manual") {
-      await repo.markManualRunDispatched({
-        runId: msg.runId,
-        sessionId: msg.sessionId ?? null,
-        dispatchedAt: now,
-      });
-      await settleManualClaim(true);
-      return;
-    }
-    await repo.markRunDispatch({
-      runId: msg.runId,
-      dispatchStatus: "dispatched",
-      sessionId: msg.sessionId ?? null,
-    });
-    const automation = await repo.get(automationId);
-    const nextRunAt = automation ? computeAutomationNextRunAt(automation, now) : null;
-    await repo.markDispatched(automationId, { dispatchedAt: now, nextRunAt });
-    return;
-  }
-
-  await repo.markRunDispatch({
-    runId: msg.runId,
-    dispatchStatus: "failed_to_dispatch",
-    error: msg.error ?? "dispatch failed",
-  });
-  if (trigger === "manual") {
-    await settleManualClaim(false);
-    return;
-  }
-  const kind = msg.failureKind ?? "transient";
-  await repo.markDispatchFailed(automationId, {
-    failedAt: now,
-    error: msg.error ?? "dispatch failed",
-    kind,
-    // transient 达上限后循环任务跳下一个正常 next_run_at。
-    nextRunAt: await repo
-      .get(automationId)
-      .then((automation) => (automation ? computeAutomationNextRunAt(automation, now) : null)),
-  });
-}
+  },
+});
 
 async function dispose(): Promise<void> {
-  if (disposed) return;
-  disposed = true;
-  if (pollTimer) clearInterval(pollTimer);
-  pollTimer = null;
+  await scheduler.dispose();
+  for (const [runId, resolve] of pendingDispatchResults) {
+    resolve({
+      runId,
+      ok: false,
+      failureKind: "transient",
+      error: "scheduler is disposing",
+    });
+  }
+  pendingDispatchResults.clear();
   resourceTelemetry?.stop();
   resourceTelemetry = null;
-  // 释放本进程仍在途的认领，避免下次启动等到 CLAIM_STALE 才回收。
-  for (const [, context] of inFlight) {
-    try {
-      if (context.trigger === "manual") {
-        await repo.releaseManualClaim(context.automationId, context.workspaceKey);
-      } else {
-        await repo.releaseClaim(context.automationId);
-      }
-    } catch {
-      // 忽略：退出路径尽力而为。
-    }
-  }
-  inFlight.clear();
   try {
     repo.close();
   } catch {
@@ -298,32 +95,19 @@ parentPort?.on("message", (event: Electron.MessageEvent) => {
     return;
   }
   if (msg.type === "cron-dispatch-result") {
-    void settleDispatchResult(msg)
-      .then(() => {
-        // manual run 可能因同一 automation 已有派发在途而暂时无法认领。
-        // 前一轮结算释放 single-flight 锁后主动 tick，避免再次等待 20 秒轮询。
-        requestTick();
-      })
-      .catch((error) => {
-        log(
-          "error",
-          `settle dispatch result failed runId=${msg.runId}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      });
+    const resolve = pendingDispatchResults.get(msg.runId);
+    if (!resolve) return;
+    pendingDispatchResults.delete(msg.runId);
+    resolve(msg);
     return;
   }
   if (msg.type === "scheduler-wake") {
-    log("info", `manual run wake requested automation=${msg.automationId}`);
-    requestTick();
+    scheduler.wake(msg.automationId);
   }
 });
 
 async function main(): Promise<void> {
-  await repo.ensureReady();
-  schedulerReady = true;
-  log("info", "cron scheduler started");
-  requestTick();
-  pollTimer = setInterval(requestTick, POLL_INTERVAL_MS);
+  await scheduler.start();
   // 资源遥测：60 秒自采一次 CPU / 内存发给 main（heap 只有本进程读得到）。
   resourceTelemetry = startSchedulerResourceTelemetry({
     postMessage: (message) => parentPort?.postMessage(message),

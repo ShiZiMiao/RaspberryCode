@@ -1072,6 +1072,8 @@ export interface AutomationEditViewProps {
   /** 当前列表所在项目,作为新建的默认目标项目。 */
   defaultWorkspacePath: string;
   defaultWorkspaceIdentity?: string;
+  /** 远程 workspace tab 的新建候选；缺省使用本机项目候选。 */
+  workspaceOptionsOverride?: AutomationWorkspaceOption[];
   onManageModels?: () => void;
   saving: boolean;
   onSubmit: (params: AutomationEditSubmit) => Promise<boolean>;
@@ -1200,6 +1202,7 @@ export function AutomationEditView({
   initialDraft,
   defaultWorkspacePath,
   defaultWorkspaceIdentity,
+  workspaceOptionsOverride,
   onManageModels,
   saving,
   onSubmit,
@@ -1256,9 +1259,13 @@ export function AutomationEditView({
   const [workspaceKey, setWorkspaceKey] = useState<string | null>(null);
 
   const localWorkspaceOptions = useAutomationProjectOptions();
+  const allWorkspaceOptions = useMemo<AutomationWorkspaceOption[]>(
+    () => [...localWorkspaceOptions, ...(workspaceOptionsOverride ?? [])],
+    [localWorkspaceOptions, workspaceOptionsOverride],
+  );
   const editingWorkspaceOption = editing
     ? findAutomationWorkspaceOptionByKey(
-        localWorkspaceOptions,
+        allWorkspaceOptions,
         resolveAutomationWorkspaceSelectionKey(editing),
       )
     : undefined;
@@ -1274,8 +1281,8 @@ export function AutomationEditView({
               label: editingWorkspaceOption?.label ?? workspaceLabelFromPath(editing.workspacePath),
             },
           ]
-        : localWorkspaceOptions,
-    [editing, editingWorkspaceOption, localWorkspaceOptions],
+        : (workspaceOptionsOverride ?? localWorkspaceOptions),
+    [editing, editingWorkspaceOption, localWorkspaceOptions, workspaceOptionsOverride],
   );
   const workspaceOptionsRef = useRef(workspaceOptions);
   workspaceOptionsRef.current = workspaceOptions;

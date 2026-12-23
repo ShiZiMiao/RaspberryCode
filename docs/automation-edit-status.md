@@ -705,13 +705,44 @@ CronPauseSelf
 | 只有 queryId 前缀或 denylist 兜底信号的轮       | 无                     | 隐藏                     | 隐藏                       |
 | automation 输入 guide 合并进正在运行的用户 loop | 无（沿用 active loop） | 隐藏                     | 隐藏                       |
 | subagent                                        | 无                     | 隐藏                     | 按原规则                   |
-| remote workspace                                | —                      | 隐藏（session denylist） | 隐藏                       |
+| remote workspace                                | —                      | 与本地一致               | 与本地一致                 |
 
 - 可见性只是第一层；handler 的 `automationId` 校验是硬边界。
 - `CronPauseSelf` 不加入 automation mutation tool 名单（core、bootstrap、Host 三处）。该名单在执行轮
   整体隐藏，core 还用“名单全部在 denylist 中”作为 automation 轮的兜底判据；加入后执行轮看不到暂停
   工具，旧 Host 下发的三项 denylist 也无法再触发兜底。
-- remote workspace 的 Cron 工具统一由 session denylist 隐藏，`CronPauseSelf` 同样加入该名单。
+- remote workspace 不再由 session denylist 隐藏 Cron 工具；远程 automation 由目标 Source Server daemon
+  持有并常驻调度，见下节。
+
+## 远程 workspace 的 automation 归属与常驻调度
+
+远程 workspace（SSH / WSL / Docker / Server）的 automation 记录、运行历史与调度由目标
+Source Server daemon 持有，桌面端只做管理面。桌面应用关闭后 daemon 仍按计划触发。
+
+```text
+远程 workspace tab（桌面 Renderer）
+  -> 远程 Host 服务（Source Server daemon）
+       -> AutomationService / AutomationRepo（daemon tasks-index）
+       -> daemon 常驻 scheduler（认领到期任务 / manual run）
+       -> daemon task service（createTask / resumeTask + sendPrompt）
+       -> daemon Agent runtime（在远端机器执行）
+
+本机 workspace tab
+  -> 本机 Host 服务
+       -> AutomationService / AutomationRepo（本机 tasks-index）
+       -> desktop main scheduler utility process
+       -> 本机 Host task service
+```
+
+- 远程 workspace 会话内 `CronCreate` / `CronUpdate` / `CronDelete` / `CronList` / `CronPauseSelf`
+  与本地一致可用；不再按远程 workspace 身份禁用 Cron 工具。
+- 远程 workspace tab 的「自动化」页通过远程 Host 服务读写 daemon 的 automation 记录；手动新建表单的
+  项目候选只包含当前远程 Host 上可用的远程项目（含当前远程 workspace），不混入本地项目。
+- 远程 workspace 的「通过对话创建」在当前远程会话草稿中预填同一 Showcase 文案，不再回退到本地项目表单。
+- 远程 daemon 的 scheduler 与桌面 main scheduler 共用同一套认领、misfire 跳过、single-flight、
+  退避重试与结算状态机；daemon 只读写自己的 tasks-index，桌面 scheduler 只读写本机 tasks-index。
+- 桌面端连接远程 daemon 只用于管理面与实时投影；连接断开或桌面应用退出不停止 daemon 的调度。
+- 远程 automation 的模型选择按目标 Host 的 `model-selection` 解析；Bot 回推与运行历史同样走目标 Host 服务。
 
 ### 条件暂停
 

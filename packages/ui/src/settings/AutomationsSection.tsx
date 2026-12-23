@@ -2,7 +2,7 @@
 import {
   useCallback,
   useEffect,
-  useRef,
+  useMemo,
   useState,
   type ComponentType,
   type SVGProps,
@@ -10,7 +10,6 @@ import {
 import { CircleCheck, RotateCcw, TriangleAlert } from "lucide-react";
 import {
   AUTOMATION_CREATE_LIMIT,
-  BUILTIN_MODEL_PROVIDER_IDS,
   isAutomationCreateLimitError,
   resolveWorkspaceKey,
   type RaspberryCodeAutomation,
@@ -79,6 +78,9 @@ import {
   type AutomationStatusFilter,
 } from "@/settings/automationStatusFilter.js";
 import { isRemoteAutomationWorkspace } from "@/hooks/useAutomationProjectOptions.js";
+import { useOptionalProjectDirectory } from "@/project-sidebar/ProjectDirectoryProvider.js";
+import { projectKey } from "@/project-sidebar/view.js";
+import { resolveRemoteAutomationWorkspaceOptions } from "@/settings/automationRemoteWorkspaceOptions.js";
 import {
   reportAutomationActionClick,
   reportAutomationCreateResult,
@@ -427,6 +429,36 @@ export function AutomationsSection({
     return activeTab && isWorkspaceTab(activeTab) ? activeTab : undefined;
   });
   const currentWorkspaceIsRemote = isRemoteAutomationWorkspace(activeWorkspaceTab);
+  const projectDirectory = useOptionalProjectDirectory();
+  // 远程 workspace tab 的 automation 由目标远程 Host 持有；新建表单只列当前远程 Host 上可用的
+  // 远程项目（含当前远程 workspace），不混入本地项目，避免把本地路径写进远端 tasks-index。
+  const remoteWorkspaceOptions = useMemo(
+    () =>
+      currentWorkspaceIsRemote
+        ? resolveRemoteAutomationWorkspaceOptions({
+            workspacePath: workspacePath ?? "",
+            workspaceIdentity,
+            remoteSessionId: activeWorkspaceTab?.remoteSessionId,
+            remoteTarget: activeWorkspaceTab?.remoteTarget,
+            projects: (projectDirectory?.projects ?? []).map((project) => ({
+              id: project.id,
+              hostId: project.hostId,
+              name: project.name,
+              deleted: project.deleted,
+              roots: project.roots,
+              online: projectDirectory?.availability.get(projectKey(project))?.online !== false,
+            })),
+          })
+        : [],
+    [
+      activeWorkspaceTab?.remoteSessionId,
+      activeWorkspaceTab?.remoteTarget,
+      currentWorkspaceIsRemote,
+      projectDirectory,
+      workspaceIdentity,
+      workspacePath,
+    ],
+  );
   const hasAnyTasks = automations.length > 0;
   const visibleAutomations = filterAutomationsByStatus(automations, statusFilter);
   const showTaskTemplateSeparator = hasAnyTasks;
@@ -546,22 +578,10 @@ export function AutomationsSection({
       showAutomationCreateLimitToast();
       return;
     }
-    if (currentWorkspaceIsRemote) {
-      // Automations 创建只能绑定本地项目；远端当前会话不能隐式成为创建目标。
-      // 仍保留管理页，但把创建收敛到带本地项目选择器的表单。
-      setView({ mode: "create", draft: null });
-      return;
-    }
     if (onCreateViaChat) {
       onCreateViaChat(intl.formatMessage({ id: "automations.createViaChat.prompt" }));
     } else setView({ mode: "create", draft: null });
-  }, [
-    automationCreateLimitReached,
-    currentWorkspaceIsRemote,
-    intl,
-    onCreateViaChat,
-    showAutomationCreateLimitToast,
-  ]);
+  }, [automationCreateLimitReached, intl, onCreateViaChat, showAutomationCreateLimitToast]);
 
   const handleUseTemplate = useCallback(
     (template: ScheduledAutomationTemplate) => {
@@ -806,6 +826,7 @@ export function AutomationsSection({
           initialDraft={view.mode === "create" ? view.draft : null}
           defaultWorkspacePath={workspacePath}
           defaultWorkspaceIdentity={workspaceIdentity}
+          workspaceOptionsOverride={currentWorkspaceIsRemote ? remoteWorkspaceOptions : undefined}
           saving={
             operationId?.startsWith("automation:create") ||
             operationId?.startsWith("automation:update") ||

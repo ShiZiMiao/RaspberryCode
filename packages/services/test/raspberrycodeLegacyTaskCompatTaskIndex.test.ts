@@ -476,9 +476,12 @@ function createService(options?: {
   // 与真实 Host 装配一样固定数据库路径，并在删除夹具目录前关闭连接。
   const taskIndexRepo = new TaskIndexRepo(undefined, undefined, getTasksIndexDatabasePath());
   repositories.push(taskIndexRepo);
+  // 与 node.ts 装配一致：syncer 通过可变引用读取 adapter 内存中的 cron 归属。
+  let resolveCronAutomationId: ((taskId: string) => string | undefined) | undefined;
   const taskIndexSyncer = createRaspberryCodeTaskIndexSyncer({
     agentService: agent,
     taskIndexRepo,
+    resolveCronAutomationId: (taskId) => resolveCronAutomationId?.(taskId),
   });
 
   const service = createRaspberryCodeTaskServiceAdapter({
@@ -492,6 +495,7 @@ function createService(options?: {
   }) as ReturnType<typeof createRaspberryCodeTaskServiceAdapter> & {
     disposeAll(): void;
   };
+  resolveCronAutomationId = (taskId) => service.getCronAutomationId(taskId);
   disposables.push(service);
   return { agent, eventEmitter, indexFrameEmitter, service, taskIndexRepo };
 }
@@ -1297,6 +1301,7 @@ describe("RaspberryCode legacy task compat task index", () => {
     expect(agent.disposeWorkspace).toHaveBeenCalledWith({
       workspacePath: "/repo",
       workspaceIdentity: "remote:wsl:ubuntu:/repo",
+      releasePreparation: true,
     });
     expect(agent.disposeAll).not.toHaveBeenCalled();
   });
@@ -2159,6 +2164,36 @@ describe("RaspberryCode legacy task compat task index", () => {
     const regularCreate = vi.mocked(agent.createSession).mock.calls.at(-1)?.[0];
     expect(regularCreate).not.toHaveProperty("titleGenerationEnabled");
     expect(regularCreate).not.toHaveProperty("persistence");
+  });
+
+  it("persists cronAutomationId when the deferred automation task row is created by CLI facts", async () => {
+    const { agent, indexFrameEmitter, service, taskIndexRepo } = createService();
+    // 模拟 deferred persistence：空草稿快照没有用户可见内容，createTask 不会制造索引行。
+    vi.mocked(agent.createSession).mockImplementationOnce(async (params) =>
+      makeSnapshot({
+        sessionId: "sess_deferred_automation",
+        workspacePath: params.workspacePath,
+        workspaceIdentity: params.workspaceIdentity,
+        title: "",
+      }),
+    );
+    const task = await service.createTask({
+      workspacePath: "/repo",
+      provider: "glm",
+      automationId: "automation_deferred",
+    });
+    expect(task.taskId).toBe("sess_deferred_automation");
+    // deferred persistence：createTask 时 tasks-index 尚无行，cron 归属只能先留在 adapter 内存。
+    expect(
+      await taskIndexRepo.getTaskMeta({ workspacePath: "/repo", taskId: task.taskId }),
+    ).toBeNull();
+
+    await flushMicrotasks();
+    fireIndexUpsert(indexFrameEmitter, compatSummary(task.taskId, "running"));
+    await flushMicrotasks();
+
+    const meta = await taskIndexRepo.getTaskMeta({ workspacePath: "/repo", taskId: task.taskId });
+    expect(meta?.cronAutomationId).toBe("automation_deferred");
   });
 
   it("uses deferred persistence without cron metadata for headless first-prompt sessions", async () => {

@@ -6,8 +6,18 @@ import {
   getAppConfigDir,
   RASPBERRYCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
   createTopicResourcePeers,
+  AutomationRepo,
+  createAutomationDispatcher,
+  createAutomationScheduler,
+  createServiceLogger,
+  type AutomationDispatcher,
 } from "@raspberrycode/services/node";
-import { IRaspberryCodeAgentService } from "@raspberrycode/services";
+import {
+  IBotsService,
+  IModelSelectionService,
+  IRaspberryCodeAgentService,
+  IRaspberryCodeTaskService,
+} from "@raspberrycode/services";
 import { RASPBERRYCODE_APP_VERSION_ENV, RASPBERRYCODE_VERSION } from "@raspberrycode/shared";
 import { createCoreHttpServer } from "./http.js";
 import { createIngressToken } from "./ingressToken.js";
@@ -53,13 +63,63 @@ export async function runServerCore(generation: number): Promise<void> {
     );
   }
   const sourceServerId = (await resolveCoreServerId()) ?? hostname() ?? "raspberrycode-server";
+  const automationLogger = createServiceLogger("automation-scheduler");
+  let automationDispatcher: AutomationDispatcher | null = null;
   const { services, workspaceIdentityMapper, migrationFailedPathCount } =
     await createServerHostServices({
       sourceServerId,
       raspberrycodeBuiltinProviderConfigFilePath,
       providerProvisioningTargetEnabled: true,
       topicResourceRelayChannel: (request) => topicResourcePeers.getChannel(request),
+      onAutomationManualRunRequested: async (params) => {
+        if (!automationDispatcher) {
+          throw new Error("Automation dispatcher is not ready");
+        }
+        await automationDispatcher.dispatchManualRun(params);
+      },
     });
+  // 远程 workspace 的 automation 记录、运行历史与调度由常驻 daemon 持有；
+  // 桌面应用关闭后 daemon 仍按计划触发，不依赖窗口 Host 或桌面连接。
+  const automationRepo = new AutomationRepo();
+  const automationTaskService = services.getOptional(IRaspberryCodeTaskService);
+  if (!automationTaskService) {
+    throw new Error("Automation task service is not initialized");
+  }
+  const automationModelSelectionService = services.getOptional(IModelSelectionService);
+  if (!automationModelSelectionService) {
+    throw new Error("Automation model selection service is not initialized");
+  }
+  const automationBotsService = services.getOptional(IBotsService);
+  automationDispatcher = createAutomationDispatcher({
+    repo: automationRepo,
+    resolveTargetServices: () => ({
+      taskService: automationTaskService,
+      modelSelectionService: automationModelSelectionService,
+      botsService: automationBotsService,
+    }),
+    logWarn: (message, error) => automationLogger.warn(undefined, message, error),
+  });
+  const automationScheduler = createAutomationScheduler({
+    repo: automationRepo,
+    dispatch: async (request) => {
+      try {
+        const result = await automationDispatcher!.dispatchScheduledRun(request);
+        return { runId: request.runId, ok: true, ...result };
+      } catch (error) {
+        return {
+          runId: request.runId,
+          ok: false,
+          failureKind: "transient",
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+    log: (level, message) => {
+      if (level === "error") automationLogger.error(undefined, message);
+      else if (level === "warn") automationLogger.warn(undefined, message);
+      else automationLogger.info(undefined, message);
+    },
+  });
   const taskActivityTracker = createTaskActivityTracker(services.getOptional(IRaspberryCodeAgentService));
   const ingressToken = await createIngressToken(layout);
   const http = await createCoreHttpServer(services, {
@@ -69,6 +129,8 @@ export async function runServerCore(generation: number): Promise<void> {
     workspaceIdentityMapper,
     topicResourcePeers,
   });
+  // HTTP 入口就绪后再启动常驻调度，避免 daemon 尚未可连接时先派发任务。
+  await automationScheduler.start();
   const send = (message: unknown): Promise<void> => {
     if (typeof process.send !== "function" || process.connected === false) return Promise.resolve();
     return new Promise((resolve) => {
@@ -143,6 +205,13 @@ export async function runServerCore(generation: number): Promise<void> {
     clearInterval(heartbeat);
     activitySubscription.dispose();
     taskActivityTracker.dispose();
+    await automationScheduler.dispose().catch(() => undefined);
+    automationDispatcher?.dispose();
+    try {
+      automationRepo.close();
+    } catch {
+      // 忽略：退出路径尽力而为。
+    }
     await http.close().catch(() => undefined);
     await disposeServiceResourcesAndWait(services).catch(() => undefined);
     await send({ type: "shutdown-ack" });

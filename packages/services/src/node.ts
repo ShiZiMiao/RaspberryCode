@@ -301,6 +301,23 @@ export {
   computeRetryAt,
 } from "./session/automationRepo.js";
 export { AutomationService, InvalidCronExprError } from "./session/automationService.js";
+export {
+  createAutomationScheduler,
+  AUTOMATION_SCHEDULER_POLL_INTERVAL_MS,
+  AUTOMATION_SCHEDULER_MISFIRE_GRACE_MS,
+  type AutomationDispatchRequest,
+  type AutomationDispatchResult,
+  type AutomationScheduler,
+  type AutomationSchedulerOptions,
+} from "./session/automationScheduler.js";
+export {
+  createAutomationDispatcher,
+  resolveAutomationSubmissionModelSelection,
+  watchCronRunBotDelivery,
+  type AutomationDispatcher,
+  type AutomationDispatcherOptions,
+  type AutomationTargetServices,
+} from "./session/automationDispatcher.js";
 // off_peak_tasks 仓库只保留数据层（磁盘 schema/迁移事实）；闲时运行时服务已产品下线。
 // host 域终态回填 files_changed 复用现有 task diff 汇总。
 export { buildTaskChangeSummary } from "./session/taskChangeSummary.js";
@@ -314,6 +331,7 @@ export {
 } from "./session/automationCron.js";
 
 import {
+  buildRemoteHostWorkspaceIdentity,
   buildServerRemoteWorkspaceIdentity,
   remoteHostIdFromWorkspaceIdentity,
 } from "@raspberrycode/shared";
@@ -1861,11 +1879,21 @@ export function createLocalServices(options: {
     },
     afterChange: () => broadcastService.send({ channel: "state:task-groups", payload: {} }),
   });
-  const prepareProjectExecution = async (projectId: string) => ({
-    ...(await projectService.prepareSession({ projectId })),
-    hostId: options?.projectStorageHostId ?? "local",
-    workspaceIdentity: undefined,
-  });
+  const prepareProjectExecution = async (projectId: string) => {
+    const prepared = await projectService.prepareSession({ projectId });
+    const hostId = options?.projectStorageHostId ?? "local";
+    // 修复原因：远程 daemon 的 automation 必须持久化 canonical workspace identity，
+    // 否则按 projectId 创建时 execution 快照会把 UI 传入的 identity 覆盖成 undefined，
+    // 导致远端 tasks-index 的 workspace_identity 为空、后续按 identity 查询/派发失配。
+    return {
+      ...prepared,
+      hostId,
+      workspaceIdentity:
+        hostId !== "local"
+          ? buildRemoteHostWorkspaceIdentity(hostId, prepared.workspacePath)
+          : undefined,
+    };
+  };
   const raspberrycodeAgentService = createRaspberryCodeAgentService({
     useSharedTaskRuntime: async (target) => {
       if (options?.projectStorageHostId && options.projectStorageHostId !== "local") return false;
@@ -2089,9 +2117,14 @@ export function createLocalServices(options: {
   // mapServiceEvent 路径，导致 task_complete 永远不会写回 sqlite，侧边栏 spinner 不停。
   // 在 services 层装配一个共享的 taskIndexRepo + syncer，session 任意入口都会唤醒
   // shadow 订阅，把 runtime 终态收敛进 sqlite。
+  // 修复原因：automation 会话以 deferred persistence 创建，createTask 时 tasks-index 尚无行，
+  // adapter 的 cronAutomationId 写入会因行不存在而落空；首条 prompt 落库后行才由 syncer 创建。
+  // syncer 先于 adapter 构造，用可变引用把 adapter 内存中的权威归属回填到行创建路径。
+  let resolveCronAutomationId: ((taskId: string) => string | undefined) | undefined;
   const raspberrycodeTaskIndexSyncer = createRaspberryCodeTaskIndexSyncer({
     agentService: raspberrycodeAgentService,
     taskIndexRepo,
+    resolveCronAutomationId: (taskId) => resolveCronAutomationId?.(taskId),
   });
   // 自动归档只由这里的定时扫描触发（启动首轮 + 每小时 + 设置变更补扫）；readTree 与任务点击
   // 都不再执行 archiveInactive。判据仍排除 syncer 观察到的非终态会话，不为扫描启动 CLI。
@@ -2163,6 +2196,7 @@ export function createLocalServices(options: {
     settingService,
     cuaProductMcpServerResolver,
   });
+  resolveCronAutomationId = (taskId) => raspberrycodeTaskService.getCronAutomationId(taskId);
   const botsRepo = new BotsRepo();
   const botLog = createServiceLogger("bots");
   const botRemoteWorkspaceService = options.resolveBotProjectConnection
@@ -2501,6 +2535,11 @@ export async function createServerHostServices(options: {
   sourceServerId: string;
   raspberrycodeBuiltinProviderConfigFilePath: string;
   providerProvisioningTargetEnabled?: boolean;
+  /** 远程 Source Server daemon 在 manual run 落库后直接派发，不经过 scheduler 正常路径。 */
+  onAutomationManualRunRequested?: (params: {
+    automation: RaspberryCodeAutomation;
+    run: RaspberryCodeAutomationRun;
+  }) => Promise<void>;
 }) {
   const projectStorageHostId = remoteHostIdFromWorkspaceIdentity(
     buildServerRemoteWorkspaceIdentity({ serverId: options.sourceServerId, workspacePath: "/" }),
@@ -2541,6 +2580,7 @@ export async function createServerHostServices(options: {
     topicResourceRelayChannel: options.topicResourceRelayChannel,
     projectStorageHostId,
     sourceServerWorkspaceService,
+    onAutomationManualRunRequested: options.onAutomationManualRunRequested,
   });
   return { services, workspaceIdentityMapper, migrationFailedPathCount };
 }

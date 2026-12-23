@@ -2738,3 +2738,11 @@ exceptions:
       - packages/ui/src/workspace-file-tree/useWorkspaceFileTreeOperations.ts
       - packages/ui/src/workspace-file-tree/WorkspaceFileTreeInlineInputRow.tsx
     reason: 右栏文件树写操作（docs/ui/workspace-file-tree.md「文件树写操作」）在既有未受管 workspace-file-tree 目录内新增名称校验、操作 hook 与行内输入行，复用同一 workspace-scoped fileService，不新增跨模块边界；接管整个目录需要先拆分已超 800 行的 WorkspaceFileTree.tsx，不在本次功能范围内。
+
+  - id: remote-automation-scheduling-unmanaged-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/services/src/session/automationScheduler.ts
+      - packages/services/src/session/automationDispatcher.ts
+      - packages/ui/src/settings/automationRemoteWorkspaceOptions.ts
+    reason: 远程 workspace 定时任务常驻调度（docs/automation-edit-status.md「远程 workspace 的 automation 归属与常驻调度」）把桌面 scheduler 状态机与 host 派发逻辑抽到 services/session 供桌面与 Source Server daemon 共用，并在 ui/settings 增加远程项目候选纯函数；三者都落在既有 automation 职责链内，不新增跨模块边界。session 与 ui 均为 legacy（managed:false），接管整个目录需要独立的模块边界重构，不在本次功能范围内。

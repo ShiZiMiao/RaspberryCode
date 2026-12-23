@@ -25,8 +25,18 @@ export function createTaskFacts(options: {
   store: TaskFactStore;
   source: TaskFactSource;
   changed(change: TaskFactChange): void;
+  /**
+   * 修复原因：automation 会话以 deferred persistence 创建，createTask 时 tasks-index 尚无行，
+   * adapter 的 cronAutomationId 写入会因行不存在而落空；首条 prompt 落库后行才由 CLI 事实创建。
+   * 行创建时必须带上 adapter 内存中保留的权威归属，否则 cron_automation_id 永久丢失。
+   */
+  resolveCronAutomationId?: (taskId: string) => string | undefined;
 }): TaskFactsContract {
   const { store, source, changed } = options;
+  const cronAutomationIdOf = (taskId: string): { cronAutomationId?: string } => {
+    const cronAutomationId = options.resolveCronAutomationId?.(taskId);
+    return cronAutomationId ? { cronAutomationId } : {};
+  };
   // 仅保留在途请求的代际，不缓存会话状态。新帧到达即撤销旧请求的落库资格。
   const refreshes = new Map<string, symbol>();
   const key = (target: TaskFactTarget) =>
@@ -61,6 +71,7 @@ export function createTaskFacts(options: {
           provider: RASPBERRYCODE_AGENT_PROVIDER,
           // 对账可能先于摘要完成首次入库；两条路径必须保留相同的父子关系。
           ...(fact.parentSessionId ? { forkedFromTaskId: fact.parentSessionId } : {}),
+          ...cronAutomationIdOf(fact.sessionId),
         },
         titleSource: fact.titleSource,
         lastOutcome: fact.lastOutcome,
@@ -98,6 +109,7 @@ export function createTaskFacts(options: {
         provider: RASPBERRYCODE_AGENT_PROVIDER,
         ...(summary.parentSessionId ? { forkedFromTaskId: summary.parentSessionId } : {}),
         ...(lastOutcome ? { status: lastOutcome === "error" ? "error" : "completed" } : {}),
+        ...cronAutomationIdOf(summary.sessionId),
       };
       return store.applyCliFacts({ meta, titleSource: summary.titleSource, lastOutcome });
     },

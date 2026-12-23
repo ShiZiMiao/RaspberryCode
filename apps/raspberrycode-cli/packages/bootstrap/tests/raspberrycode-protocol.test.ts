@@ -3558,7 +3558,7 @@ describe("RaspberryCodeProtocolAgentServer", () => {
     expect(createdAppOptions[0]?.runtimeConfig?.toolDisallowlist).toEqual(["Bash"]);
   });
 
-  it("远程 SSH/WSL workspace 默认禁用全部 Cron 工具并保留调用方 denylist", async () => {
+  it("远程 SSH/WSL workspace 与本地一致保留 Cron 工具，只应用调用方 denylist", async () => {
     const createdAppOptions: RaspberryCodeAppOptions[] = [];
     const server = new RaspberryCodeProtocolAgentServer({
       createRaspberryCodeApp: (options) => {
@@ -3586,14 +3586,7 @@ describe("RaspberryCodeProtocolAgentServer", () => {
         },
       });
 
-      expect(createdAppOptions[index]?.runtimeConfig?.toolDisallowlist).toEqual([
-        "Bash",
-        "CronCreate",
-        "CronList",
-        "CronUpdate",
-        "CronDelete",
-        "CronPauseSelf",
-      ]);
+      expect(createdAppOptions[index]?.runtimeConfig?.toolDisallowlist).toEqual(["Bash"]);
     }
   });
 

@@ -83,7 +83,6 @@ import {
   raspberrycodeUsageStatsParamsSchema,
   raspberrycodeWorkspaceGenerateTextParamsSchema,
   getConversationMessageProjectionPolicy,
-  isRemoteWorkspaceIdentity,
   parseRemoteWorkspaceIdentity,
   type AppToolSearchMode,
   type RaspberryCodeAutomationBotDeliveryTarget,
@@ -149,13 +148,6 @@ import {
 
 const PLAN_MODE_GOAL_CONTINUATION_SKIPPED_MESSAGE = "Plan mode 下已记录 goal，但不会自动继续。";
 const SLOW_SNAPSHOT_LOG_THRESHOLD_MS = 1000;
-const REMOTE_AUTOMATION_TOOL_NAMES = [
-  "CronCreate",
-  "CronList",
-  "CronUpdate",
-  "CronDelete",
-  "CronPauseSelf",
-] as const;
 
 type ProtocolGoalTarget = NonNullable<
   Awaited<ReturnType<NonNullable<RaspberryCodeProtocolSessionRecord["app"]["readTarget"]>>>
@@ -2652,17 +2644,10 @@ async function runPromptTurnInBackground(
 
 function resolveSessionToolDenylist(
   params: Pick<RaspberryCodeSessionCreateParams, "toolDenylist">,
-  workspace: RaspberryCodeWorkspaceRef,
 ): readonly string[] | undefined {
+  // 远程 workspace 的 automation 由目标 Source Server daemon 持有并常驻调度，
+  // Cron 工具与本地 workspace 一致可用；不再按远程身份追加禁用。
   const tools = new Set(params.toolDenylist ?? []);
-  if (workspace.workspaceIdentity && isRemoteWorkspaceIdentity(workspace.workspaceIdentity)) {
-    // Bug 原因：SSH/WSL/Docker/Server 等远程会话仍注入 automationPort，导致 Cron 工具在远端被注册；
-    // 远程 workspace 没有本地调度器的可靠触发边界，所以必须在 session 初始化时统一禁用，
-    // 不能只依赖 UI 或 prompt 文本约束。
-    for (const toolName of REMOTE_AUTOMATION_TOOL_NAMES) {
-      tools.add(toolName);
-    }
-  }
   return tools.size > 0 ? [...tools] : undefined;
 }
 
@@ -3593,7 +3578,7 @@ async function createRecord(
       // 修复原因：协议侧的工具允许/拒绝列表是 session 级安全边界，必须进入 runtimeConfig，
       // 不能只依赖 prompt 文本约束，否则内置工具和动态 MCP 工具仍可能越过调用面。
       toolAllowlist: "toolAllowlist" in params ? params.toolAllowlist : undefined,
-      toolDisallowlist: resolveSessionToolDenylist(params, workspace),
+      toolDisallowlist: resolveSessionToolDenylist(params),
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
       toolSearch: { mode: startupPreferences.toolSearchMode },
       ...(startupPreferences.compactThreshold

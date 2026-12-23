@@ -33,7 +33,7 @@ R3 不交付：
 - Direct URL 新入口（`kind: "server"` 直连保留为 dev-only 调试入口，不进入一期产品面）；
 - 跨网络远程控制、Mobile 新产品能力、任务完成推送（现有手机扫码 attachment 与 replayable 边界必须回归不退化）；
 - 手机专属沙盒；Resource Store 化的附件协议（沿用现有 prompt-attachment-transfer 合同）；
-- Server/Agent 崩溃后运行中 Task 的自动续跑；模型配置的远端编辑、反向（远端 → 本机）同步与远端配置管理 UI（远端只是本机配置的可丢弃执行镜像，见 §8.3）；远端 automation（cron 调度仍是本地 workspace 能力，调度器留在窗口 Host）；
+- Server/Agent 崩溃后运行中 Task 的自动续跑；模型配置的远端编辑、反向（远端 → 本机）同步与远端配置管理 UI（远端只是本机配置的可丢弃执行镜像，见 §8.3）；
 - Desktop Local Host 与同机独立 daemon 共用同一数据目录（明确不支持）；
 - 旧数据迁移兼容代码的删除（留待 R4 / D12）。
 
@@ -1182,7 +1182,7 @@ Repo 不再独立建表/补列。旧 schema、未完成计划与回退兼容规�
 | `task_group_members.workspace_key/workspace_identity`        | 本地 group membership 引用                      | 与 task 行同事务重写                                               | 同 task 冲突保留目标 membership；不得产生重复 member                             |
 | `task_group_workspace_bootstraps.workspace_key`              | workspace 首次 group bootstrap 标记             | 重写 key                                                           | 目标已有标记时删除旧标记；group id 保持，避免重排                                |
 | `task_group_view_node_orders.node_key`（`node_type='task'`） | `JSON.stringify([workspaceKey, taskId])` 排序键 | 解析 JSON 后只替换 workspace key                                   | 目标 node 已存在时保留目标排序；非法历史 key 跳过并计入报告                      |
-| `automations.workspace_key/workspace_identity`               | 控制端 cron 定义                                | 保留记录并重写身份，`location_kind` 不改                           | R3 remote automation 不开放执行入口；迁移只防止记录失联，不改变调度能力边界      |
+| `automations.workspace_key/workspace_identity`               | 控制端 cron 定义                                | 保留记录并重写身份，`location_kind` 不改                           | 远端 automation 由目标 Source Server daemon 持有并调度；迁移只重写身份，不改变记录归属 |
 | `automation_runs.workspace_key`                              | cron run 对账/历史                              | 随 automation identity 重写                                        | `run_id` 是主键，不会因 workspace key 更新合并                                   |
 | `off_peak_tasks.workspace_key/workspace_identity`            | 闲时任务记录                                    | 保留记录并重写身份                                                 | 同 session 活跃绑定冲突按下述裁决取消源行；R3 不扩大远端闲时调度                 |
 | `session_creation_commands.workspace_key`                    | 创建命令的持久分配回执（含删除后的保护记录）    | 与 task 同事务 rekey；相同回执合并，不同 session ID 冲突整笔回滚   | 新 key 重试原命令仍返回原 ID；仅有回执也必须迁移                                 |
@@ -1434,7 +1434,7 @@ R3 保留源码但已从生产入口不可达、R4 再物理删除：
 
 1. **回退与混连兼容**：远端不做破坏性 key 重写，采用 canonical key + alias 解析（§3.2/§9.2）。单线路用户回退旧版本后历史完整、可续聊，新旧混连读写同一批行；server-local 清洁化留待 R4。
 2. **WSL 通道**：一期统一 stdio 桥，不做宿主 localhost 直连（留作后续性能优化）。
-3. **远端 automation**：一期不支持（调度器在窗口 Host 内，移植成本独立且不小；方案已把错过补跑列为后续能力）；daemon 常驻为后续实现铺路，架构不设障碍。
+3. **远端 automation**：由常驻 Source Server daemon 持有 automation 记录、运行历史与调度器，桌面端只做管理面；桌面应用关闭后 daemon 仍按计划触发。窗口 Host 的本地调度器只负责本机 workspace 的 automation。
 4. **模型配置下发的加密边界**（原「一键同步加密」，2026-09-07 随路线 A 改由 Provisioning 承接）：wire 不做应用层二次加密（credential cipher 是本机指纹密钥，跨机不可行且通道受信）；Source 端解密 allowlist 值、目标端用自身 Credential Store 重新加密落盘；secret 不落日志（§8.3、provider-provisioning.md）。
 5. **`kind:"server"` dev 入口**：接入 ingress token（同一客户端代码路径）。
 6. **窗口语义**：一期按单窗口设计与验收，启动自动重连由主窗口 Host 执行。

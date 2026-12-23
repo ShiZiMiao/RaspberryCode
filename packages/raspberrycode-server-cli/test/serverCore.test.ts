@@ -10,6 +10,9 @@ const createIngressToken = vi.fn();
 const resolveCoreServerId = vi.fn();
 const installParentDisconnectHandler = vi.fn();
 const createTaskActivityTracker = vi.fn();
+const createAutomationDispatcher = vi.fn();
+const createAutomationScheduler = vi.fn();
+const createServiceLogger = vi.fn();
 const environmentConfigRoot = "/tmp/raspberrycode-server-core-test/.raspberrycode/v2";
 
 vi.mock("@raspberrycode/services/node", () => ({
@@ -19,6 +22,12 @@ vi.mock("@raspberrycode/services/node", () => ({
   disposeServiceResourcesAndWait,
   getAppConfigDir: () => environmentConfigRoot,
   materializeRaspberryCodeBuiltinProviderConfig,
+  AutomationRepo: class {
+    close = vi.fn();
+  },
+  createAutomationDispatcher,
+  createAutomationScheduler,
+  createServiceLogger,
 }));
 vi.mock("../src/server-core/http.js", () => ({ createCoreHttpServer }));
 vi.mock("../src/server-core/ingressToken.js", () => ({ createIngressToken }));
@@ -63,9 +72,25 @@ describe("runServerCore startup wiring", () => {
     vi.stubGlobal("__RASPBERRYCODE_BUILTIN_PROVIDER_CONFIG_JSON__", '{"providers":{}}');
     materializeRaspberryCodeBuiltinProviderConfig.mockResolvedValue(materializedPath);
     createServerHostServices.mockResolvedValue({
-      services: { getOptional: vi.fn(() => undefined) },
+      services: { getOptional: vi.fn(() => ({})) },
       workspaceIdentityMapper: {},
       migrationFailedPathCount: 0,
+    });
+    createAutomationDispatcher.mockReturnValue({
+      dispatchScheduledRun: vi.fn(),
+      dispatchManualRun: vi.fn(),
+      dispose: vi.fn(),
+    });
+    createAutomationScheduler.mockReturnValue({
+      start: vi.fn(async () => undefined),
+      dispose: vi.fn(async () => undefined),
+      wake: vi.fn(),
+      requestTick: vi.fn(),
+    });
+    createServiceLogger.mockReturnValue({
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
     });
     createCoreHttpServer.mockResolvedValue({
       host: "127.0.0.1",
@@ -120,13 +145,17 @@ describe("runServerCore startup wiring", () => {
       sourceServerId: "server-installation-id",
       providerProvisioningTargetEnabled: true,
       topicResourceRelayChannel: expect.any(Function),
+      onAutomationManualRunRequested: expect.any(Function),
     });
     expect(createIngressToken).toHaveBeenCalledWith(layout);
+    expect(createAutomationDispatcher).toHaveBeenCalledOnce();
+    expect(createAutomationScheduler).toHaveBeenCalledOnce();
+    expect(createAutomationScheduler.mock.results[0]?.value.start).toHaveBeenCalledOnce();
   });
 
   it("waits for owner host initialization before opening RPC", async () => {
     const result = {
-      services: { getOptional: () => undefined },
+      services: { getOptional: () => ({}) },
       workspaceIdentityMapper: {},
       migrationFailedPathCount: 0,
     };

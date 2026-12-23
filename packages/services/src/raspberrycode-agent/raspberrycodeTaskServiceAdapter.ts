@@ -252,7 +252,7 @@ function resolveRaspberryCodeAgentCurrentLogFilePath(now = new Date()): string {
 
 export function createRaspberryCodeTaskServiceAdapter(
   options: CreateRaspberryCodeTaskServiceAdapterOptions,
-): IRaspberryCodeTaskService {
+): IRaspberryCodeTaskService & { getCronAutomationId(taskId: string): string | undefined } {
   // Bot 原来绕过连接 facade，导致真实附件 admission 缺少可信身份；复用既有 scope，
   // 同一 Bot 接入的附件、命令及对账共用连接，不改变桌面与手机各自的传输模式。
   const botConnectionScopes = new Map<
@@ -1791,6 +1791,7 @@ export function createRaspberryCodeTaskServiceAdapter(
   const service: IRaspberryCodeTaskService & {
     disposeAll(): void;
     disposeAllAndWait(): Promise<void>;
+    getCronAutomationId(taskId: string): string | undefined;
   } = {
     async initialize(params) {
       const result = await options.raspberrycodeAgentService.initialize(params);
@@ -3227,6 +3228,10 @@ export function createRaspberryCodeTaskServiceAdapter(
     },
 
     onError: errorEmitter.event,
+
+    getCronAutomationId(taskId: string): string | undefined {
+      return taskTargets.get(taskId)?.cronAutomationId;
+    },
 
     disposeAll(): void {
       if (disposed) {
