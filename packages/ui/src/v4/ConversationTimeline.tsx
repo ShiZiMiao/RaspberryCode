@@ -25,7 +25,6 @@ import type {
   CommandAck,
   ConversationRow,
   ConversationRowTarget,
-  QueueItem,
   SessionPhase,
 } from "@raspberrycode/shared/raspberrycode-protocol-v4";
 import { cn } from "@/components/lib/utils.js";
@@ -42,7 +41,6 @@ import {
   subscribePluginUiDisclosure,
   type PluginUiRowPinResolver,
 } from "@/plugin-ui/index.js";
-import { ConversationPendingGuideList } from "@/v4/ConversationPendingGuideList.js";
 import type {
   AssistantFeedbackHandler,
   UserInputEditHandler,
@@ -110,10 +108,6 @@ import {
 import { useConversationTimelineFind } from "@/v4/useConversationTimelineFind.js";
 import { ConversationSelectionTooltip } from "@/v4/ConversationSelectionTooltip.js";
 import type { ConversationSelectionReference } from "@/lib/conversationSelectionReference.js";
-
-// memo 组件参数中的 `pendingGuides = []` 会在每次调用时创建新引用，
-// 让未传该属性的渲染绕过稳定引用边界；共享只读空数组可保持默认值恒定。
-const EMPTY_PENDING_GUIDES: readonly QueueItem[] = [];
 
 // Bug 根因：虚拟单元是一整轮长正文，前后各 8 轮会在搜索跳转时同步挂载大量屏外 Markdown。
 // 保留两轮滚动缓冲，避免把小行列表的 overscan 放大为数十屏布局工作。
@@ -271,8 +265,6 @@ export interface ConversationTimelineProps {
   rows: readonly ConversationRow[];
   /** 手机远控窄屏允许整条会话 flex 链按抽屉宽度收缩；桌面布局保持原样。 */
   compactForOverlay?: boolean;
-  /** CLI 权威 queue 中等待 model-step 注入的 guide；只改变 renderer 落位。 */
-  pendingGuides?: readonly QueueItem[];
   /** runtime memory 状态，只交给当前 live turn，不进入历史虚拟列表。 */
   apiRetry?: ApiRetryState | null;
   /** 投影全序行数（rows.totalCount；窗口截断后大于 rows.length，仅用于滚动条估计/诊断）。 */
@@ -382,7 +374,6 @@ export interface ConversationTimelineProps {
 function ConversationTimelineImpl({
   rows,
   compactForOverlay = false,
-  pendingGuides = EMPTY_PENDING_GUIDES,
   apiRetry = null,
   totalCount,
   sessionKey,
@@ -1678,7 +1669,6 @@ function ConversationTimelineImpl({
 
   const rowCount = renderUnitCount;
   const rowWindowKey = `${rows.length}:${rows[0]?.rowId ?? "none"}:${rows[rows.length - 1]?.rowId ?? "none"}`;
-  const pendingGuideKey = pendingGuides.map((item) => item.queueItemId).join(":");
 
   // V4 迁移删除旧 ChatView 滚动 hook 后，sessionKey effect 仍固定滚到底部，
   // 导致残留的 renderer-local 记忆模块彻底断线。这里在清测高并重新 measure 后按 scope
@@ -1920,7 +1910,6 @@ function ConversationTimelineImpl({
     commitFollowing,
     headerSlotHeight,
     measuredLayoutRevision,
-    pendingGuideKey,
     rowCount,
     rows,
     scrollToBottom,
@@ -1932,7 +1921,6 @@ function ConversationTimelineImpl({
       syncTurnNavigatorViewport(scrollRef.current);
     }
   }, [
-    pendingGuideKey,
     rowCount,
     syncTurnNavigatorViewport,
     totalSize,
@@ -2239,27 +2227,6 @@ function ConversationTimelineImpl({
                     }
                     hasRewindableFilesFromTurn={
                       fileRewindCascadeByTurnId.get(liveUnit.turnId)?.hasRewindable
-                    }
-                  />
-                </div>
-              ) : null}
-              {pendingGuides.length > 0 ? (
-                <div
-                  data-v4-timeline-content-column="true"
-                  className={cn(
-                    "relative mx-auto w-full shrink-0",
-                    contentWidthClassName,
-                    summaryPanelInlineOffsetClassName,
-                  )}
-                >
-                  <ConversationPendingGuideList
-                    context={rowContext}
-                    items={pendingGuides}
-                    turnId={
-                      liveUnit?.turnId ??
-                      rows.at(-1)?.productTurnId ??
-                      rows.at(-1)?.turnId ??
-                      "pending-guide"
                     }
                   />
                 </div>

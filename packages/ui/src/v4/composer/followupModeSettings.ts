@@ -15,6 +15,26 @@ export function resolveOppositeFollowupDelivery(
   return mode === "guide" ? "queue" : "startNow";
 }
 
+/** setQueueItemDelivery 被拒绝时按 delivery 与 CLI reasonCode 选择用户可读提示。 */
+export function resolveQueueDeliveryFailureMessageKey(
+  reasonCode: string | undefined,
+  delivery: "queue" | "guide",
+): string {
+  if (delivery === "queue") return "chat.queue.requeue.failed.generic";
+  switch (reasonCode) {
+    case "guard.queueItemNotSteerable":
+      return "chat.queue.guide.failed.notSteerable";
+    case "guard.guideAttachmentsUnsupported":
+      return "chat.queue.guide.failed.attachments";
+    case "guard.queueItemReserved":
+      return "chat.queue.guide.failed.reserved";
+    case "guard.queueItemEditLocked":
+      return "chat.queue.guide.failed.editLocked";
+    default:
+      return "chat.queue.guide.failed.generic";
+  }
+}
+
 export function shouldEnableModifiedEnterSubmit({
   inputRoutingMode,
   isMobileTextInputViewport,

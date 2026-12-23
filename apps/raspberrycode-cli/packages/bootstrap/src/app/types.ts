@@ -803,6 +803,12 @@ export interface RaspberryCodeApp {
       traceContext?: TraceContext;
     },
   ): Promise<EditPendingInputResult>;
+  /** setQueueItemDelivery：原地切换 pending input 的 delivery（queue ↔ guide）。 */
+  changeQueueItemDelivery(
+    pendingInputId: string,
+    delivery: "queue" | "guide",
+    options?: { traceContext?: TraceContext },
+  ): Promise<import("@raspberrycode/core").ChangePendingInputDeliveryResult>;
   /** composer 编辑态冻结排队项：锁与 reservation 互斥，只对仍在队列中的项生效。 */
   lockQueueItemEdit(
     pendingInputId: string,

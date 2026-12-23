@@ -104,6 +104,7 @@ import type {
   ActiveTurnSteeringState,
   AgentRuntimeConfig,
   AgentRuntimeDeps,
+  ChangePendingInputDeliveryResult,
   ContinueActiveTargetLoopOptions,
   ConversationBeforeInputForkOptions,
   ConversationRewindResult,
@@ -606,6 +607,12 @@ export interface AgentRuntime {
     dropHighspeed?: boolean;
     traceContext?: TraceContext;
   }): Promise<EditPendingInputResult>;
+  /** setQueueItemDelivery：原地切换 pending input 的 delivery（queue ↔ guide）。 */
+  changePendingInputDelivery(options: {
+    pendingInputId: string;
+    delivery: "queue" | "guide";
+    traceContext?: TraceContext;
+  }): Promise<ChangePendingInputDeliveryResult>;
   /** composer 编辑态冻结排队项：锁与 reservation 互斥，只对仍在队列中的项生效。 */
   lockPendingInputEdit(options: {
     pendingInputId: string;

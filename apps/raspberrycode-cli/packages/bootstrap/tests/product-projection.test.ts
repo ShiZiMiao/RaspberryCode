@@ -3562,6 +3562,94 @@ describe("ProductProjection 黄金测试（L1）", () => {
     ]);
   });
 
+  it("M：setQueueItemDelivery 原地切换 queue ↔ guide，保留 queueItemId 与内容", () => {
+    const log = new EventLog();
+    log.push(SessionEventType.SessionCreated, { mode: "default", contextWindow: 1000 });
+    log.push(
+      SessionEventType.TurnSteerQueued,
+      {
+        pendingInputId: "queue-switch",
+        input: "切换投递",
+        inputPreview: "切换投递",
+        inputSize: 4,
+        delivery: "queue",
+        targetTurnId: "turn-1",
+        queueLength: 1,
+        intent: {
+          sourceCommandId: "command-switch",
+          queueItemId: "queue-switch",
+          clientId: "desktop-client",
+          kind: "sendText",
+          admissionSeq: 4,
+          admittedAt: 70,
+          requestedDelivery: "queue",
+          admittedDelivery: "queue",
+        },
+      },
+      { turnId: "turn-1" },
+    );
+    log.push(
+      SessionEventType.TurnSteerDeliveryChanged,
+      {
+        pendingInputId: "queue-switch",
+        targetTurnId: "turn-1",
+        requestedDelivery: "guide",
+        admittedDelivery: "guide",
+        intent: {
+          sourceCommandId: "command-switch",
+          queueItemId: "queue-switch",
+          clientId: "desktop-client",
+          kind: "sendText",
+          admissionSeq: 4,
+          admittedAt: 70,
+          requestedDelivery: "guide",
+          admittedDelivery: "guide",
+        },
+      },
+      { turnId: "turn-1" },
+    );
+
+    const toGuide = runAll(log.events).projection.getSnapshot();
+    expect(toGuide.queue.items).toEqual([
+      expect.objectContaining({
+        queueItemId: "queue-switch",
+        text: "切换投递",
+        delivery: { requested: "guide", admitted: "guide" },
+        steer: { state: "steering" },
+      }),
+    ]);
+
+    log.push(
+      SessionEventType.TurnSteerDeliveryChanged,
+      {
+        pendingInputId: "queue-switch",
+        targetTurnId: "turn-1",
+        requestedDelivery: "queue",
+        admittedDelivery: "queue",
+        intent: {
+          sourceCommandId: "command-switch",
+          queueItemId: "queue-switch",
+          clientId: "desktop-client",
+          kind: "sendText",
+          admissionSeq: 4,
+          admittedAt: 70,
+          requestedDelivery: "queue",
+          admittedDelivery: "queue",
+        },
+      },
+      { turnId: "turn-1" },
+    );
+    const toQueue = runAll(log.events).projection.getSnapshot();
+    expect(toQueue.queue.items).toEqual([
+      expect.objectContaining({
+        queueItemId: "queue-switch",
+        text: "切换投递",
+        delivery: { requested: "queue", admitted: "queue" },
+        steer: { state: "notRequested" },
+      }),
+    ]);
+  });
+
   // ── 错误态 ──
 
   it("错误：turn_error → phase=error + lastError + turnHeader failed", () => {

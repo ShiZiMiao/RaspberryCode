@@ -46,6 +46,7 @@ import type {
   ActiveTurnSteeringState,
   AgentRuntimeConfig,
   AgentRuntimeDeps,
+  ChangePendingInputDeliveryResult,
   ContextUsageCategory,
   ContextUsageConfidence,
   ContextUsageMetric,
@@ -224,6 +225,11 @@ export interface AgentRuntimeCoreMethods {
     dropHighspeed?: boolean;
     traceContext: TraceContext;
   }): Promise<EditPendingInputResult>;
+  changePendingInputDelivery(options: {
+    pendingInputId: string;
+    delivery: "queue" | "guide";
+    traceContext: TraceContext;
+  }): Promise<ChangePendingInputDeliveryResult>;
   lockPendingInputEdit(options: {
     pendingInputId: string;
     editLock: PendingInputEditLock;

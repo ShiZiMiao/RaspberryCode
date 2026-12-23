@@ -15,11 +15,13 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { memo, useCallback, useMemo, useState, type CSSProperties } from "react";
 import {
+  TID_V4_PENDING_GUIDE_REQUEUE,
   TID_V4_QUEUE,
   TID_V4_QUEUE_ITEM,
   TID_V4_QUEUE_ITEM_DELETE,
   TID_V4_QUEUE_ITEM_EDIT,
   TID_V4_QUEUE_ITEM_EDIT_LOCK,
+  TID_V4_QUEUE_ITEM_GUIDE,
   TID_V4_QUEUE_ITEM_RELEASE_EDIT,
   TID_V4_QUEUE_ITEM_SEND_NOW,
   TID_V4_QUEUE_PAUSED_BANNER,
@@ -27,9 +29,10 @@ import {
   testId,
 } from "@raspberrycode/shared/test-ids";
 import type { QueueState } from "@raspberrycode/shared/raspberrycode-protocol-v4";
-import { ArrowUpFromLine, GripVertical, PencilIcon, Trash2Icon } from "lucide-react";
+import { ArrowUpFromLine, CornerDownRight, GripVertical, PencilIcon, Trash2Icon } from "lucide-react";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { Button } from "@/components/ui/button.js";
+import { Spinner } from "@/components/ui/spinner.js";
 import { cn } from "@/components/lib/utils.js";
 import { useRaspberryCodeIntl } from "@/i18n/IntlProvider.js";
 import { runUserAction, runUserActionAsync } from "@/lib/userActionTelemetry.js";
@@ -54,6 +57,14 @@ export interface ConversationQueuePanelProps {
   onFocusEditInComposer?: () => void;
   /** 立即发送队列项（sendQueuedNow command，stop 当前 + 消费该项）。 */
   onSendNow?: (queueItemId: string) => void;
+  /** 引导队列项（setQueueItemDelivery delivery=guide，原地转为 turn-steer）。 */
+  onGuideItem?: (queueItemId: string) => Promise<void> | void;
+  /** 待引导项反向投递（setQueueItemDelivery delivery=queue）：默认 queue 显示「撤销引导」，默认 guide 显示「入队」。 */
+  onRequeueItem?: (queueItemId: string) => Promise<void> | void;
+  /** 默认 followupMode；待引导项在 queue 时显示「撤销引导」、guide 时显示「入队」；队列项始终显示「引导」。 */
+  followupMode?: "queue" | "guide";
+  /** 当前是否有可 steer 的运行中任务；无 active turn 时隐藏「引导」入口。 */
+  canGuide?: boolean;
   /** 拖拽排序项（reorderQueueItem，移动到锚点前；null=队尾）。 */
   onMoveItem?: (queueItemId: string, beforeQueueItemId: string | null) => void;
   /** 暂停队列恢复：CLI setAutoDrain(true)，idle 立即消费、busy 仅武装。 */
@@ -69,7 +80,7 @@ type QueueItem = QueueState["items"][number];
  * - 曾只按 editorId 判定本端，刷新后遗留锁的自动释放失败时，该行只有聚焦按钮、没有「解除」，队首一直冻结。
  *   没有本地编辑态的锁一律按其他端显示，带「解除」入口。
  */
-function resolveEditLockOwner(
+export function resolveEditLockOwner(
   item: QueueItem,
   editorId: string | undefined,
   activeEditQueueItemId: string | null,
@@ -152,6 +163,10 @@ interface QueueRowProps {
   onEditItem?: (queueItemId: string) => Promise<void> | void;
   editPending: boolean;
   onSendNow?: (queueItemId: string) => void;
+  onGuideItem?: (queueItemId: string) => Promise<void> | void;
+  onRequeueItem?: (queueItemId: string) => Promise<void> | void;
+  followupMode: "queue" | "guide";
+  showGuideAction: boolean;
   editLockOwner: "self" | "other" | null;
   onReleaseEditLock?: (queueItemId: string) => void;
   onFocusEditInComposer?: () => void;
@@ -165,6 +180,10 @@ const QueueRow = memo(function QueueRow({
   onDeleteItem,
   onEditItem,
   onSendNow,
+  onGuideItem,
+  onRequeueItem,
+  followupMode,
+  showGuideAction,
   editPending,
   editLockOwner,
   onReleaseEditLock,
@@ -175,6 +194,47 @@ const QueueRow = memo(function QueueRow({
   const editLocked = editLockOwner !== null;
   const rowLocked = dispatchLocked || editPending || editLocked;
   const isCompact = item.kind === "compact";
+  const isGuide = item.delivery.admitted === "guide";
+  // 点击「引导」/「撤销引导」/「入队」后到命令 ACK/投影收口前保持 pending，避免重复点击。
+  const [guidePending, setGuidePending] = useState(false);
+  const [requeuePending, setRequeuePending] = useState(false);
+  const handleGuideClick = useCallback(() => {
+    if (!onGuideItem || guidePending) return;
+    setGuidePending(true);
+    void runUserAction({
+      input: {
+        featureId: "conversation.queue.item",
+        action: "guide",
+        trigger: "button",
+      },
+      operation: () =>
+        Promise.resolve(onGuideItem(item.queueItemId)).finally(() => setGuidePending(false)),
+      completed: { resultSource: "optimistic_projection" },
+      failureStage: "queue_guide",
+    });
+  }, [guidePending, item.queueItemId, onGuideItem]);
+  const handleRequeueClick = useCallback(() => {
+    if (!onRequeueItem || requeuePending) return;
+    setRequeuePending(true);
+    void runUserAction({
+      input: {
+        featureId: "conversation.queue.item",
+        action: "requeue",
+        trigger: "button",
+      },
+      operation: () =>
+        Promise.resolve(onRequeueItem(item.queueItemId)).finally(() => setRequeuePending(false)),
+      completed: { resultSource: "optimistic_projection" },
+      failureStage: "queue_requeue",
+    });
+  }, [item.queueItemId, onRequeueItem, requeuePending]);
+  const requeueLabelId = requeuePending
+    ? followupMode === "guide"
+      ? "chat.queue.requeueing"
+      : "chat.queue.undoGuiding"
+    : followupMode === "guide"
+      ? "chat.queue.requeue"
+      : "chat.queue.undoGuide";
   const parsedInput = {
     ...parsePromptConversationSelections(item.text),
     ...(item.conversationQuotes ? { references: item.conversationQuotes } : {}),
@@ -245,7 +305,7 @@ const QueueRow = memo(function QueueRow({
           data-queue-item-id={item.queueItemId}
           aria-label={intl.formatMessage({ id: "chat.queue.drag" })}
           className="shrink-0 cursor-grab touch-none text-foreground-subtlest active:cursor-grabbing"
-          disabled={rowLocked}
+          disabled={rowLocked || !sortable}
           {...attributes}
           {...listeners}
         >
@@ -276,6 +336,11 @@ const QueueRow = memo(function QueueRow({
               title={attachmentNames.join(", ")}
             >
               {attachmentNames.join(", ")}
+            </span>
+          ) : null}
+          {isGuide ? (
+            <span className="truncate text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: "chat.message.turnSteer.pending" })}
             </span>
           ) : null}
         </span>
@@ -316,6 +381,46 @@ const QueueRow = memo(function QueueRow({
             </Button>
           ) : null}
         </>
+      ) : null}
+      {isGuide ? (
+        onRequeueItem && !editLocked ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            data-testid={testId(TID_V4_PENDING_GUIDE_REQUEUE, item.queueItemId)}
+            data-queue-item-id={item.queueItemId}
+            data-requeue-pending={requeuePending ? "true" : "false"}
+            disabled={rowLocked || requeuePending}
+            onClick={handleRequeueClick}
+          >
+            {requeuePending ? <Spinner className="size-3.5" /> : null}
+            {intl.formatMessage({ id: requeueLabelId })}
+          </Button>
+        ) : null
+      ) : showGuideAction &&
+        onGuideItem &&
+        !editLocked &&
+        item.kind === "sendText" &&
+        item.attachments.length === 0 ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="default"
+          data-icon="inline-start"
+          data-testid={testId(TID_V4_QUEUE_ITEM_GUIDE, item.queueItemId)}
+          data-queue-item-id={item.queueItemId}
+          data-guide-pending={guidePending ? "true" : "false"}
+          disabled={rowLocked || guidePending}
+          onClick={handleGuideClick}
+        >
+          {guidePending ? (
+            <Spinner className="size-3.5" />
+          ) : (
+            <CornerDownRight className="size-3.5" />
+          )}
+          {intl.formatMessage({ id: guidePending ? "chat.queue.guiding" : "chat.queue.guide" })}
+        </Button>
       ) : null}
       {onSendNow && !editLocked ? (
         <Button
@@ -380,7 +485,7 @@ const QueueRow = memo(function QueueRow({
 });
 
 /**
- * 竖切 queue 面板：渲染 projection.queue.items + 单项删除入口。
+ * 竖切 queue 面板：渲染 projection.queue.items 与投递/立即/编辑/删除操作。
  * queue 在运行中的 turn 期间存在（sendText 排队），是 CLI 投影权威态（非 renderer-local）。
  */
 function ConversationQueuePanelImpl({
@@ -394,6 +499,10 @@ function ConversationQueuePanelImpl({
   onReleaseEditLock,
   onFocusEditInComposer,
   onSendNow,
+  onGuideItem,
+  onRequeueItem,
+  followupMode = "queue",
+  canGuide = false,
   onMoveItem,
   onResume,
 }: ConversationQueuePanelProps) {
@@ -434,7 +543,8 @@ function ConversationQueuePanelImpl({
     }
   }, [onResume, resumePending]);
 
-  if (queue.items.length === 0) return null;
+  // 未真正发送的输入统一在底部 composer 上方的队列面板展示；items 为空时仍保留暂停队列的恢复提示条。
+  if (queue.items.length === 0 && queue.autoDrain) return null;
   // 补回 v4 视觉迁移时漏掉的旧队列面板 blur 层，让列表保持贴合 composer 的磨砂背景。
   return (
     <div
@@ -495,6 +605,10 @@ function ConversationQueuePanelImpl({
                 onDeleteItem={onDeleteItem}
                 onEditItem={onEditItem}
                 onSendNow={onSendNow}
+                onGuideItem={onGuideItem}
+                onRequeueItem={onRequeueItem}
+                followupMode={followupMode}
+                showGuideAction={canGuide}
                 editPending={pendingEditQueueItemId === item.queueItemId}
                 editLockOwner={resolveEditLockOwner(
                   item,

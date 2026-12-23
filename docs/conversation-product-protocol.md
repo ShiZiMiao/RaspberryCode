@@ -441,6 +441,8 @@ edit、compact、fork 不应改写 queue 内容；fork 新 session 不复制父 
 
 `editQueueItem` 原地修改权威 item 的文本、附件与模型/mode/Plan 配置，保留 ID、位置、kind、client 和来源 command，并释放编辑锁。编辑期间 `lockQueueItemEdit` 冻结该项（`queueItem.editLock`），自动 promotion 到冻结队首即暂停；冻结项拒绝 send-now/delete/reorder，`releaseQueueItemEdit` 可由任意端解除（见 [Composer 编辑态](ui/composer-edit-mode.md)）。`sendQueuedNow` 采用 `reserve -> stop barrier -> start/promote -> remove`：只有启动成功才移除；timeout 或失败释放 reservation，原 item 原位保留；连续点击或跨端竞争只能有一个 reservation owner。
 
+`setQueueItemDelivery` 原地切换 pending input 的 delivery（`queue` ↔ `guide`），保留 `queueItemId`、`sourceCommandId`、位置与内容，不新建输入。`queue -> guide` 只允许 `sendText`、无附件、active turn 存在且 steerable、项未冻结/未 reserve；不满足时 reject 并保留队列项。`guide -> queue` 把待引导项转回普通队列项，后续按 FIFO 消费。切换通过 `TurnSteerDeliveryChanged` 事件投影，UI 只按权威 `delivery.admitted` 分流展示。
+
 queue 只保证当前 CLI 进程内可靠。CLI runtime restart 后，上一进程已 admitted 但尚未进入 transcript 的输入进入 discarded ledger，`commands/query` 返回 `fault.command.inputDiscardedOnRestart` 及持久 `delivery`。UI 的 24 小时 pending-command registry 只覆盖投递未知窗口（敏感 interaction 只存 digest）：queue/guided projection 一到即清账；restart query 的 `queue/guide` 静默清账；无权威结论的 `unknown` 保留待确认线索直到明确结果、权威投影或既有 TTL，且不显示 UI 错误；只有未进入 transcript 的 `startNow` 提示用户确认重发，禁止自动恢复或自动重放。
 
 background result 如果在 foreground busy、compact、goal verifier 或 held queue 阶段返回，必须先进入 `continuation-inbox` 或等价的 deferred queue item。它可以在后续 provider 请求中以 `role=user` 出现，但 queue/event 必须保留 `origin=backgroundResult`，避免被误当作用户手写 query、误开放 edit，或被 fork child 复制为 pending future input。
@@ -672,6 +674,7 @@ fork 目标只定义在 assistant message/turn 上。edit 目标只定义在 use
 | `retryTurn` | 协议兼容入口（产品 UI 已隐藏） | retry intent | latest assistant turn |
 | `editUserQuery` | composer 编辑态 | edited text/goal text + attachments + modelSelection/mode/planEnabled；保留原 intent kind | 任意 real-user input（历史消息级联截断） |
 | `sendQueuedNow` | queue actions | queue item id | `queueItem` |
+| `setQueueItemDelivery` | queue actions / pending guide actions | queue item id + delivery(queue/guide) | `queueItem` |
 | `lockQueueItemEdit` | queue actions | queue item id + editorId | `queueItem` |
 | `editQueueItem` | composer 编辑态 | edited text + attachments + modelSelection/mode/planEnabled + editorId | `queueItem`（须持有锁） |
 | `releaseQueueItemEdit` | composer 取消 / queue「解除」 | queue item id | `queueItem` |
@@ -815,6 +818,8 @@ fork 目标只定义在 assistant message/turn 上。edit 目标只定义在 use
 | `forkDoesNotCopyBackgroundWork` | `forkAssistant` | `allow` | child 不复制父 session 的 live background work 或 pending background result |
 | `queueContentIndependence` | `editQueueItem/reorderQueueItem/deleteQueueItem` | `allow` | 只改 queue，不触发消费 |
 | `queuedEditFreezesItemInPlace` | `lockQueueItemEdit/editQueueItem/releaseQueueItemEdit` | `allow/reject` | 仅 `queued` 且无锁的项可加锁；冻结项拒绝 send-now/delete/reorder，自动 promotion 到冻结队首暂停；`editQueueItem` 锁不符返回 `guard.queueEditLockLost` |
+| `queueItemDeliverySwitch` | `setQueueItemDelivery(queue->guide)` | `allow/reject` | 仅 `sendText`、无附件、active turn steerable、项未冻结/未 reserve 时允许；否则 reject 并保留队列项 |
+| `pendingGuideRequeue` | `setQueueItemDelivery(guide->queue)` | `allow` | 待引导项原地转回普通队列项，保留 ID/位置/内容，后续按 FIFO 消费 |
 
 ## Pending Product Boundaries
 

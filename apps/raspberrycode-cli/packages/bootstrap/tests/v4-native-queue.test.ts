@@ -9,6 +9,8 @@ import { V4CommandExecutor } from "../src/raspberrycode-protocol-v4/commands/exe
 import {
   V4QueueEditLockLostError,
   V4QueueItemEditLockedError,
+  V4QueueItemGuideAttachmentsUnsupportedError,
+  V4QueueItemNotSteerableError,
   V4QueueItemTextUnavailableError,
   V4QueueItemReservedError,
   V4QueueItemNotEditableError,
@@ -56,6 +58,7 @@ function makeApp(overrides: Record<string, unknown> = {}) {
     releaseQueueItemReservation: vi.fn().mockResolvedValue(true),
     removeQueueItem: vi.fn().mockResolvedValue(true),
     editQueueItem: vi.fn().mockResolvedValue("edited"),
+    changeQueueItemDelivery: vi.fn().mockResolvedValue("changed"),
     lockQueueItemEdit: vi.fn().mockResolvedValue("locked"),
     releaseQueueItemEdit: vi.fn().mockResolvedValue(true),
     reorderQueueItem: vi.fn().mockResolvedValue(true),
@@ -519,6 +522,128 @@ describe("v4 原生 queue 单项命令", () => {
       reasonCode: "queue.itemMissing",
     } satisfies Partial<V4CommandNoopError>);
     expect(warn).toHaveBeenCalled();
+  });
+});
+
+describe("v4 原生 setQueueItemDelivery", () => {
+  it("queue -> guide：直驱 app.changeQueueItemDelivery 并重评自动续跑", async () => {
+    const app = makeApp();
+    const record = makeRecord({ app });
+    const host = makeHost(record, {
+      getQueueItem: vi.fn().mockReturnValue(queueItem({ attachments: [] })),
+    });
+    await new V4CommandExecutor(host).execute(
+      envelope("setQueueItemDelivery", { queueItemId: "q-1", delivery: "guide" }),
+    );
+    expect(app.changeQueueItemDelivery).toHaveBeenCalledWith("q-1", "guide", {
+      traceContext: record.traceContext,
+    });
+    expect(host.legacyMutations).toEqual(["queue_item_delivery_changed"]);
+  });
+
+  it("guide -> queue：直驱 app.changeQueueItemDelivery", async () => {
+    const app = makeApp();
+    const record = makeRecord({ app });
+    const host = makeHost(record, {
+      getQueueItem: vi.fn().mockReturnValue(
+        queueItem({
+          attachments: [],
+          delivery: { requested: "guide", admitted: "guide" },
+          steer: { state: "steering" },
+        }),
+      ),
+    });
+    await new V4CommandExecutor(host).execute(
+      envelope("setQueueItemDelivery", { queueItemId: "q-1", delivery: "queue" }),
+    );
+    expect(app.changeQueueItemDelivery).toHaveBeenCalledWith("q-1", "queue", {
+      traceContext: record.traceContext,
+    });
+  });
+
+  it("queue -> guide：带附件/compact/已 reserve/编辑冻结分别给出可判别拒绝", async () => {
+    const withAttachments = makeHost(
+      makeRecord({ app: makeApp() }),
+      { getQueueItem: vi.fn().mockReturnValue(queueItem()) },
+    );
+    await expect(
+      new V4CommandExecutor(withAttachments).execute(
+        envelope("setQueueItemDelivery", { queueItemId: "q-1", delivery: "guide" }),
+      ),
+    ).rejects.toBeInstanceOf(V4QueueItemGuideAttachmentsUnsupportedError);
+
+    const compact = makeHost(
+      makeRecord({ app: makeApp() }),
+      {
+        getQueueItem: vi.fn().mockReturnValue(
+          queueItem({ kind: "compact", attachments: [], text: "/compact" }),
+        ),
+      },
+    );
+    await expect(
+      new V4CommandExecutor(compact).execute(
+        envelope("setQueueItemDelivery", { queueItemId: "q-1", delivery: "guide" }),
+      ),
+    ).rejects.toBeInstanceOf(V4QueueItemNotSteerableError);
+
+    const reserved = makeHost(
+      makeRecord({ app: makeApp() }),
+      {
+        getQueueItem: vi.fn().mockReturnValue(
+          queueItem({ attachments: [], dispatch: { state: "reserved" } }),
+        ),
+      },
+    );
+    await expect(
+      new V4CommandExecutor(reserved).execute(
+        envelope("setQueueItemDelivery", { queueItemId: "q-1", delivery: "guide" }),
+      ),
+    ).rejects.toBeInstanceOf(V4QueueItemReservedError);
+
+    const editLocked = makeHost(
+      makeRecord({
+        app: makeApp({
+          runtime: { getPendingInputEditLock: vi.fn(() => ({ editorId: "editor-1", clientId: "c" })) },
+        }),
+      }),
+      { getQueueItem: vi.fn().mockReturnValue(queueItem({ attachments: [] })) },
+    );
+    await expect(
+      new V4CommandExecutor(editLocked).execute(
+        envelope("setQueueItemDelivery", { queueItemId: "q-1", delivery: "guide" }),
+      ),
+    ).rejects.toBeInstanceOf(V4QueueItemEditLockedError);
+  });
+
+  it("runtime 裁决映射：notSteerable/noop/missing 分别拒绝或 noop", async () => {
+    const notSteerable = makeApp({
+      changeQueueItemDelivery: vi.fn().mockResolvedValue("notSteerable"),
+    });
+    await expect(
+      new V4CommandExecutor(
+        makeHost(makeRecord({ app: notSteerable }), {
+          getQueueItem: vi.fn().mockReturnValue(queueItem({ attachments: [] })),
+        }),
+      ).execute(envelope("setQueueItemDelivery", { queueItemId: "q-1", delivery: "guide" })),
+    ).rejects.toBeInstanceOf(V4QueueItemNotSteerableError);
+
+    const noop = makeApp({ changeQueueItemDelivery: vi.fn().mockResolvedValue("noop") });
+    await expect(
+      new V4CommandExecutor(
+        makeHost(makeRecord({ app: noop }), {
+          getQueueItem: vi.fn().mockReturnValue(queueItem({ attachments: [] })),
+        }),
+      ).execute(envelope("setQueueItemDelivery", { queueItemId: "q-1", delivery: "guide" })),
+    ).rejects.toMatchObject({ reasonCode: "queue.deliveryUnchanged" });
+
+    const missing = makeHost(makeRecord({ app: makeApp() }), {
+      getQueueItem: vi.fn().mockReturnValue(null),
+    });
+    await expect(
+      new V4CommandExecutor(missing).execute(
+        envelope("setQueueItemDelivery", { queueItemId: "q-gone", delivery: "queue" }),
+      ),
+    ).rejects.toMatchObject({ reasonCode: "queue.itemMissing" });
   });
 });
 

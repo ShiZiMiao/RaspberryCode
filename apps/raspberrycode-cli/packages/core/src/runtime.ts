@@ -12,6 +12,7 @@ export type {
   ActiveTurnInfo,
   AgentRuntimeConfig,
   AgentRuntimeDeps,
+  ChangePendingInputDeliveryResult,
   ConversationRewindResult,
   EditPendingInputOptions,
   EditPendingInputResult,

@@ -9801,6 +9801,321 @@ describe("AgentRuntime tool loop", () => {
     await pendingTurn;
   });
 
+  it("changes pending input delivery in place between queue and guide", async () => {
+    const sessionId = createSessionId("runtime-turn-steer-delivery-switch");
+    const eventStore = createTestSessionEventStore();
+    const sessionStore = new RecordingSessionStore();
+    const modelStarted = deferred();
+    const finishModel = deferred();
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      { mode: "build" },
+      {
+        eventStore,
+        sessionStore,
+        modelFactory: createTestModelFactory({
+          async generateText() {
+            modelStarted.resolve();
+            await finishModel.promise;
+            return {
+              finishReason: "stop",
+              providerMetadata: undefined,
+              text: "done",
+              usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+            };
+          },
+        } as never),
+      },
+    );
+    const traceContext = { sessionId, traceId: createTraceId("trace-delivery-switch") };
+    const pendingTurn = runtime.executeTurn("hold queue");
+    await modelStarted.promise;
+    const queued = await runtime.steerTurn({
+      input: "switch me",
+      delivery: "queue",
+      intent: {
+        sourceCommandId: "command-switch",
+        queueItemId: "queue-switch",
+        clientId: "desktop",
+        kind: "sendText",
+        admissionSeq: 1,
+        admittedAt: 1,
+        requestedDelivery: "queue",
+        admittedDelivery: "queue",
+      },
+    });
+    if (queued.kind !== "queued") throw new Error("expected queued input");
+
+    await expect(
+      runtime.changePendingInputDelivery({
+        pendingInputId: queued.pendingInputId,
+        delivery: "guide",
+        traceContext,
+      }),
+    ).resolves.toBe("changed");
+    await expect(
+      runtime.changePendingInputDelivery({
+        pendingInputId: queued.pendingInputId,
+        delivery: "guide",
+        traceContext,
+      }),
+    ).resolves.toBe("noop");
+    await expect(
+      runtime.changePendingInputDelivery({
+        pendingInputId: queued.pendingInputId,
+        delivery: "queue",
+        traceContext,
+      }),
+    ).resolves.toBe("changed");
+    await expect(
+      runtime.changePendingInputDelivery({
+        pendingInputId: "missing-input",
+        delivery: "queue",
+        traceContext,
+      }),
+    ).resolves.toBe("missing");
+
+    const deliveryEvents = (await eventStore.getEvents(sessionId))
+      .filter((event) => event.type === SessionEventType.TurnSteerDeliveryChanged)
+      .map((event) => event.payload as Record<string, unknown>);
+    expect(deliveryEvents).toEqual([
+      expect.objectContaining({
+        pendingInputId: queued.pendingInputId,
+        requestedDelivery: "guide",
+        admittedDelivery: "guide",
+      }),
+      expect.objectContaining({
+        pendingInputId: queued.pendingInputId,
+        requestedDelivery: "queue",
+        admittedDelivery: "queue",
+      }),
+    ]);
+    expect(sessionStore.sessionInputUpdates).toEqual([
+      expect.objectContaining({
+        sessionID: sessionId,
+        updates: [
+          expect.objectContaining({
+            id: queued.pendingInputId,
+            delivery: "guide",
+          }),
+        ],
+      }),
+      expect.objectContaining({
+        sessionID: sessionId,
+        updates: [
+          expect.objectContaining({
+            id: queued.pendingInputId,
+            delivery: "queue",
+          }),
+        ],
+      }),
+    ]);
+
+    // 带附件不能 guide；reserved / editLocked 也不能切换。
+    const withAttachment = await runtime.steerTurn({
+      input: "with attachment",
+      delivery: "queue",
+      attachments: [{ type: "file", path: "/tmp/a.txt", filename: "a.txt" }],
+    });
+    if (withAttachment.kind !== "queued") throw new Error("expected queued input");
+    await expect(
+      runtime.changePendingInputDelivery({
+        pendingInputId: withAttachment.pendingInputId,
+        delivery: "guide",
+        traceContext,
+      }),
+    ).resolves.toBe("attachmentsUnsupported");
+    await expect(
+      runtime.reservePendingInputById({
+        pendingInputId: withAttachment.pendingInputId,
+        reservationId: "reservation-1",
+        traceContext,
+      }),
+    ).resolves.toBe(true);
+    await expect(
+      runtime.changePendingInputDelivery({
+        pendingInputId: withAttachment.pendingInputId,
+        delivery: "guide",
+        traceContext,
+      }),
+    ).resolves.toBe("reserved");
+    await expect(
+      runtime.releasePendingInputReservation({
+        pendingInputId: withAttachment.pendingInputId,
+        reservationId: "reservation-1",
+        traceContext,
+      }),
+    ).resolves.toBe(true);
+    await expect(
+      runtime.lockPendingInputEdit({
+        pendingInputId: withAttachment.pendingInputId,
+        editLock: { editorId: "editor-1", clientId: "desktop" },
+        traceContext,
+      }),
+    ).resolves.toBe("locked");
+    await expect(
+      runtime.changePendingInputDelivery({
+        pendingInputId: withAttachment.pendingInputId,
+        delivery: "guide",
+        traceContext,
+      }),
+    ).resolves.toBe("editLocked");
+
+    finishModel.resolve();
+    await pendingTurn;
+  });
+
+  it("injects a held queue item into the current active turn when guided", async () => {
+    const sessionId = createSessionId("runtime-turn-steer-held-guide");
+    const eventStore = createTestSessionEventStore();
+    const sessionStore = new RecordingSessionStore();
+    const firstModelStarted = deferred();
+    const finishFirstModel = deferred();
+    const secondModelStarted = deferred();
+    const finishSecondModel = deferred();
+    let modelCalls = 0;
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      { mode: "build" },
+      {
+        eventStore,
+        sessionStore,
+        modelFactory: createTestModelFactory({
+          async generateText() {
+            modelCalls += 1;
+            if (modelCalls === 1) {
+              firstModelStarted.resolve();
+              await finishFirstModel.promise;
+            } else {
+              secondModelStarted.resolve();
+              await finishSecondModel.promise;
+            }
+            return {
+              finishReason: "stop",
+              providerMetadata: undefined,
+              text: `answer-${modelCalls}`,
+              usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+            };
+          },
+        } as never),
+      },
+    );
+    const traceContext = { sessionId, traceId: createTraceId("trace-held-guide") };
+    const firstTurn = runtime.executeTurn("first turn");
+    await firstModelStarted.promise;
+    const queued = await runtime.steerTurn({
+      input: "held item",
+      delivery: "queue",
+      intent: {
+        sourceCommandId: "command-held",
+        queueItemId: "queue-held",
+        clientId: "desktop",
+        kind: "sendText",
+        admissionSeq: 1,
+        admittedAt: 1,
+        requestedDelivery: "queue",
+        admittedDelivery: "queue",
+      },
+    });
+    if (queued.kind !== "queued") throw new Error("expected queued input");
+    finishFirstModel.resolve();
+    await firstTurn;
+    // 第一轮结束后项成为 held queue，不在新 activeTurn.pendingInputs。
+    expect((await runtime.getProjection()).pendingSteerInputs).toHaveLength(1);
+
+    const secondTurn = runtime.executeTurn("second turn");
+    await secondModelStarted.promise;
+    await expect(
+      runtime.changePendingInputDelivery({
+        pendingInputId: queued.pendingInputId,
+        delivery: "guide",
+        traceContext,
+      }),
+    ).resolves.toBe("changed");
+    const deliveryEvents = (await eventStore.getEvents(sessionId))
+      .filter((event) => event.type === SessionEventType.TurnSteerDeliveryChanged)
+      .map((event) => event.payload as Record<string, unknown>);
+    expect(deliveryEvents).toEqual([
+      expect.objectContaining({
+        pendingInputId: queued.pendingInputId,
+        requestedDelivery: "guide",
+        admittedDelivery: "guide",
+      }),
+    ]);
+    const projection = await runtime.getProjection();
+    expect(projection.pendingSteerInputs[0]?.intent?.admittedDelivery).toBe("guide");
+    finishSecondModel.resolve();
+    await secondTurn;
+  });
+
+  it("guides a deferred queue item enqueued during the current active turn", async () => {
+    const sessionId = createSessionId("runtime-turn-steer-deferred-guide");
+    const eventStore = createTestSessionEventStore();
+    const sessionStore = new RecordingSessionStore();
+    const modelStarted = deferred();
+    const finishModel = deferred();
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      { mode: "build" },
+      {
+        eventStore,
+        sessionStore,
+        modelFactory: createTestModelFactory({
+          async generateText() {
+            modelStarted.resolve();
+            await finishModel.promise;
+            return {
+              finishReason: "stop",
+              providerMetadata: undefined,
+              text: "done",
+              usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+            };
+          },
+        } as never),
+      },
+    );
+    const traceContext = { sessionId, traceId: createTraceId("trace-deferred-guide") };
+    const pendingTurn = runtime.executeTurn("hold queue");
+    await modelStarted.promise;
+    // 队列模式下的普通 sendText 走 enqueueDeferredInput：只写事件日志，不进 activeTurn.pendingInputs。
+    const deferredInput = await runtime.enqueueDeferredInput({
+      input: "deferred item",
+      delivery: "queue",
+      intent: {
+        sourceCommandId: "command-deferred",
+        queueItemId: "queue-deferred",
+        clientId: "desktop",
+        kind: "sendText",
+        admissionSeq: 1,
+        admittedAt: 1,
+        requestedDelivery: "queue",
+        admittedDelivery: "queue",
+      },
+    });
+    if (deferredInput.kind !== "queued") throw new Error("expected queued input");
+    await expect(
+      runtime.changePendingInputDelivery({
+        pendingInputId: deferredInput.pendingInputId,
+        delivery: "guide",
+        traceContext,
+      }),
+    ).resolves.toBe("changed");
+    const deliveryEvents = (await eventStore.getEvents(sessionId))
+      .filter((event) => event.type === SessionEventType.TurnSteerDeliveryChanged)
+      .map((event) => event.payload as Record<string, unknown>);
+    expect(deliveryEvents).toEqual([
+      expect.objectContaining({
+        pendingInputId: deferredInput.pendingInputId,
+        requestedDelivery: "guide",
+        admittedDelivery: "guide",
+      }),
+    ]);
+    const projection = await runtime.getProjection();
+    expect(projection.pendingSteerInputs[0]?.intent?.admittedDelivery).toBe("guide");
+    finishModel.resolve();
+    await pendingTurn;
+  });
+
   it("reserves a queued input so roundtrip drain and competing promotion cannot consume it", async () => {
     const sessionId = createSessionId("runtime-turn-steer-reservation");
     const eventStore = createTestSessionEventStore();

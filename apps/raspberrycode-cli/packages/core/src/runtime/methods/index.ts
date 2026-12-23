@@ -61,6 +61,7 @@ import {
 } from "./runtime-command-queue.js";
 import { hasResidencyBlockingWork, trackResidencyBlockingWork } from "./residency.js";
 import {
+  changePendingInputDelivery,
   clearAllPendingInputs,
   completeExternalQueueDrain,
   discardHeldPendingInputById,
@@ -275,6 +276,7 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.markPendingInputPromoting = markPendingInputPromoting;
   proto.releasePendingInputReservation = releasePendingInputReservation;
   proto.editPendingInputById = editPendingInputById;
+  proto.changePendingInputDelivery = changePendingInputDelivery;
   proto.lockPendingInputEdit = lockPendingInputEdit;
   proto.releasePendingInputEdit = releasePendingInputEdit;
   proto.getPendingInputEditLock = getPendingInputEditLock;

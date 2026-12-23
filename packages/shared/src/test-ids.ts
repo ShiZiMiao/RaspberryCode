@@ -868,6 +868,10 @@ export const TID_V4_QUEUE_ITEM_EDIT_LOCK = "v4-queue-item-edit-lock";
 export const TID_V4_QUEUE_ITEM_RELEASE_EDIT = "v4-queue-item-release-edit";
 /** v4 queue 项立即发送按钮（动态后缀为 queueItemId） */
 export const TID_V4_QUEUE_ITEM_SEND_NOW = "v4-queue-item-send-now";
+/** v4 queue 项「引导」按钮（动态后缀为 queueItemId；当前 active turn 可 steer 时显示） */
+export const TID_V4_QUEUE_ITEM_GUIDE = "v4-queue-item-guide";
+/** v4 待引导项反向投递按钮（动态后缀为 queueItemId；默认 queue 显示「撤销引导」，默认 guide 显示「入队」） */
+export const TID_V4_PENDING_GUIDE_REQUEUE = "v4-pending-guide-requeue";
 /** v4 queue 项上移按钮（动态后缀为 queueItemId） */
 export const TID_V4_QUEUE_ITEM_UP = "v4-queue-item-up";
 /** v4 输入控制：queue autoDrain 开关按钮（setAutoDrain 命令） */

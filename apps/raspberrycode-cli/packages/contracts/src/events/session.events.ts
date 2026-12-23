@@ -552,9 +552,11 @@ export interface TurnSteerQueuedPayload {
 export interface TurnSteerDeliveryChangedPayload {
   pendingInputId: string;
   targetTurnId: TurnId;
-  requestedDelivery: "guide";
-  admittedDelivery: "queue";
-  fallbackReasonCode: string;
+  /** 用户显式切换（setQueueItemDelivery）时可为 queue；guide 回退 queue 时仍为 guide。 */
+  requestedDelivery: "queue" | "guide";
+  admittedDelivery: "queue" | "guide";
+  /** guide 回退 queue 或用户显式转回队列时携带；queue -> guide 不携带。 */
+  fallbackReasonCode?: string;
   /** 已改投后的完整 intent；reducer/cold replay 不从旁路状态猜 delivery。 */
   intent?: TurnInputIntentMetadata;
 }

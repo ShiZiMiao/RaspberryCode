@@ -101,7 +101,10 @@ import {
 } from "@/v4/composer/useDraftConfigControl.js";
 import type { ModelSelectionSource } from "@/v4/composer/V4ComposerToolbar.js";
 import { formatModelChangeLabel } from "@/v4/composer/modelTriggerDisplay.js";
-import { resolveAppFollowupMode } from "@/v4/composer/followupModeSettings.js";
+import {
+  resolveAppFollowupMode,
+  resolveQueueDeliveryFailureMessageKey,
+} from "@/v4/composer/followupModeSettings.js";
 import {
   createComposerSubmissionConfig,
   type ComposerSubmissionConfig,
@@ -136,7 +139,6 @@ import { ConversationDraftEmptyState } from "@/v4/ConversationDraftEmptyState.js
 import { ConversationDraftSuggestedPromptsContainer } from "@/v4/ConversationDraftSuggestedPromptsContainer.js";
 import { ConversationHeader, type PaneWorkspaceBadge } from "@/v4/ConversationHeader.js";
 import { ConversationQueuePanel } from "@/v4/ConversationQueuePanel.js";
-import { projectPendingGuideQueue } from "@/v4/pendingGuideProjection.js";
 import { ConversationQuotaBanner } from "@/v4/ConversationQuotaBanner.js";
 import { PendingCommandRecoveryBanner } from "@/v4/PendingCommandRecoveryBanner.js";
 import { ConversationStatusPanel } from "@/v4/ConversationStatusPanel.js";
@@ -3541,6 +3543,76 @@ export function SessionPane({
     [dispatchCommand, focusTimelineToLatest, sessionId],
   );
 
+  const handleSetQueueItemDelivery = useCallback(
+    async (queueItemId: string, delivery: "queue" | "guide") => {
+      const current = snapshotRef.current;
+      if (!sessionId || current === null) return;
+      const followupMode = current.config.followupMode;
+      try {
+        // 不携带 baseRevision：运行中 revision 随流式投影频繁递增，并发保护由 CLI
+        // 的 reservation/editLock/steerable 裁决承担（同 editQueueItem）。
+        const ack = await dispatchCommand(
+          "setQueueItemDelivery",
+          { queueItemId, delivery },
+          sessionId,
+        );
+        if (ack.status === "accepted" || ack.status === "duplicate") {
+          if (delivery === "guide") {
+            // 引导项仍留在底部队列面板，只切换 delivery 与状态文案，不滚动时间线。
+            toast(intl.formatMessage({ id: "chat.queue.guide.success" }), { variant: "success" });
+          } else {
+            // 默认 queue 时这是「撤销引导」，默认 guide 时是「入队」。
+            toast(
+              intl.formatMessage({
+                id:
+                  followupMode === "guide"
+                    ? "chat.queue.requeue.success"
+                    : "chat.queue.undoGuide.success",
+              }),
+              { variant: "success" },
+            );
+          }
+          return;
+        }
+        if (ack.status === "noop") return;
+        logger.warn(
+          `[v4-pane] setQueueItemDelivery 被拒绝: ${ack.status} ${ack.reasonCode ?? ""}`,
+        );
+        toast(
+          intl.formatMessage({
+            id:
+              delivery === "queue" && followupMode === "queue"
+                ? "chat.queue.undoGuide.failed"
+                : resolveQueueDeliveryFailureMessageKey(ack.reasonCode, delivery),
+          }),
+          { variant: "warning" },
+        );
+      } catch (error) {
+        logger.warn(`[v4-pane] setQueueItemDelivery 失败: ${String(error)}`);
+        toast(
+          intl.formatMessage({
+            id:
+              delivery === "queue" && followupMode === "queue"
+                ? "chat.queue.undoGuide.failed"
+                : resolveQueueDeliveryFailureMessageKey(undefined, delivery),
+          }),
+          { variant: "warning" },
+        );
+      }
+    },
+    [dispatchCommand, intl, sessionId],
+  );
+
+  const handleGuideQueueItem = useCallback(
+    (queueItemId: string) => handleSetQueueItemDelivery(queueItemId, "guide"),
+    [handleSetQueueItemDelivery],
+  );
+
+  const handleRequeuePendingGuide = useCallback(
+    (queueItemId: string) => handleSetQueueItemDelivery(queueItemId, "queue"),
+    [handleSetQueueItemDelivery],
+  );
+
   const handleReorderQueueItem = useCallback(
     (queueItemId: string, beforeQueueItemId: string | null) => {
       const current = snapshotRef.current;
@@ -4446,7 +4518,14 @@ export function SessionPane({
       onDropTargetControllerChange={handleDropTargetControllerChange}
     />
   );
-  const pendingGuideProjection = snapshot ? projectPendingGuideQueue(snapshot.queue) : null;
+  // 队列项「引导」只在存在可 steer 的运行中任务时开放；compact/goalVerifier 期间
+  // 普通输入只能入队，CLI 也会以 notSteerable 拒绝，UI 提前隐藏入口。
+  const canGuideQueueItem =
+    snapshot !== null &&
+    snapshot.control.canStop &&
+    !snapshot.control.activeWorks.some(
+      (work) => work.kind === "compact" || work.kind === "goalVerifier",
+    );
   const conversationBottomDockContent = readOnly ? null : (
     <>
       {quotaBanner.state.visible &&
@@ -4467,9 +4546,10 @@ export function SessionPane({
         />
       ) : null}
       {sessionId && snapshot ? (
+        // 未真正发送的消息（guide + queue）统一在底部 composer 上方的队列面板展示，不进入时间线消息区。
         <ConversationQueuePanel
           key="conversation-queue"
-          queue={pendingGuideProjection?.visibleQueue ?? snapshot.queue}
+          queue={snapshot.queue}
           onDeleteItem={handleDeleteQueueItem}
           onEditItem={composerEdit.beginQueueItemEdit}
           pendingEditQueueItemId={composerEdit.pendingLockQueueItemId}
@@ -4483,6 +4563,10 @@ export function SessionPane({
           onReleaseEditLock={composerEdit.releaseQueueItemEditLock}
           onFocusEditInComposer={composerEdit.requestEditFocus}
           onSendNow={handleSendQueuedNow}
+          onGuideItem={handleGuideQueueItem}
+          onRequeueItem={handleRequeuePendingGuide}
+          followupMode={snapshot.config.followupMode}
+          canGuide={canGuideQueueItem}
           onMoveItem={handleReorderQueueItem}
           onResume={handleResumeQueue}
         />
@@ -4723,7 +4807,6 @@ export function SessionPane({
                   scrollToBottomActionRef={timelineScrollToBottomRef}
                   scrollToQueryActionRef={timelineScrollToQueryRef}
                   rows={timelineSnapshot?.rows.window ?? []}
-                  pendingGuides={timelineSnapshot ? pendingGuideProjection?.pendingGuides : []}
                   apiRetry={timelineSnapshot?.control.apiRetry ?? null}
                   totalCount={timelineSnapshot?.rows.totalCount ?? 0}
                   sessionKey={sessionId ?? "draft"}

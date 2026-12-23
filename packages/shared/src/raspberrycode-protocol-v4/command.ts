@@ -288,6 +288,12 @@ export const commandPayloadSchemas = {
     beforeQueueItemId: z.string().nullable(),
   }),
   deleteQueueItem: z.object({ queueItemId: z.string() }),
+  // 原地切换 pending input 的 delivery（queue ↔ guide），保留 queueItemId/位置/内容。
+  // queue->guide 仅 sendText、无附件、active turn steerable 且项未冻结/未 reserve 时允许。
+  setQueueItemDelivery: z.object({
+    queueItemId: z.string(),
+    delivery: z.enum(["queue", "guide"]),
+  }),
   setAutoDrain: z.object({ autoDrain: z.boolean() }),
   // 先到先得，晚到 noop（reasonCode=proto.alreadyResolved）。
   resolveInteraction: z.object({

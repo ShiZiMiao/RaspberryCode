@@ -854,6 +854,25 @@ export type EditPendingInputResult = "edited" | "missing" | "editLocked" | "lock
 
 export type LockPendingInputEditResult = "locked" | "missing" | "reserved" | "lockedByOther";
 
+/**
+ * setQueueItemDelivery 的 runtime 裁决结果：
+ * - changed：已原地切换 delivery 并写入 TurnSteerDeliveryChanged；
+ * - noop：当前 delivery 已是目标值；
+ * - missing：项已被消费/删除；
+ * - reserved/editLocked：项正在提升或被编辑冻结；
+ * - notSteerable：无 active turn、active turn 不可 steer，或 kind 不支持 guide；
+ * - attachmentsUnsupported：带附件的输入不能 guide。
+ */
+export type ChangePendingInputDeliveryResult =
+  | "changed"
+  | "noop"
+  | "missing"
+  | "reserved"
+  | "editLocked"
+  | "notSteerable"
+  | "attachmentsUnsupported"
+  | "unsupportedKind";
+
 export interface ProviderContextUsageSnapshot {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;

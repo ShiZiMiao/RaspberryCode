@@ -378,22 +378,27 @@ export class EventReducer {
       const payload = e.payload as TurnSteerDeliveryChangedPayload;
       return {
         ...p,
-        pendingSteerInputs: p.pendingSteerInputs.map((item) =>
-          item.pendingInputId === payload.pendingInputId
-            ? {
-                ...item,
-                intent:
-                  payload.intent ??
-                  (item.intent
-                    ? {
-                        ...item.intent,
-                        admittedDelivery: payload.admittedDelivery,
-                        fallbackReasonCode: payload.fallbackReasonCode,
-                      }
-                    : undefined),
-              }
-            : item,
-        ),
+        pendingSteerInputs: p.pendingSteerInputs.map((item) => {
+          if (item.pendingInputId !== payload.pendingInputId) return item;
+          const nextIntent =
+            payload.intent ??
+            (item.intent
+              ? (() => {
+                  const next = {
+                    ...item.intent,
+                    admittedDelivery: payload.admittedDelivery,
+                  };
+                  // queue -> guide 是用户显式切换，必须清掉旧的 fallback 原因。
+                  if (payload.fallbackReasonCode) {
+                    next.fallbackReasonCode = payload.fallbackReasonCode;
+                  } else {
+                    delete next.fallbackReasonCode;
+                  }
+                  return next;
+                })()
+              : undefined);
+          return { ...item, intent: nextIntent };
+        }),
         updatedAt: e.timestamp,
       };
     },

@@ -46,6 +46,7 @@ import {
 import type {
   ActiveTurnKind,
   ActiveTurnSteeringState,
+  ChangePendingInputDeliveryResult,
   DrainedPendingInputDiagnostics,
   EditPendingInputOptions,
   EditPendingInputResult,
@@ -1042,6 +1043,168 @@ export async function editPendingInputById(
   await this.appendEvent(event, options.traceContext);
   await releaseEditLockAfterEdit(this, pendingInput.id, activeTurn.turnId, options);
   return "edited";
+}
+
+/**
+ * setQueueItemDelivery：原地切换 pending input 的 delivery（queue ↔ guide），保留
+ * queueItemId/位置/内容，不新建输入。queue -> guide 只允许 sendText、无附件、active turn
+ * steerable 且项未冻结/未 reserve；guide -> queue 把待引导项转回普通队列项。
+ * 切换通过 TurnSteerDeliveryChanged 投影，UI 只按权威 delivery.admitted 分流展示。
+ */
+export async function changePendingInputDelivery(
+  this: AgentRuntimeInternal,
+  options: {
+    pendingInputId: string;
+    delivery: "queue" | "guide";
+    traceContext: TraceContext;
+  },
+): Promise<ChangePendingInputDeliveryResult> {
+  if (this.pendingInputReservations.has(options.pendingInputId)) return "reserved";
+  if (this.pendingInputEditLocks.has(options.pendingInputId)) return "editLocked";
+  const activeTurn = this.activeTurn;
+  const pendingInput = activeTurn?.pendingInputs.find((item) => item.id === options.pendingInputId);
+  if (!activeTurn || !pendingInput) {
+    // held 回落：项来自上一轮（stop / keepQueueAndSend 后保留在队列），只在事件日志/投影，
+    // 不在当前 activeTurn.pendingInputs。guide -> queue 只改投影；queue -> guide 需要把
+    // 该项注入当前 active turn，否则它永远不会被当前轮的 model-step 边界消费。
+    const projection = await this.rebuildProjection();
+    const held = projection.pendingSteerInputs.find(
+      (item) => item.pendingInputId === options.pendingInputId,
+    );
+    if (!held) return "missing";
+    const currentDelivery = held.intent?.admittedDelivery ?? "queue";
+    if (currentDelivery === options.delivery) return "noop";
+    if (options.delivery === "guide") {
+      if (!activeTurn || !activeTurn.steerable) return "notSteerable";
+      if (held.intent?.attachmentRefs?.length) return "attachmentsUnsupported";
+      if (held.commandKind === "compact" || held.commandKind === "sendGoalCommand") {
+        return "unsupportedKind";
+      }
+      const intent = held.intent
+        ? {
+            ...held.intent,
+            requestedDelivery: "guide" as const,
+            admittedDelivery: "guide" as const,
+            queuePosition: activeTurn.pendingInputs.length,
+          }
+        : undefined;
+      if (intent) delete intent.fallbackReasonCode;
+      const injected: PendingTurnInput = {
+        id: held.pendingInputId,
+        input: held.input,
+        queuedAt: held.queuedAt,
+        traceId: activeTurn.traceContext.traceId,
+        ...(held.commandKind ? { commandKind: held.commandKind } : {}),
+        ...(held.source ? { source: held.source } : {}),
+        ...(held.inputPresentation ? { inputPresentation: held.inputPresentation } : {}),
+        delivery: "guide",
+        ...(intent ? { intent } : {}),
+        ...(held.automationId ? { automationId: held.automationId } : {}),
+        ...(held.toolDisallowlist ? { toolDisallowlist: held.toolDisallowlist } : {}),
+        turnId: activeTurn.turnId,
+      };
+      activeTurn.pendingInputs.push(injected);
+      const event = createSessionEvent(
+        SessionEventType.TurnSteerDeliveryChanged,
+        this.sessionId,
+        {
+          pendingInputId: held.pendingInputId,
+          targetTurnId: activeTurn.turnId,
+          requestedDelivery: "guide",
+          admittedDelivery: "guide",
+          ...(intent ? { intent } : {}),
+        },
+        { traceId: activeTurn.traceContext.traceId, turnId: activeTurn.turnId },
+      );
+      try {
+        await this.appendEvent(event, options.traceContext);
+      } catch (error) {
+        const index = activeTurn.pendingInputs.indexOf(injected);
+        if (index >= 0) activeTurn.pendingInputs.splice(index, 1);
+        throw error;
+      }
+      this.logger?.debug("Held pending input injected as guide", {
+        ...traceContextToLogContext(activeTurn.traceContext),
+        admittedDelivery: "guide",
+        event: "turn.pending_input.delivery_changed",
+        module: "core.runtime",
+        pendingInputId: held.pendingInputId,
+        status: "completed",
+        targetTurnId: activeTurn.turnId,
+      });
+      return "changed";
+    }
+    const intent = held.intent
+      ? {
+          ...held.intent,
+          requestedDelivery: "queue" as const,
+          admittedDelivery: "queue" as const,
+        }
+      : undefined;
+    if (intent) delete intent.fallbackReasonCode;
+    const event = createSessionEvent(
+      SessionEventType.TurnSteerDeliveryChanged,
+      this.sessionId,
+      {
+        pendingInputId: held.pendingInputId,
+        targetTurnId: held.targetTurnId,
+        requestedDelivery: "queue",
+        admittedDelivery: "queue",
+        ...(intent ? { intent } : {}),
+      },
+      { traceId: options.traceContext.traceId, turnId: held.targetTurnId },
+    );
+    await this.appendEvent(event, options.traceContext);
+    return "changed";
+  }
+  const currentDelivery = pendingInput.delivery ?? "queue";
+  if (currentDelivery === options.delivery) return "noop";
+  if (options.delivery === "guide") {
+    if (!activeTurn.steerable) return "notSteerable";
+    if (pendingInput.attachments?.length) return "attachmentsUnsupported";
+    if (
+      pendingInput.commandKind === "compact" ||
+      pendingInput.commandKind === "sendGoalCommand"
+    ) {
+      return "unsupportedKind";
+    }
+  }
+  pendingInput.delivery = options.delivery;
+  const intent = pendingInput.intent
+    ? {
+        ...pendingInput.intent,
+        requestedDelivery: options.delivery,
+        admittedDelivery: options.delivery,
+      }
+    : undefined;
+  if (intent) delete intent.fallbackReasonCode;
+  if (intent) pendingInput.intent = intent;
+  const event = createSessionEvent(
+    SessionEventType.TurnSteerDeliveryChanged,
+    this.sessionId,
+    {
+      pendingInputId: pendingInput.id,
+      targetTurnId: activeTurn.turnId,
+      requestedDelivery: options.delivery,
+      admittedDelivery: options.delivery,
+      ...(intent ? { intent } : {}),
+    },
+    {
+      traceId: activeTurn.traceContext.traceId,
+      turnId: activeTurn.turnId,
+    },
+  );
+  await this.appendEvent(event, options.traceContext);
+  this.logger?.debug("Pending input delivery changed", {
+    ...traceContextToLogContext(activeTurn.traceContext),
+    admittedDelivery: options.delivery,
+    event: "turn.pending_input.delivery_changed",
+    module: "core.runtime",
+    pendingInputId: pendingInput.id,
+    status: "completed",
+    targetTurnId: activeTurn.turnId,
+  });
+  return "changed";
 }
 
 async function releaseEditLockAfterEdit(

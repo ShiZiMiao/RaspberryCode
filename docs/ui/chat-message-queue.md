@@ -16,6 +16,8 @@ desktop / mobile input
 
 running 时，普通 `sendText` 与 `sendGoalCommand` 都由 CLI admission 决定是否入队。held queue 下的新输入必须带用户对现有队列的处置选择，不能由 UI 猜测清空或保留。
 
+未真正发送的输入（`delivery.admitted=guide` 与 `queue`）统一在底部 composer 上方的队列面板展示，按 admission 顺序排列，不进入时间线消息区。队列项行提供「引导」「立即」「编辑」「删除」，待引导项行显示「等待引导当前任务…」并提供「撤销引导」/「入队」以及「立即」「编辑」「删除」。
+
 ## 操作
 
 | 用户动作 | V4 command         | 权威结果                         |
@@ -23,6 +25,7 @@ running 时，普通 `sendText` 与 `sendGoalCommand` 都由 CLI admission 决�
 | 删除     | `deleteQueueItem`  | projection 移除 queue item       |
 | 编辑     | `lockQueueItemEdit` → `editQueueItem` / `releaseQueueItemEdit` | 编辑期间原位冻结；提交时原地替换并解锁，取消时解锁 |
 | 立即发送 | `sendQueuedNow`    | CLI 按 stop barrier/优先规则消费 |
+| 引导 / 入队 | `setQueueItemDelivery` | 原地切换 pending input 的 delivery（queue ↔ guide） |
 | 排序     | `reorderQueueItem` | projection 返回新顺序            |
 | 自动续跑 | `setAutoDrain`     | snapshot 更新 auto-drain 状态    |
 
@@ -66,6 +69,8 @@ ACK 返回前切换 task/workspace 时，不得把旧 payload 写进新 composer
 `compact` 队列项只显示 `/compact` 命令文本，不在文本前增加维护命令图标。它继续通过“立即执行”按钮和不可编辑行为与普通消息区分。
 
 `guide` 是对 active turn 的引导语义，不作为普通 queue item 提供编辑、删除或立即发送。Stop 只停止当前执行；queue 是否 held/续跑由 CLI projection 明确表达。Goal 暂停、恢复和 queue drain 也由 CLI reducer/handler 统一裁决。
+
+队列项行始终提供「引导」按钮（只要当前 active turn 可 steer），点击发 `setQueueItemDelivery(delivery=guide)`，把该项原地转为 turn-steer 注入当前 active turn（仅 `sendText`、无附件、active turn steerable 且未冻结/未 reserve 时允许，否则 reject 并保留队列项）。待引导项行始终提供反向投递入口：默认 `queue` 时显示「撤销引导」，默认 `guide` 时显示「入队」，两者都发 `setQueueItemDelivery(delivery=queue)`，把该项原地转回普通队列项。两种切换都保留原 `queueItemId`、`sourceCommandId`、位置与内容，不新建输入。当前 active turn 被 Stop 或 `sendQueuedNow` 抢占取消时，未消费的 guide 由 runtime 原地回落为 queue（`guide.turnInterrupted`），对应行从待引导项变为队列项并显示「引导」按钮。
 
 ## 当前入口
 

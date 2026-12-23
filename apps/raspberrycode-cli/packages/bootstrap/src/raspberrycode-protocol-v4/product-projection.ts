@@ -3844,12 +3844,19 @@ export class ProductProjection {
                   delivery: {
                     requested: payload.requestedDelivery,
                     admitted: payload.admittedDelivery,
-                    fallbackReasonCode: payload.fallbackReasonCode,
+                    ...(payload.fallbackReasonCode
+                      ? { fallbackReasonCode: payload.fallbackReasonCode }
+                      : {}),
                   },
-                  steer: {
-                    state: "fellBack",
-                    reasonCode: payload.fallbackReasonCode,
-                  },
+                  steer:
+                    payload.admittedDelivery === "guide"
+                      ? { state: "steering" }
+                      : payload.requestedDelivery === "queue"
+                        ? { state: "notRequested" }
+                        : {
+                            state: "fellBack",
+                            reasonCode: payload.fallbackReasonCode ?? "guide.fellBack",
+                          },
                 }
               : item,
           ),

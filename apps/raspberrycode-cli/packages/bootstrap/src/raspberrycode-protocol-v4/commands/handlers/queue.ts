@@ -88,6 +88,24 @@ export class V4QueuePromotionLeaseUnavailableError extends Error {
   }
 }
 
+/** setQueueItemDelivery(queue->guide)：项类型/运行态不满足 turn-steer 条件。 */
+export class V4QueueItemNotSteerableError extends Error {
+  readonly reasonCode = "guard.queueItemNotSteerable";
+  constructor(queueItemId: string, reason: string) {
+    super(`v4 queue item cannot be guided (${reason}): ${queueItemId}`);
+    this.name = "V4QueueItemNotSteerableError";
+  }
+}
+
+/** setQueueItemDelivery(queue->guide)：带附件的输入不能 guide，保留队列项。 */
+export class V4QueueItemGuideAttachmentsUnsupportedError extends Error {
+  readonly reasonCode = "guard.guideAttachmentsUnsupported";
+  constructor(queueItemId: string) {
+    super(`v4 queue item with attachments cannot be guided: ${queueItemId}`);
+    this.name = "V4QueueItemGuideAttachmentsUnsupportedError";
+  }
+}
+
 async function deleteQueueItem(
   host: V4CommandCoreHost,
   envelope: CommandEnvelope,
@@ -272,6 +290,55 @@ async function setAutoDrain(
   return undefined;
 }
 
+/**
+ * setQueueItemDelivery：原地切换 pending input 的 delivery（queue ↔ guide）。
+ * - queue -> guide：仅 sendText、无附件、active turn steerable、项未冻结/未 reserve；
+ *   不满足时 reject 并保留队列项，不新建输入。
+ * - guide -> queue：把待引导项转回普通队列项，后续按 FIFO 消费。
+ */
+async function setQueueItemDelivery(
+  host: V4CommandCoreHost,
+  envelope: CommandEnvelope,
+): Promise<CommandResult | undefined> {
+  const payload = envelope.payload as CommandPayloadMap["setQueueItemDelivery"];
+  const record = requireRecord(host, envelope.sessionId);
+  const queueItem = host.getQueueItem?.(record.app.sessionId, payload.queueItemId) ?? null;
+  if (!queueItem) throw new V4CommandNoopError("queue.itemMissing");
+  if (payload.delivery === "guide") {
+    if (queueItem.kind !== "sendText") {
+      throw new V4QueueItemNotSteerableError(payload.queueItemId, "unsupportedKind");
+    }
+    if (queueItem.attachments.length > 0) {
+      throw new V4QueueItemGuideAttachmentsUnsupportedError(payload.queueItemId);
+    }
+    if (queueItem.dispatch.state !== "queued") {
+      throw new V4QueueItemReservedError(payload.queueItemId);
+    }
+    if (record.app.runtime.getPendingInputEditLock?.(payload.queueItemId)) {
+      throw new V4QueueItemEditLockedError(payload.queueItemId);
+    }
+  }
+  const result = await record.app.changeQueueItemDelivery(payload.queueItemId, payload.delivery, {
+    traceContext: record.traceContext,
+  });
+  if (result === "noop") throw new V4CommandNoopError("queue.deliveryUnchanged");
+  if (result === "missing") throw new V4CommandNoopError("queue.itemMissing");
+  if (result === "reserved") throw new V4QueueItemReservedError(payload.queueItemId);
+  if (result === "editLocked") throw new V4QueueItemEditLockedError(payload.queueItemId);
+  if (result === "attachmentsUnsupported") {
+    throw new V4QueueItemGuideAttachmentsUnsupportedError(payload.queueItemId);
+  }
+  if (result === "unsupportedKind") {
+    throw new V4QueueItemNotSteerableError(payload.queueItemId, "unsupportedKind");
+  }
+  if (result === "notSteerable") {
+    throw new V4QueueItemNotSteerableError(payload.queueItemId, "notSteerable");
+  }
+  // guide -> queue 后若会话已 idle，需要重评自动续跑；queue -> guide 时 running 不会误提升。
+  await host.afterLegacyStateMutation?.(record, "queue_item_delivery_changed");
+  return undefined;
+}
+
 async function setFollowupMode(
   host: V4CommandCoreHost,
   envelope: CommandEnvelope,
@@ -443,5 +510,6 @@ export const queueHandlers = {
   reorderQueueItem,
   setAutoDrain,
   setFollowupMode,
+  setQueueItemDelivery,
   sendQueuedNow,
 };

@@ -374,7 +374,7 @@ async function persistDurableSessionEvent(
   }
   if (event.type === SessionEventType.TurnSteerDeliveryChanged) {
     const payload = event.payload as {
-      admittedDelivery: "queue";
+      admittedDelivery: "queue" | "guide";
       intent?: TurnInputIntentMetadata;
       pendingInputId: string;
     };
@@ -390,7 +390,7 @@ async function persistDurableSessionEvent(
         ],
       });
     } catch (error) {
-      this.logger?.warn("Failed to persist session input delivery fallback", {
+      this.logger?.warn("Failed to persist session input delivery change", {
         ...traceContextToLogContext(traceContext),
         errorMessage: error instanceof Error ? error.message : String(error),
         event: "session_input.delivery_change_failed",

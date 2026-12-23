@@ -138,9 +138,12 @@ function patchObject(value: unknown, patch: SessionInputPatch): unknown {
             admitted: intent.admittedDelivery,
             ...(intent.fallbackReasonCode ? { fallbackReasonCode: intent.fallbackReasonCode } : {}),
           },
-          steer: intent.fallbackReasonCode
-            ? { state: "fellBack", reasonCode: intent.fallbackReasonCode }
-            : current.steer,
+          steer:
+            intent.admittedDelivery === "guide"
+              ? { state: "steering" }
+              : intent.fallbackReasonCode
+                ? { state: "fellBack", reasonCode: intent.fallbackReasonCode }
+                : { state: "notRequested" },
         }
       : {}),
   };

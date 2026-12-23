@@ -457,6 +457,10 @@ reservation + Stop barrier 路径，不属于自动 promotion guard。
 `mode`、`planEnabled` 与 `editorId`，原地更新并保留 ID、位置、kind 和来源 command，同时释放锁。`sendQueuedNow` 固定为
 `reserve -> stop barrier -> start/promote -> remove`；多端只能有一个 reservation owner。
 
+`setQueueItemDelivery` 原地切换 pending input 的 delivery（`queue` ↔ `guide`），保留原 `queueItemId`、`sourceCommandId`、
+位置与内容。`queue -> guide` 要求 `sendText`、无附件、active turn steerable 且项未冻结/未 reserve；`guide -> queue`
+把待引导项转回普通队列项。切换以 `TurnSteerDeliveryChanged` 事件投影，不新建输入、不改变 admission 顺序。
+
 调度原子性：自动 promotion 发现 Bootstrap 或 Core foreground/runtime queue busy 时不得 reserve/stop，
 只在真正 idle 后重评；显式 `sendQueuedNow` 必须在 Stop 前取得 Core 进程内的一次性 promotion lease，
 并按原 `sourceCommandId/inputId` 让 promoted command 先于已等待的 notification 出队。lease 不持久化、

@@ -25,6 +25,7 @@ type InputFacade = Pick<
   | "enqueueDeferredInput"
   | "recordInputHistory"
   | "editQueueItem"
+  | "changeQueueItemDelivery"
   | "lockQueueItemEdit"
   | "releaseQueueItemEdit"
   | "getQueueItemEditLock"
@@ -348,6 +349,12 @@ export function createInputFacade(deps: CreateInputFacadeDeps): InputFacade {
         traceContext: options?.traceContext ?? deps.traceContext,
       });
     },
+    changeQueueItemDelivery: async (pendingInputId, delivery, options) =>
+      deps.runtime.changePendingInputDelivery({
+        pendingInputId,
+        delivery,
+        traceContext: options?.traceContext ?? deps.traceContext,
+      }),
     lockQueueItemEdit: async (pendingInputId, editLock, options) =>
       deps.runtime.lockPendingInputEdit({
         pendingInputId,
