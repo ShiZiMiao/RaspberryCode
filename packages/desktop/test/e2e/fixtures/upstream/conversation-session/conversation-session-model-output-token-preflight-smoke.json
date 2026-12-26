@@ -648,7 +648,7 @@
       "match": {
         "method": "POST",
         "pathIncludes": "/chat/completions",
-        "bodyIncludes": ["你是输入预测器", "otb-preflight-smoke-64k-48k"]
+        "bodyIncludes": ["下一步输入预测器", "otb-preflight-smoke-64k-48k"]
       },
       "response": {
         "statusCode": 200,
@@ -670,7 +670,7 @@
       "match": {
         "method": "POST",
         "pathIncludes": "/chat/completions",
-        "bodyIncludes": ["你是输入补全器", "otb-preflight-smoke-64k-48k"]
+        "bodyIncludes": ["输入补全器", "otb-preflight-smoke-64k-48k"]
       },
       "response": {
         "statusCode": 200,
@@ -692,7 +692,7 @@
       "match": {
         "method": "POST",
         "pathIncludes": "/chat/completions",
-        "bodyIncludes": ["你是输入预测器", "otb-preflight-smoke-200k-128k"]
+        "bodyIncludes": ["下一步输入预测器", "otb-preflight-smoke-200k-128k"]
       },
       "response": {
         "statusCode": 200,
@@ -714,7 +714,7 @@
       "match": {
         "method": "POST",
         "pathIncludes": "/chat/completions",
-        "bodyIncludes": ["你是输入补全器", "otb-preflight-smoke-200k-128k"]
+        "bodyIncludes": ["输入补全器", "otb-preflight-smoke-200k-128k"]
       },
       "response": {
         "statusCode": 200,

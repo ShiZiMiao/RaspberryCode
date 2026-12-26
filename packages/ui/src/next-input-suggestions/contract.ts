@@ -16,6 +16,9 @@ export const NEXT_INPUT_PREDICTION_DELAY_MS = 800;
 /** 与线格式上限一致：最多同时展示 3 条。 */
 export const NEXT_INPUT_PREDICTION_MAX_CANDIDATES = 3;
 
+/** 默认只展示置信度最高的 1 条；更多候选由用户主动展开。 */
+export const NEXT_INPUT_PREDICTION_DEFAULT_VISIBLE_COUNT = 1;
+
 /**
  * 宿主注入给时间线 / 轮组的配置。
  * 回调由 SessionPane 提供并保持引用稳定，避免整条时间线随每次渲染重挂。
@@ -68,4 +71,12 @@ export function resolveNextInputSuggestionCandidates(
     if (texts.length >= NEXT_INPUT_PREDICTION_MAX_CANDIDATES) break;
   }
   return texts;
+}
+
+/** 折叠时只展示 top-1；展开后展示全部候选。 */
+export function resolveVisibleNextInputSuggestions(
+  candidates: readonly string[],
+  expanded: boolean,
+): readonly string[] {
+  return expanded ? candidates : candidates.slice(0, NEXT_INPUT_PREDICTION_DEFAULT_VISIBLE_COUNT);
 }

@@ -316,7 +316,7 @@ describe("Desktop Memory continuous 链路 WDIO", () => {
       currentRunRecords
         .filter((record) => !record.replay?.fixtureId)
         // 下一步输入预测是 Composer 的独立辅助请求，不属于 Memory 轨迹，也没有 replay fixture。
-        .filter((record) => !captureContains(record.requestJson, "你是输入预测器"))
+        .filter((record) => !captureContains(record.requestJson, "下一步输入预测器"))
         .map((record) => record.id),
     ).toEqual([]);
 

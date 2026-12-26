@@ -50,7 +50,7 @@ import {
 const DRAFT_TEXT = "E2E_QEF_DRAFT 保留的原草稿";
 // 下一步输入预测也是模型请求，且上下文里包含最后一条 user 消息；证据查询必须排除它，
 // 否则会先命中预测请求（用草稿模型）而误判队列项没有按新配置消费。
-const INPUT_PREDICTION_PROMPT_MARKERS = ["你是输入预测器", "你是输入补全器"];
+const INPUT_PREDICTION_PROMPT_MARKERS = ["下一步输入预测器", "输入补全器"];
 
 describe("B09 排队消息冻结编辑", () => {
   afterEach(async () => {

@@ -929,6 +929,10 @@ export const TID_V4_NEXT_INPUT_SUGGESTIONS = "v4-next-input-suggestions";
 export const TID_V4_NEXT_INPUT_SUGGESTION = "v4-next-input-suggestion";
 /** v4 下一步输入预测「添加到对话框」按钮（动态后缀为序号） */
 export const TID_V4_NEXT_INPUT_SUGGESTION_ADD = "v4-next-input-suggestion-add";
+/** v4 下一步输入预测「更多建议/收起」按钮 */
+export const TID_V4_NEXT_INPUT_SUGGESTION_MORE = "v4-next-input-suggestion-more";
+/** v4 下一步输入预测「忽略」按钮 */
+export const TID_V4_NEXT_INPUT_SUGGESTION_DISMISS = "v4-next-input-suggestion-dismiss";
 /** v4 对话轮次全局导航 rail（宽屏 2+ 可导航 turn 时出现） */
 export const TID_V4_TURN_NAVIGATOR = "v4-turn-navigator";
 /** v4 对话轮次导航项（动态后缀为 render unit key） */

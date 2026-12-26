@@ -12,6 +12,9 @@ import {
   generateInputPredictionCandidates,
   inputPredictionMinTurns,
   normalizeInputPredictionDraft,
+  INPUT_PREDICTION_MAX_OUTPUT_TOKENS,
+  INPUT_PREDICTION_TOOL_NOTE_MAX_CHARS,
+  INPUT_PREDICTION_TOOL_NOTES_MAX,
   type InputPredictionModelCall,
   type InputPredictionTurnContext,
 } from "@raspberrycode/core";
@@ -146,7 +149,7 @@ export class ConversationInputPredictionHandler {
 
 /**
  * 轮次配对：真实用户输入 → 到下一条用户消息之前的最后一条非空助手文本。
- * 合成消息、provider-only 上下文不算轮次。
+ * 合成消息、provider-only 上下文不算轮次；工具/文件变更只保留元信息摘要。
  */
 export function collectInputPredictionTurns(
   messages: readonly MessageWithParts[],
@@ -158,16 +161,68 @@ export function collectInputPredictionTurns(
     const userText = visibleText(message);
     if (userText.trim().length === 0) continue;
     let assistantText: string | null = null;
+    const toolNotes: string[] = [];
+    const seenToolNotes = new Set<string>();
     for (let next = index + 1; next < messages.length; next += 1) {
       const candidate = messages[next]!;
       if (candidate.info.role === "user") break;
       if (candidate.info.role !== "assistant") continue;
       const text = visibleText(candidate);
       if (text.trim().length > 0) assistantText = text;
+      for (const note of collectToolNotes(candidate)) {
+        const bounded = truncateToolNote(note);
+        if (!bounded || seenToolNotes.has(bounded)) continue;
+        seenToolNotes.add(bounded);
+        if (toolNotes.length < INPUT_PREDICTION_TOOL_NOTES_MAX) toolNotes.push(bounded);
+      }
     }
-    turns.push({ userText, assistantText });
+    turns.push({
+      userText,
+      assistantText,
+      ...(toolNotes.length > 0 ? { toolNotes } : {}),
+    });
   }
   return turns;
+}
+
+function collectToolNotes(message: MessageWithParts): string[] {
+  const notes: string[] = [];
+  for (const part of message.parts) {
+    if (part.type === "tool") {
+      const note = formatToolNote(part);
+      if (note) notes.push(note);
+    } else if (part.type === "patch") {
+      const files = part.files.slice(0, 3).join(", ");
+      if (files) notes.push(`Patch — ${files}`);
+    }
+  }
+  return notes;
+}
+
+function formatToolNote(
+  part: Extract<MessageWithParts["parts"][number], { type: "tool" }>,
+): string {
+  const tool = part.tool.trim();
+  if (!tool) return "";
+  const state = part.state;
+  if (state.status === "completed") {
+    const title = state.title.trim();
+    return title ? `${tool} completed — ${title}` : `${tool} completed`;
+  }
+  if (state.status === "error") {
+    const error = firstLine(state.error);
+    return error ? `${tool} failed — ${error}` : `${tool} failed`;
+  }
+  return `${tool} ${state.status}`;
+}
+
+function firstLine(text: string): string {
+  return text.split(/\r?\n/, 1)[0]?.trim() ?? "";
+}
+
+function truncateToolNote(note: string): string {
+  if (note.length <= INPUT_PREDICTION_TOOL_NOTE_MAX_CHARS) return note;
+  return `${note.slice(0, INPUT_PREDICTION_TOOL_NOTE_MAX_CHARS - 1)}…`;
 }
 
 function visibleText(message: MessageWithParts): string {
@@ -194,7 +249,12 @@ export function createInputPredictionSessionLoader(input: {
     const callModel: InputPredictionModelCall | null = selection
       ? async (modelMessages, options) => {
           const result = await record.app.generateWorkspaceText(
-            { selection, messages: modelMessages, querySource: options.querySource },
+            {
+              selection,
+              messages: modelMessages,
+              querySource: options.querySource,
+              maxOutputTokens: INPUT_PREDICTION_MAX_OUTPUT_TOKENS,
+            },
             { abortSignal: options.abortSignal },
           );
           return { text: result.text };

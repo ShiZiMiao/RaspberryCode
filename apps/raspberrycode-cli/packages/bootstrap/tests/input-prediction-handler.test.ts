@@ -1,14 +1,16 @@
 // v4/conversation/inputPrediction 的 CLI 处理器（docs/web-remote-control/mobile-input-prediction.md）。
 import { describe, expect, it, vi } from "vitest";
-import type { MessageWithParts } from "@raspberrycode/contracts";
+import type { MessageWithParts, SessionStorePort } from "@raspberrycode/contracts";
 import type { InputPredictionModelCall } from "@raspberrycode/core";
 import { V4_METHODS } from "@raspberrycode/shared/raspberrycode-protocol-v4";
 import { RaspberryCodeProtocolAgentServer } from "../src/raspberrycode-protocol/server.js";
 import {
   ConversationInputPredictionHandler,
   collectInputPredictionTurns,
+  createInputPredictionSessionLoader,
   type InputPredictionSessionMaterial,
 } from "../src/raspberrycode-protocol/input-prediction-handler.js";
+import type { RaspberryCodeProtocolSessionRecord } from "../src/raspberrycode-protocol/server-types.js";
 
 const SHOW_RESPONSE = '{"candidates":[{"text":"提交代码","confidence":0.9}]}';
 
@@ -196,11 +198,50 @@ function message(
   } as unknown as MessageWithParts;
 }
 
+function messageWithParts(
+  id: string,
+  role: "user" | "assistant",
+  parts: unknown[],
+  extra: Record<string, unknown> = {},
+): MessageWithParts {
+  return {
+    info: { id, sessionID: "s", role, ...extra },
+    parts,
+  } as unknown as MessageWithParts;
+}
+
 describe("collectInputPredictionTurns", () => {
-  it("真实用户输入配对到下一条用户消息前最后一条非空助手文本；合成消息不算轮次", () => {
+  it("真实用户输入配对到最后一条非空助手文本；工具/文件变更只保留元信息摘要", () => {
     const turns = collectInputPredictionTurns([
       message("u1", "user", "修 lint"),
-      message("a1", "assistant", "先看看"),
+      messageWithParts("a1", "assistant", [
+        { id: "a1-text", type: "text", text: "先看看" },
+        {
+          id: "a1-tool-1",
+          type: "tool",
+          tool: "Bash",
+          state: {
+            status: "completed",
+            title: "pnpm lint",
+            input: {},
+            output: "SECRET_OUTPUT",
+            metadata: {},
+            time: { start: 1, end: 2 },
+          },
+        },
+        {
+          id: "a1-tool-2",
+          type: "tool",
+          tool: "Edit",
+          state: {
+            status: "error",
+            error: "permission denied\nstack",
+            input: {},
+            time: { start: 1, end: 2 },
+          },
+        },
+        { id: "a1-patch", type: "patch", hash: "h", files: ["src/a.ts", "src/b.ts"] },
+      ]),
       message("a2", "assistant", "已修复"),
       message("a3", "assistant", ""),
       message("u2", "user", "系统注入", { synthetic: true }),
@@ -208,9 +249,53 @@ describe("collectInputPredictionTurns", () => {
       message("u4", "user", "   "),
     ]);
     expect(turns).toEqual([
-      { userText: "修 lint", assistantText: "已修复" },
+      {
+        userText: "修 lint",
+        assistantText: "已修复",
+        toolNotes: [
+          "Bash completed — pnpm lint",
+          "Edit failed — permission denied",
+          "Patch — src/a.ts, src/b.ts",
+        ],
+      },
       { userText: "跑单测", assistantText: null },
     ]);
+    expect(JSON.stringify(turns)).not.toContain("SECRET_OUTPUT");
+  });
+
+  it("loader 使用会话模型选择并传入 512 输出预算", async () => {
+    const generateWorkspaceText = vi.fn(async () => ({
+      text: "ok",
+      selection: { providerId: "p", modelId: "m" },
+      finishReason: "stop",
+    }));
+    const record = {
+      app: {
+        runtime: { getSessionModelSelection: () => ({ providerId: "p", modelId: "m" }) },
+        generateWorkspaceText,
+      },
+    } as unknown as RaspberryCodeProtocolSessionRecord;
+    const sessionStore = {
+      messages: async () => [message("u1", "user", "修 lint"), message("a1", "assistant", "好了")],
+    } as unknown as SessionStorePort;
+    const loadSession = createInputPredictionSessionLoader({
+      sessions: new Map([["s", record]]),
+      sessionStore,
+    });
+    const material = await loadSession("s");
+    expect(material?.turns).toEqual([{ userText: "修 lint", assistantText: "好了" }]);
+    await material?.callModel?.([{ role: "user", content: "hi" }], {
+      abortSignal: new AbortController().signal,
+      querySource: "input_prediction",
+    });
+    expect(generateWorkspaceText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selection: { providerId: "p", modelId: "m" },
+        querySource: "input_prediction",
+        maxOutputTokens: 512,
+      }),
+      expect.objectContaining({ abortSignal: expect.anything() }),
+    );
   });
 });
 

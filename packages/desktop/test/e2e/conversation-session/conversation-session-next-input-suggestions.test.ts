@@ -7,6 +7,8 @@ import {
   TID_TASK_SETTINGS_BUTTON,
   TID_V4_NEXT_INPUT_SUGGESTION,
   TID_V4_NEXT_INPUT_SUGGESTION_ADD,
+  TID_V4_NEXT_INPUT_SUGGESTION_DISMISS,
+  TID_V4_NEXT_INPUT_SUGGESTION_MORE,
   TID_V4_NEXT_INPUT_SUGGESTIONS,
   testId,
 } from "@raspberrycode/shared/test-ids";
@@ -23,6 +25,7 @@ const FIRST_PROMPT = "E2E_NEXT_INPUT_PROMPT_ONE";
 const SECOND_PROMPT = "E2E_NEXT_INPUT_PROMPT_TWO";
 const FIRST_REPLY = "NEXT_INPUT_REPLY_ONE";
 const SECOND_REPLY = "NEXT_INPUT_REPLY_TWO";
+const THIRD_REPLY = "NEXT_INPUT_REPLY_THREE";
 const SUGGESTION_ONE = "E2E_NEXT_INPUT_ONE";
 
 describe("下一步输入预测建议条", () => {
@@ -41,44 +44,46 @@ describe("下一步输入预测建议条", () => {
     await sendV4Prompt(SECOND_PROMPT);
     await waitForV4AssistantMessageContaining(SECOND_REPLY);
 
-    const suggestions = await waitForNextInputSuggestions();
-    expect(suggestions.length).toBeGreaterThan(0);
-    expect(suggestions.length).toBeLessThanOrEqual(3);
+    const collapsed = await waitForNextInputSuggestions();
+    expect(collapsed).toEqual([SUGGESTION_ONE]);
+
+    // 默认只展示 1 条；点击「更多建议」后展开到 3 条并纵向排列。
+    await clickTestIdByDom(TID_V4_NEXT_INPUT_SUGGESTION_MORE, {
+      timeout: 15_000,
+      timeoutMsg: "建议条没有出现「更多建议」按钮",
+    });
+    const suggestions = await waitForNextInputSuggestions(3);
+    expect(suggestions.length).toBe(3);
     expect(suggestions[0]).toBe(SUGGESTION_ONE);
 
-    // 多于 1 条时纵向排列：每条独占一行、左对齐。
-    if (suggestions.length > 1) {
-      const boxes = (await browser.execute(
-        (containerTestId, chipTestId) => {
-          const container = document.querySelector<HTMLElement>(
-            `[data-testid="${containerTestId}"]`,
-          );
-          if (!container) return [];
-          return Array.from(
-            container.querySelectorAll<HTMLElement>(`[data-testid^="${chipTestId}-"]`),
-          )
-            .filter(
-              (element) =>
-                !element.getAttribute("data-testid")?.startsWith(`${chipTestId}-add-`),
-            )
-            .map((element) => {
-              const rect = element.getBoundingClientRect();
-              return { top: Math.round(rect.top), left: Math.round(rect.left) };
-            });
-        },
-        TID_V4_NEXT_INPUT_SUGGESTIONS,
-        TID_V4_NEXT_INPUT_SUGGESTION,
-      )) as Array<{ top: number; left: number }>;
-      expect(boxes.length).toBe(suggestions.length);
-      const first = boxes[0];
-      if (!first) throw new Error("建议条没有渲染");
-      for (let index = 1; index < boxes.length; index += 1) {
-        const previous = boxes[index - 1];
-        const current = boxes[index];
-        if (!previous || !current) throw new Error("建议条布局数据缺失");
-        expect(current.top).toBeGreaterThan(previous.top);
-        expect(current.left).toBe(first.left);
-      }
+    const boxes = (await browser.execute(
+      (containerTestId, chipTestId) => {
+        const container = document.querySelector<HTMLElement>(`[data-testid="${containerTestId}"]`);
+        if (!container) return [];
+        return Array.from(
+          container.querySelectorAll<HTMLElement>(`[data-testid^="${chipTestId}-"]`),
+        )
+          .filter((element) => {
+            const id = element.getAttribute("data-testid") ?? "";
+            return id.startsWith(`${chipTestId}-`) && /^\d+$/.test(id.slice(chipTestId.length + 1));
+          })
+          .map((element) => {
+            const rect = element.getBoundingClientRect();
+            return { top: Math.round(rect.top), left: Math.round(rect.left) };
+          });
+      },
+      TID_V4_NEXT_INPUT_SUGGESTIONS,
+      TID_V4_NEXT_INPUT_SUGGESTION,
+    )) as Array<{ top: number; left: number }>;
+    expect(boxes.length).toBe(suggestions.length);
+    const first = boxes[0];
+    if (!first) throw new Error("建议条没有渲染");
+    for (let index = 1; index < boxes.length; index += 1) {
+      const previous = boxes[index - 1];
+      const current = boxes[index];
+      if (!previous || !current) throw new Error("建议条布局数据缺失");
+      expect(current.top).toBeGreaterThan(previous.top);
+      expect(current.left).toBe(first.left);
     }
 
     // 添加到对话框：追加而不是覆盖。
@@ -94,6 +99,15 @@ describe("下一步输入预测建议条", () => {
       timeoutMsg: "建议条不可点击",
     });
     await waitForV4UserMessageContaining(SUGGESTION_ONE);
+    await waitForNextInputSuggestionsGone();
+
+    // 第三轮回复后再次出现建议；点击「忽略」后消失。
+    await waitForV4AssistantMessageContaining(THIRD_REPLY);
+    await waitForNextInputSuggestions();
+    await clickTestIdByDom(TID_V4_NEXT_INPUT_SUGGESTION_DISMISS, {
+      timeout: 15_000,
+      timeoutMsg: "建议条没有出现「忽略」按钮",
+    });
     await waitForNextInputSuggestionsGone();
 
     // 设置开关：默认开启，关闭后持久化为 false，再开启恢复 true。
@@ -118,41 +132,40 @@ describe("下一步输入预测建议条", () => {
   });
 });
 
-async function waitForNextInputSuggestions(): Promise<string[]> {
+async function waitForNextInputSuggestions(minCount = 1): Promise<string[]> {
   let latest: string[] = [];
   await browser.waitUntil(
     async () => {
-      latest = (await browser.execute(
-        (containerTestId, chipTestId) => {
-          const container = document.querySelector<HTMLElement>(
-            `[data-testid="${containerTestId}"]`,
-          );
-          if (!container) return [];
-          return Array.from(
-            container.querySelectorAll<HTMLElement>(`[data-testid^="${chipTestId}-"]`),
-          )
-            .filter(
-              (element) =>
-                !element.getAttribute("data-testid")?.startsWith(`${chipTestId}-add-`),
-            )
-            .map((element) => (element.textContent ?? "").trim());
-        },
-        TID_V4_NEXT_INPUT_SUGGESTIONS,
-        TID_V4_NEXT_INPUT_SUGGESTION,
-      )) as string[];
-      return latest.length > 0;
+      latest = await readNextInputSuggestions();
+      return latest.length >= minCount;
     },
     { timeout: 30_000, timeoutMsg: "下一步输入预测建议条没有出现" },
   );
   return latest;
 }
 
+async function readNextInputSuggestions(): Promise<string[]> {
+  return (await browser.execute(
+    (containerTestId, chipTestId) => {
+      const container = document.querySelector<HTMLElement>(`[data-testid="${containerTestId}"]`);
+      if (!container) return [];
+      return Array.from(container.querySelectorAll<HTMLElement>(`[data-testid^="${chipTestId}-"]`))
+        .filter((element) => {
+          const id = element.getAttribute("data-testid") ?? "";
+          return id.startsWith(`${chipTestId}-`) && /^\d+$/.test(id.slice(chipTestId.length + 1));
+        })
+        .map((element) => (element.textContent ?? "").trim());
+    },
+    TID_V4_NEXT_INPUT_SUGGESTIONS,
+    TID_V4_NEXT_INPUT_SUGGESTION,
+  )) as string[];
+}
+
 async function waitForNextInputSuggestionsGone(): Promise<void> {
   await browser.waitUntil(
     async () =>
       (await browser.execute(
-        (containerTestId) =>
-          !document.querySelector(`[data-testid="${containerTestId}"]`),
+        (containerTestId) => !document.querySelector(`[data-testid="${containerTestId}"]`),
         TID_V4_NEXT_INPUT_SUGGESTIONS,
       )) as boolean,
     { timeout: 10_000, timeoutMsg: "发送建议后建议条没有消失" },

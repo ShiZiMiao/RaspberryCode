@@ -164,17 +164,36 @@ describe("decideInputPrediction", () => {
 });
 
 describe("上下文与提示词", () => {
-  it("只取最近 6 轮，助手回复截断，总预算从最旧处截断", () => {
-    const many = Array.from({ length: 8 }, (_, index) => ({
+  it("只取最近 8 轮，助手保留头尾，最近 2 轮带工具摘要", () => {
+    const many = Array.from({ length: 10 }, (_, index) => ({
       userText: `问题${index}`,
-      assistantText: index === 7 ? "长".repeat(900) : null,
+      assistantText: index === 9 ? `${"头".repeat(300)}${"尾".repeat(1000)}` : `回答${index}`,
+      toolNotes: index >= 8 ? [`Bash completed — cmd${index}`] : [`OldTool completed — old${index}`],
     }));
     const context = buildInputPredictionContext(many);
+    expect(context).not.toContain("问题0");
     expect(context).not.toContain("问题1");
     expect(context).toContain("问题2");
+    expect(context).toContain("【最近一轮】");
+    expect(context).toContain("头".repeat(300));
+    expect(context).toContain("尾".repeat(899));
+    expect(context).toContain("Bash completed — cmd9");
+    expect(context).toContain("Bash completed — cmd8");
+    expect(context).not.toContain("OldTool completed — old7");
+  });
+
+  it("助手无回复时保留占位；预算紧张时保留最新轮且不切半截轮次", () => {
+    const turns = [
+      { userText: "旧问题", assistantText: "旧回答" },
+      { userText: "新问题", assistantText: null },
+    ];
+    const context = buildInputPredictionContext(turns);
     expect(context).toContain("（无回复）");
-    expect(context).toContain(`${"长".repeat(800)}…`);
-    expect(buildInputPredictionContext(many, { totalMaxChars: 20 })).toHaveLength(20);
+    const tight = buildInputPredictionContext(turns, { totalMaxChars: 30 });
+    expect(tight).toContain("新问题");
+    expect(tight).not.toContain("旧问题");
+    expect(tight.length).toBeLessThanOrEqual(30);
+    expect(buildInputPredictionContext(turns, { totalMaxChars: 20 })).toHaveLength(20);
   });
 
   it("草稿模式换提示词并附草稿；纯空白草稿视为无草稿", () => {
@@ -182,8 +201,41 @@ describe("上下文与提示词", () => {
     expect(normalizeInputPredictionDraft(undefined)).toBe("");
     const [system, user] = buildInputPredictionMessages(turns, "帮我");
     expect(system!.content).toContain("输入补全器");
+    expect(system!.content).toContain("1 到 3 个候选");
     expect(user!.content).toContain("【用户正在输入的草稿】\n帮我");
-    expect(buildInputPredictionMessages(turns, "")[0]!.content).toContain("输入预测器");
+    const [nextSystem] = buildInputPredictionMessages(turns, "");
+    expect(nextSystem!.content).toContain("下一步输入预测器");
+    expect(nextSystem!.content).toContain("没有值得预测");
+    expect(nextSystem!.content).toContain("工具活动");
+    expect(nextSystem!.content).toContain("confidence 校准");
+  });
+});
+
+describe("候选清洗与去重", () => {
+  it("无草稿时去掉列表标记与包裹引号", () => {
+    expect(toInputPredictionSuffix("- 提交代码", "")).toBe("提交代码");
+    expect(toInputPredictionSuffix("1. 提交代码", "")).toBe("提交代码");
+    expect(toInputPredictionSuffix('"提交代码"', "")).toBe("提交代码");
+    expect(toInputPredictionSuffix("“提交代码”", "")).toBe("提交代码");
+  });
+
+  it("拒绝 NONE/无，标点变体去重，允许只返回 1 条", () => {
+    const outcome = decideInputPrediction({
+      rawCandidates: [
+        { text: "NONE", confidence: 0.99 },
+        { text: "无", confidence: 0.98 },
+        { text: "提交代码", confidence: 0.9 },
+        { text: "提交代码。", confidence: 0.8 },
+      ],
+      draft: "",
+      recentUserInputs: [],
+      turnCount: 2,
+    });
+    expect(outcome).toEqual({
+      decision: "show",
+      candidates: [{ text: "提交代码", confidence: 0.9 }],
+      topConfidence: 0.9,
+    });
   });
 });
 

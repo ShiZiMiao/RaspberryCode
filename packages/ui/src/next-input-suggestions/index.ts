@@ -14,9 +14,11 @@ export {
   type UseNextInputSuggestionsResult,
 } from "./useNextInputSuggestions.js";
 export {
+  NEXT_INPUT_PREDICTION_DEFAULT_VISIBLE_COUNT,
   NEXT_INPUT_PREDICTION_DELAY_MS,
   NEXT_INPUT_PREDICTION_MAX_CANDIDATES,
   resolveNextInputSuggestionCandidates,
+  resolveVisibleNextInputSuggestions,
   shouldRequestNextInputPrediction,
   type NextInputPredictionConfig,
 } from "./contract.js";

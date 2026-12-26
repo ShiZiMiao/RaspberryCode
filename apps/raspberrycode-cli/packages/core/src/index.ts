@@ -175,7 +175,10 @@ export {
   generateInputPredictionCandidates,
   normalizeInputPredictionDraft,
   inputPredictionMinTurns,
+  INPUT_PREDICTION_MAX_OUTPUT_TOKENS,
   INPUT_PREDICTION_QUERY_SOURCE,
+  INPUT_PREDICTION_TOOL_NOTE_MAX_CHARS,
+  INPUT_PREDICTION_TOOL_NOTES_MAX,
 } from "./runtime/methods/input-prediction-sidecar.js";
 export type {
   InputPredictionCandidate,
