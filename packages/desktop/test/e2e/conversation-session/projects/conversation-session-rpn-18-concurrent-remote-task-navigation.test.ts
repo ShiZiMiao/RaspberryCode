@@ -69,6 +69,9 @@ import { selectTaskOrganizeMode } from "#e2e/helpers/workspace-agent-warmup";
 // RPN-24：查看文件只在最后挡住文件面板，被后一次查看取代的旧请求仍会连接并绑定目录：等重连结束后把
 // 当前 tab 切回旧目录；同设备首连时还会先接管连接，使最新查看报 project.navigation-cancelled。
 const CASE_MARKER = "E2E_RPN18_CONCURRENT_REMOTE_TASK_NAVIGATION";
+// 该频道在远控契约中性化后已从 PlatformChannels 移除；保留字面量以维持历史用例编译。
+const WEB_REMOTE_CONTROL_RECONNECT_WORKSPACE_CHANNEL =
+  "zcode:web-remote-control-reconnect-workspace";
 const artifactDir = join(
   process.env.RASPBERRYCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/rpn-18-concurrent-remote-task-navigation",
 );
@@ -534,7 +537,7 @@ async function requestWorkspaceReconnectFromMobile(workspaceKey: string) {
             workspaceKey: key,
           });
     },
-    PlatformChannels.WebRemoteControlReconnectWorkspace,
+    WEB_REMOTE_CONTROL_RECONNECT_WORKSPACE_CHANNEL,
     workspaceKey,
   );
 }

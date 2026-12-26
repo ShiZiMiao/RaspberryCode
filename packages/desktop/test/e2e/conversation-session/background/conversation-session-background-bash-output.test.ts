@@ -533,7 +533,9 @@ describe("后台 Bash 实时输出详情", () => {
     await browser.waitUntil(
       async () =>
         browser.execute(() => {
-          const pane = document.querySelector('[role="tabpanel"][data-state="active"]');
+          const pane = document.querySelector<HTMLElement>(
+            '[role="tabpanel"][data-state="active"]',
+          );
           return (pane?.innerText ?? "").includes("E2E_BGV_CHILD_WORK:");
         }),
       { timeout: 30000, timeoutMsg: "重新打开子会话未完成冷恢复" },

@@ -16,7 +16,7 @@ export function createProtocolProcessLifecycle(
     exitProcess?: (code: number) => void;
   } = {},
 ) {
-  const source = options.input ?? process.stdin;
+  const source: NodeJS.ReadableStream = options.input ?? process.stdin;
   const output = options.output ?? process.stdout;
   const stderr = options.stderr ?? process.stderr;
   const input = new PassThrough();

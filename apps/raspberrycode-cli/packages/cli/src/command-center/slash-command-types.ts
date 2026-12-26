@@ -55,6 +55,12 @@ export type SlashCommand =
     }
   | {
       args: string;
+      name: "memory";
+      rawName: string;
+      type: "known";
+    }
+  | {
+      args: string;
       name: "plugins";
       rawName: string;
       type: "known";

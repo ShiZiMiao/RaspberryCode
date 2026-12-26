@@ -170,7 +170,7 @@ export interface V4MessageSnapshot {
 
 export async function prepareV4ConversationE2E(options: PrepareV4ConversationE2EOptions = {}) {
   if (!options.skipShellReady) {
-    await ensureV4ShellReady(options);
+    await ensureV4ShellReady();
   }
   if (!options.skipShellReady || options.resetDraftBeforeProvider) {
     // Provider helper 也校验固定 cwd，必须先返回夹具项目，且不能把模型写入上一条会话。

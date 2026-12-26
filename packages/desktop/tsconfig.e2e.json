@@ -19,7 +19,8 @@
     "src/host/windowHostAttachmentRpcPolicy.ts"
   ],
   "exclude": [
-    "test/e2e/**/manual-review/**"
+    "test/e2e/**/manual-review/**",
+    "test/e2e/fixtures/credential-recovery/**"
   ],
   "references": [
     { "path": "../shared" },
