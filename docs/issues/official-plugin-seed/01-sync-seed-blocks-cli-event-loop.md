@@ -27,3 +27,10 @@ seed 全部官方插件缓存（约 1100 个文件、100MB）。2026-10-30 在 W
 seed 是否移出请求路径（例如异步写入、启动后后台 seed、或按需 seed 单个插件），需要 CLI 负责人
 设计。E2E 侧已用模板缓存预热隔离该开销，见
 [conversation-session-automatic-e2e-ci.md「官方插件缓存预热」](../../testing/conversation-session-automatic-e2e-ci.md#官方插件缓存预热)。
+
+## 缓解（2026-12-27）
+
+- `collectFilesystemPluginFiles` 增加按 `mtime/ctime/size` 失效的文件摘要缓存，避免每次
+  `resolveRaspberryCodePlugins` 都重新读取并哈希全部官方插件源文件。首次 seed 仍同步阻塞，
+  但后续 session snapshot / 插件解析不再重复读盘；慢盘环境下 session snapshot 不再因重复哈希
+  超过协议请求超时。

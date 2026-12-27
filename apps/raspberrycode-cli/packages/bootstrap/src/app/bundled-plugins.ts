@@ -36,6 +36,18 @@ const SEA_PLUGIN_MANIFEST_ASSET_KEY = `${SEA_PLUGIN_ASSET_PREFIX}manifest.json`;
 const SEED_MARKER_FILE = ".raspberrycode-plugin-seed.json";
 const SEED_LOCK_TOTAL_BUDGET_MS = 15_000;
 
+interface CachedSeedFileDigest {
+  ctimeMs: number;
+  mtimeMs: number;
+  sha256: string;
+  size: number;
+}
+
+// 修复原因：每次 resolve 插件都会同步读取并哈希全部官方插件源文件（约 100MB）。
+// 慢盘/杀软环境下单次可达 60s+，会让 session snapshot 超过协议请求超时并拖垮首发。
+// 源文件未变化时复用上次摘要，只重新 stat；mtime/ctime/size 变化才重新读取哈希。
+const seedFileDigestCache = new Map<string, CachedSeedFileDigest>();
+
 const includedTopLevelPaths = new Set([
   ".mcp.json",
   ".raspberrycode-plugin",
@@ -378,15 +390,36 @@ function collectFilesystemPluginFiles(
   for (const sourcePath of walkFiles(rootPath, allowedTopLevelPaths)) {
     const relativePath = toPosixPath(sourcePath.slice(rootPath.length + 1));
     if (!shouldIncludePluginFile(relativePath, allowedTopLevelPaths)) continue;
-    const bytes = readFileSync(sourcePath);
+    const digest = readSeedFileDigest(sourcePath);
     files.push({
-      mode: modeForSeedFile(relativePath, statSync(sourcePath).mode),
+      mode: modeForSeedFile(relativePath, digest.mode),
       path: relativePath,
-      sha256: hashBytes(bytes),
+      sha256: digest.sha256,
       sourcePath,
     });
   }
   return files.sort((left, right) => left.path.localeCompare(right.path));
+}
+
+export function readSeedFileDigest(sourcePath: string): { mode: number; sha256: string } {
+  const stat = statSync(sourcePath);
+  const cached = seedFileDigestCache.get(sourcePath);
+  if (
+    cached &&
+    cached.mtimeMs === stat.mtimeMs &&
+    cached.ctimeMs === stat.ctimeMs &&
+    cached.size === stat.size
+  ) {
+    return { mode: stat.mode, sha256: cached.sha256 };
+  }
+  const sha256 = hashBytes(readFileSync(sourcePath));
+  seedFileDigestCache.set(sourcePath, {
+    ctimeMs: stat.ctimeMs,
+    mtimeMs: stat.mtimeMs,
+    sha256,
+    size: stat.size,
+  });
+  return { mode: stat.mode, sha256 };
 }
 
 function* walkFiles(

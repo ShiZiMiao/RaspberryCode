@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { Logger } from "@raspberrycode/contracts";
@@ -125,7 +125,7 @@ vi.mock("../src/app/official-plugin-seed-lock.js", async (importOriginal) => {
   };
 });
 
-import { resolveOfficialPluginRoots } from "../src/app/bundled-plugins.js";
+import { readSeedFileDigest, resolveOfficialPluginRoots } from "../src/app/bundled-plugins.js";
 import { OFFICIAL_PLUGIN_DEFINITIONS } from "../src/app/official-plugin-definitions.js";
 import { resolveRaspberryCodePlugins } from "../src/plugins.js";
 
@@ -656,6 +656,28 @@ describe("bundled official plugin cache resilience", { timeout: 120_000 }, () =>
       "Official plugin cache operation degraded",
       expect.objectContaining({ operation: "remove_suppressed_plugin" }),
     );
+  });
+});
+
+describe("official plugin seed file digest cache", () => {
+  it("reuses digest for unchanged file and rehashes after content change", async () => {
+    const root = await mkdtemp(join(tmpdir(), "raspberrycode-seed-digest-"));
+    try {
+      const file = join(root, "plugin.json");
+      await writeFile(file, "one");
+      const first = readSeedFileDigest(file);
+      const second = readSeedFileDigest(file);
+      expect(second.sha256).toBe(first.sha256);
+
+      await writeFile(file, "two");
+      // 显式推进 mtime，避免同毫秒内写入命中旧摘要。
+      const future = new Date(Date.now() + 5_000);
+      await utimes(file, future, future);
+      const third = readSeedFileDigest(file);
+      expect(third.sha256).not.toBe(first.sha256);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 
