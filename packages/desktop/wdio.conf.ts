@@ -4391,6 +4391,13 @@ function resolveMochaTimeout(specs: string[]): number {
           ms: 10 * 60_000,
         },
         {
+          // 冷启动首次 workspace presentation 与首轮 recovery 可能耗时 90s+，需要更宽的外层预算。
+          matched: specs.some((spec) =>
+            spec.endsWith("conversation-session-next-input-suggestions.test.ts"),
+          ),
+          ms: 10 * 60_000,
+        },
+        {
           // 此用例包含真实 SSH 首装、目录复用、设置定位、16 张截图和原目录重连；
           // 探测校验与残留 daemon 恢复同样经过真实首装和故障恢复，不能在状态断言前被截断。
           // Mocha 外层须与用例的 15 分钟预算一致，不能在首装解压时被默认 120 秒截断。

@@ -205,7 +205,8 @@ export async function prepareV4ConversationE2E(options: PrepareV4ConversationE2E
  */
 export async function waitForV4WorkspacePresentationReady(
   workspacePath: string = DEFAULT_WORKSPACE,
-  timeout = 60_000,
+  // 慢机器/Windows 冷启动首次 seed 官方插件缓存可能超过 100s，60s 会误判为未就绪。
+  timeout = 180_000,
 ) {
   await browser.waitUntil(
     () =>
@@ -783,7 +784,7 @@ export function getV4Messages(role?: "assistant" | "user"): Promise<V4MessageSna
   );
 }
 
-export async function waitForV4UserMessageContaining(text: string) {
+export async function waitForV4UserMessageContaining(text: string, timeout = 60000) {
   let latestMessages: V4MessageSnapshot[] = [];
   try {
     await browser.waitUntil(
@@ -792,7 +793,7 @@ export async function waitForV4UserMessageContaining(text: string) {
         return latestMessages.some((message) => message.text.includes(text));
       },
       {
-        timeout: 60000,
+        timeout,
         timeoutMsg: `v4 user 消息中没有出现: ${text}`,
       },
     );

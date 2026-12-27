@@ -14,19 +14,67 @@ import {
 } from "@raspberrycode/shared/test-ids";
 import { clearAppData, clickTestIdByDom, readSettings } from "../helpers/desktop-app.js";
 import {
+  getV4ConversationState,
+  getV4Messages,
   prepareV4ConversationE2E,
   sendV4Prompt,
-  waitForV4AssistantMessageContaining,
   waitForV4ComposerText,
+  waitForV4ConversationState,
+  waitForV4Pane,
   waitForV4UserMessageContaining,
 } from "#e2e/helpers/v4-conversation";
 
-const FIRST_PROMPT = "E2E_NEXT_INPUT_PROMPT_ONE";
-const SECOND_PROMPT = "E2E_NEXT_INPUT_PROMPT_TWO";
+const RUN_MARKER = `E2E_NEXT_INPUT_${Date.now()}`;
+const FIRST_PROMPT = `E2E_NEXT_INPUT_PROMPT_ONE_${RUN_MARKER}`;
+const SECOND_PROMPT = `E2E_NEXT_INPUT_PROMPT_TWO_${RUN_MARKER}`;
 const FIRST_REPLY = "NEXT_INPUT_REPLY_ONE";
 const SECOND_REPLY = "NEXT_INPUT_REPLY_TWO";
 const THIRD_REPLY = "NEXT_INPUT_REPLY_THREE";
 const SUGGESTION_ONE = "E2E_NEXT_INPUT_ONE";
+
+// 冷启动首次 session/create 需要 seed 官方插件缓存，慢机器上可能超过 100s；
+// 发送后必须等首条 user 消息真正落盘，不能因 composer 未清空就重发（会撞上运行态禁用发送）。
+const COLD_START_SEND_TIMEOUT = 180_000;
+
+async function sendPromptAndWaitForUserMessage(prompt: string) {
+  await sendV4Prompt(prompt);
+  await waitForV4UserMessageContaining(prompt, COLD_START_SEND_TIMEOUT);
+}
+
+async function waitForAssistantAfterUser(
+  userText: string,
+  assistantText: string,
+  timeout = 180_000,
+) {
+  await browser.waitUntil(
+    async () => {
+      const messages = await getV4Messages();
+      const userIndex = messages.findLastIndex(
+        (message) => message.role === "user" && message.text.includes(userText),
+      );
+      if (userIndex < 0) return false;
+      return messages
+        .slice(userIndex + 1)
+        .some((message) => message.role === "assistant" && message.text.includes(assistantText));
+    },
+    { timeout, timeoutMsg: `v4 assistant 消息中没有出现: ${assistantText}` },
+  );
+}
+
+async function waitForV4TurnIdle(timeout = 120_000) {
+  // 空闲时 taskStore.runtimeStatus 可能为 null（尚未写入或已清理），不能只认字面量 "idle"。
+  const isIdle = (state: Awaited<ReturnType<typeof getV4ConversationState>>) =>
+    state.state === "idle" &&
+    state.runtimeStatus !== "streaming" &&
+    state.queueCount === 0 &&
+    state.activeInputId === null;
+  await waitForV4Pane((snapshot) => !snapshot.canStop, "会话仍在运行", timeout);
+  await waitForV4ConversationState(isIdle, "会话没有回到 idle", timeout);
+  // 冷启动 recovery 下 canStop/idle 可能短暂抖动；稳定窗口后再次确认。
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  await waitForV4Pane((snapshot) => !snapshot.canStop, "会话在稳定窗口内重新进入运行态", timeout);
+  await waitForV4ConversationState(isIdle, "会话在稳定窗口内没有保持 idle", timeout);
+}
 
 describe("下一步输入预测建议条", () => {
   after(async () => {
@@ -35,14 +83,16 @@ describe("下一步输入预测建议条", () => {
   });
 
   it("回复结束后展示建议条，可添加到对话框或直接发送，设置开关持久化", async function () {
-    this.timeout(240_000);
+    this.timeout(600_000);
     await prepareV4ConversationE2E();
 
     // 预测需要 ≥2 轮真实用户输入。
-    await sendV4Prompt(FIRST_PROMPT);
-    await waitForV4AssistantMessageContaining(FIRST_REPLY);
-    await sendV4Prompt(SECOND_PROMPT);
-    await waitForV4AssistantMessageContaining(SECOND_REPLY);
+    await sendPromptAndWaitForUserMessage(FIRST_PROMPT);
+    await waitForAssistantAfterUser(FIRST_PROMPT, FIRST_REPLY);
+    await waitForV4TurnIdle();
+    await sendPromptAndWaitForUserMessage(SECOND_PROMPT);
+    await waitForAssistantAfterUser(SECOND_PROMPT, SECOND_REPLY);
+    await waitForV4TurnIdle();
 
     const collapsed = await waitForNextInputSuggestions();
     expect(collapsed).toEqual([SUGGESTION_ONE]);
@@ -98,11 +148,12 @@ describe("下一步输入预测建议条", () => {
       timeout: 15_000,
       timeoutMsg: "建议条不可点击",
     });
-    await waitForV4UserMessageContaining(SUGGESTION_ONE);
+    await waitForV4UserMessageContaining(SUGGESTION_ONE, COLD_START_SEND_TIMEOUT);
     await waitForNextInputSuggestionsGone();
 
     // 第三轮回复后再次出现建议；点击「忽略」后消失。
-    await waitForV4AssistantMessageContaining(THIRD_REPLY);
+    await waitForAssistantAfterUser(SUGGESTION_ONE, THIRD_REPLY);
+    await waitForV4TurnIdle();
     await waitForNextInputSuggestions();
     await clickTestIdByDom(TID_V4_NEXT_INPUT_SUGGESTION_DISMISS, {
       timeout: 15_000,
@@ -139,7 +190,7 @@ async function waitForNextInputSuggestions(minCount = 1): Promise<string[]> {
       latest = await readNextInputSuggestions();
       return latest.length >= minCount;
     },
-    { timeout: 30_000, timeoutMsg: "下一步输入预测建议条没有出现" },
+    { timeout: 120_000, timeoutMsg: "下一步输入预测建议条没有出现" },
   );
   return latest;
 }
