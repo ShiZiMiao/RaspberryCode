@@ -218,7 +218,7 @@ R2 作为后续备选：`scripts/publish-r2.mjs` 已预留（生成 `releases.at
    - 旧版 → 检查更新 → 下载 → 安装 → 重启 → 版本号变新
 8. **主要功能以用户视角逐项点过**：新建对话收发消息、文件编辑、终端、
    设置页、MCP/技能/插件、自动化。UI 改动必须看真实截图。
-9. 打 tag `v<version>` 并推送；创建 GitHub Release，**必须上传以下资产**：
+9. 打 tag `v<version>` 并推送；创建 GitHub Release，**标题统一为 `RaspberryCode v<version>`**，**必须上传以下资产**（发布说明顶部必须包含「下载地址」部分，按平台与架构列出 Windows/macOS/Linux 的 x86_64 与 ARM64 六个用户安装包直链，其余更新/远端资产不列入；模板见 [发版 Runbook](../.agents/skills/release/SKILL.md)）：
    - Windows：`RaspberryCode-<version>-win-x64.exe`、`RaspberryCode-<version>-win-x64.exe.blockmap`（差量更新用）；ARM64 另发 `RaspberryCode-<version>-win-arm64.exe` 与 `.blockmap`；两个架构的 `latest.yml` 合并成一份（electron-updater 按文件名里的 `x64` / `arm64` 选择安装包）
    - macOS：`RaspberryCode-<version>-mac-x64.dmg`、`RaspberryCode-<version>-mac-arm64.dmg`，以及自动更新所需的 `RaspberryCode-<version>-mac-<arch>.zip`、`.zip.blockmap` 和合并后的 `latest-mac.yml`
    - Linux：`RaspberryCode-<version>-linux-<arch>.AppImage`，以及合并后的 `latest-linux.yml`（双架构共用）

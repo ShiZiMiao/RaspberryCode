@@ -83,17 +83,37 @@ git push origin v<version>
 ## 6. Draft Release + 四平台构建
 
 ```powershell
-gh release create v<version> --repo ShiZiMiao/RaspberryCode --draft --title "v<version>" --notes-file <notes.md>
+gh release create v<version> --repo ShiZiMiao/RaspberryCode --draft --title "RaspberryCode v<version>" --notes-file <notes.md>
 gh workflow run build-windows.yml --repo ShiZiMiao/RaspberryCode -f tag=v<version>
 gh workflow run build-macos.yml --repo ShiZiMiao/RaspberryCode -f tag=v<version>
 gh workflow run build-linux.yml --repo ShiZiMiao/RaspberryCode -f tag=v<version>
 gh workflow run build-server-assets.yml --repo ShiZiMiao/RaspberryCode -f tag=v<version>
 ```
 
+- Release 标题固定为 `RaspberryCode v<version>`，与 tag `v<version>` 区分；v0.3.2 及之前也使用该格式
 - 先 draft 再发布，避免用户看到不完整版本
 - 轮询：`gh run list --repo ShiZiMiao/RaspberryCode --limit 4`
 - 单个 job 被取消（常见 macOS arm64）：`gh run rerun <run-id> --failed`
 - 资产齐全后发布：`gh release edit v<version> --draft=false`
+
+### 发布说明模板（必须包含下载地址）
+
+Release 页共有 20+ 个文件，普通用户分不清该下载哪个。`<notes.md>` 顶部**必须**包含「下载地址」部分，按平台与架构列出六个面向用户的安装包直链；其余 `.blockmap`、`.zip`、`latest*.yml`、`raspberrycode-server-*`、`source-server-release.json` 是自动更新或远端升级用资产，不要列进下载地址。
+
+```markdown
+## 下载地址
+
+- Windows x86_64：[RaspberryCode-<version>-win-x64.exe](https://github.com/ShiZiMiao/RaspberryCode/releases/download/v<version>/RaspberryCode-<version>-win-x64.exe)
+- Windows ARM64：[RaspberryCode-<version>-win-arm64.exe](https://github.com/ShiZiMiao/RaspberryCode/releases/download/v<version>/RaspberryCode-<version>-win-arm64.exe)
+- macOS Intel (x86_64)：[RaspberryCode-<version>-mac-x64.dmg](https://github.com/ShiZiMiao/RaspberryCode/releases/download/v<version>/RaspberryCode-<version>-mac-x64.dmg)
+- macOS Apple Silicon (ARM64)：[RaspberryCode-<version>-mac-arm64.dmg](https://github.com/ShiZiMiao/RaspberryCode/releases/download/v<version>/RaspberryCode-<version>-mac-arm64.dmg)
+- Linux x86_64：[RaspberryCode-<version>-linux-x86_64.AppImage](https://github.com/ShiZiMiao/RaspberryCode/releases/download/v<version>/RaspberryCode-<version>-linux-x86_64.AppImage)
+- Linux ARM64：[RaspberryCode-<version>-linux-arm64.AppImage](https://github.com/ShiZiMiao/RaspberryCode/releases/download/v<version>/RaspberryCode-<version>-linux-arm64.AppImage)
+
+## 更新内容
+
+...
+```
 
 必须存在的资产（详见 `docs/versioning.md` 第 9 项）：
 
