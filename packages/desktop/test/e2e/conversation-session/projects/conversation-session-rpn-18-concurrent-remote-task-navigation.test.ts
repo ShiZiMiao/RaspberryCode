@@ -70,8 +70,9 @@ import { selectTaskOrganizeMode } from "#e2e/helpers/workspace-agent-warmup";
 // 当前 tab 切回旧目录；同设备首连时还会先接管连接，使最新查看报 project.navigation-cancelled。
 const CASE_MARKER = "E2E_RPN18_CONCURRENT_REMOTE_TASK_NAVIGATION";
 // 该频道在远控契约中性化后已从 PlatformChannels 移除；保留字面量以维持历史用例编译。
+// 修复原因（2026-12-30）：字面量沿用上游品牌前缀会触发 audit-neutrality P0，改为中性前缀。
 const WEB_REMOTE_CONTROL_RECONNECT_WORKSPACE_CHANNEL =
-  "zcode:web-remote-control-reconnect-workspace";
+  "raspberrycode:web-remote-control-reconnect-workspace";
 const artifactDir = join(
   process.env.RASPBERRYCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/rpn-18-concurrent-remote-task-navigation",
 );
