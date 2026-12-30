@@ -5,6 +5,25 @@ export type LocalizedUpdateReleaseNotes = {
   markdown: string;
 };
 
+/**
+ * 应用内更新日志不需要 GitHub Release 页的「下载地址」章节：
+ * 安装包由自动更新或发布页负责，更新入口和弹窗里只应展示版本变更内容。
+ */
+function omitDownloadLinksSection(markdown: string): string {
+  const sectionPattern =
+    /(?:^|\r?\n)#{1,6}[ \t]*下载地址[ \t]*(?:\r?\n|$)[\s\S]*?(?=\r?\n#{1,6}[ \t]|$)/;
+  if (!sectionPattern.test(markdown)) {
+    return markdown;
+  }
+  return markdown
+    .replace(
+      /(?:^|\r?\n)#{1,6}[ \t]*下载地址[ \t]*(?:\r?\n|$)[\s\S]*?(?=\r?\n#{1,6}[ \t]|$)/g,
+      "",
+    )
+    .replace(/^(?:\r?\n)+/, "")
+    .trimEnd();
+}
+
 export function getLocalizedUpdateReleaseNotes(
   payload: PostUpdateReleaseNotesPayload | undefined,
   locale: Locale,
@@ -17,13 +36,16 @@ export function getLocalizedUpdateReleaseNotes(
     title: payload.title,
     markdown: payload.markdown,
   };
-
-  return (
+  const localizedReleaseNotes =
     payload.releaseNotesByLocale?.[locale] ??
     (locale === "zh-CN"
       ? defaultReleaseNotes
-      : (payload.releaseNotesByLocale?.["zh-CN"] ?? defaultReleaseNotes))
-  );
+      : (payload.releaseNotesByLocale?.["zh-CN"] ?? defaultReleaseNotes));
+
+  return {
+    title: localizedReleaseNotes.title,
+    markdown: omitDownloadLinksSection(localizedReleaseNotes.markdown),
+  };
 }
 
 export function formatUpdateReleaseDate(
